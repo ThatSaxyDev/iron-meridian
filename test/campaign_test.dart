@@ -1,0 +1,336 @@
+import 'package:iron_meridian/campaign_front.dart';
+import 'package:flutter/material.dart';
+
+import 'dart:math' as math;
+
+import 'package:iron_meridian/campaign_progress.dart';
+import 'package:iron_meridian/console_map.dart';
+import 'package:iron_meridian/operation.dart';
+import 'package:flame/game.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('restart is available mid-campaign and requires confirmation', (
+    tester,
+  ) async {
+    final progress = initialCampaign.finish(
+      initialCampaign.open()..phase = Phase.won,
+    );
+    var current = progress;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => CampaignAtlas(
+            progress: current,
+            onDeploy: (_) {},
+            onReplay: (_) {},
+            onRepair: () {},
+            onBack: () {},
+            onRestart: () => setState(() => current = initialCampaign),
+          ),
+        ),
+      ),
+    );
+    final restart = find.text('Restart campaign');
+    expect(restart, findsOneWidget);
+    await tester.tap(restart);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep journey'));
+    await tester.pumpAndSettle();
+    expect(current, same(progress));
+
+    await tester.tap(restart);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start over'));
+    await tester.pumpAndSettle();
+    expect(current, same(initialCampaign));
+    expect(find.textContaining('Port Kestrel  ·  0/9'), findsOneWidget);
+  });
+
+  test(
+    'the next leg starts at the exact rail endpoint with carried damage',
+    () {
+      final first = initialCampaign.open()
+        ..trainHull = 62
+        ..salvage = 118;
+      expect(() => initialCampaign.finish(first), throwsStateError);
+      first.phase = Phase.won;
+      final checkpoint = initialCampaign.finish(first);
+      final resumed = CampaignProgress.decode(checkpoint.encode())!.open();
+      expect(first.mission.to, resumed.mission.from);
+      expect(first.mission.exit, resumed.train.$1);
+      expect(resumed.trainHull, 62);
+      expect(resumed.salvage, 118);
+      expect(resumed.towers, isEmpty);
+      expect(
+        CampaignProgress.decode('{"v":1,"leg":5,"hull":62,"supplies":118}'),
+        isNull,
+      );
+    },
+  );
+
+  test('both switch routes share a prefix and lock at the junction', () {
+    for (final mission in campaignMissions.where((m) => m.bypass != null)) {
+      final operation = Operation(mission: mission);
+      operation.distance = mission.switchDistance - 1;
+      final before = operation.train;
+      operation.throwSwitch();
+      expect(operation.bypass, isTrue);
+      expect(operation.train, before);
+      expect(operation.track.total, greaterThan(mission.track.total));
+      expect(operation.track.points.last, mission.exit);
+      operation.distance += 2;
+      operation.throwSwitch();
+      expect(operation.bypass, isTrue);
+    }
+  });
+
+  test('both branches curve continuously under the engine and coaches', () {
+    for (final mission in campaignMissions.where((m) => m.bypass != null)) {
+      for (final bypass in [false, true]) {
+        final run = Operation(mission: mission)..bypass = bypass;
+        var maxChange = 0.0;
+        var coachesArticulate = false;
+        for (var d = 1.0; d < run.track.total; d += 1) {
+          run.distance = d;
+          final heading = run.train.$2;
+          final delta = heading - run.track.sample(d - 1).$2;
+          maxChange = math.max(
+            maxChange,
+            math.atan2(math.sin(delta), math.cos(delta)).abs(),
+          );
+          coachesArticulate |= (run.coachPose(1).$2 - heading).abs() > .15;
+        }
+        expect(maxChange, lessThan(.075), reason: mission.name);
+        expect(coachesArticulate, isTrue, reason: mission.name);
+        run.distance = mission.switchDistance + 8;
+        expect(
+          (run.coachPose(0).$1 -
+                  mission.track
+                      .sample(run.distance - Operation.coachOffsets[0])
+                      .$1)
+              .distance,
+          lessThan(.001),
+        );
+      }
+    }
+  });
+
+  test('rear columns use new access points on cleared rail', () {
+    final run = Operation(mission: switchyard)..dispatch();
+    const dt = 1 / 60;
+    for (var frame = 0; frame < 3600 && run.rearEntrance == null; frame++) {
+      run.tick(dt);
+    }
+    final source = run.rearEntrance!;
+    expect(run.rearOpensIn, greaterThan(9));
+    expect(run.rearRemaining, 4);
+    expect(source.at.dx, lessThan(run.coachPose(1).$1.dx));
+    expect(
+      switchyard.raidEntrances
+          .expand((pair) => pair.values)
+          .any((entry) => entry.at == source.at),
+      false,
+    );
+
+    for (var frame = 0; frame < 900 && run.rearEntrance != null; frame++) {
+      run.tick(dt);
+    }
+    final column = run.contacts.where((unit) => unit.rearPursuit).toList();
+    expect(column.length, 4);
+    expect(column.every((unit) => identical(unit.route, source.path)), true);
+    expect(column.every(run.huntsTrain), true);
+    for (var frame = 0; frame < 5200 && run.rearEntrance == null; frame++) {
+      run.trainHull = 100;
+      run.tick(dt);
+    }
+    expect(run.rearEntrance, isNotNull);
+    expect(run.rearEntrance!.at, isNot(source.at));
+  });
+
+  test('recovering every rear gun costs Switchyard the train', () {
+    final covered = initialCampaign.open();
+    final exposed = initialCampaign.open();
+    _playLeg(covered);
+    _playLeg(exposed, recoverRear: true);
+
+    expect(covered.phase, Phase.won);
+    expect(covered.trainHull, greaterThan(30));
+    expect(exposed.phase, Phase.lost);
+    expect(exposed.trainHull, 0);
+    expect(exposed.integrity, greaterThan(0));
+  });
+
+  test('a raid waits for its rail marker then uses the announced entrance', () {
+    final run = Operation(mission: switchyard);
+    const stage = 1;
+    final threshold = switchyard.waves[stage].at;
+    run
+      ..dispatch()
+      ..tick(.01);
+    expect(run.raidOpensIn, closeTo(Operation.raidWarning, .01));
+    expect(run.contacts, isEmpty);
+    run.tick(3.5);
+    expect(run.contacts, isEmpty);
+    run.tick(.51);
+    expect(
+      (run.contacts.first.at - switchyard.raidEntrances[0][Lane.upper]!.at)
+          .distance,
+      lessThan(30),
+    );
+    for (var i = 0; i < 45; i++) {
+      run.tick(.5);
+    }
+    expect(run.raidIndex, stage);
+    run.distance = threshold - 12;
+    expect(run.distanceToRaid, closeTo(12, .01));
+    run.tick(.01);
+    expect(run.raidOpensIn, isNull);
+    run.distance = threshold;
+    run.tick(.01);
+    expect(run.raidOpensIn, closeTo(Operation.raidWarning, .01));
+    for (var i = 0; i < 401; i++) {
+      run.tick(.01);
+    }
+    final added = run.contacts.last;
+    final expected = switchyard.raidEntrances[stage][Lane.upper]!;
+    expect(added.route, same(expected.path));
+    expect((added.at - expected.at).distance, lessThan(2));
+    expect(run.huntsTrain(added), isTrue);
+  });
+
+  for (final chooseAlternative in [false, true]) {
+    test(
+      'a nine-leg journey reaches Aster (alternate routes: $chooseAlternative)',
+      () {
+        var progress = initialCampaign;
+        final played = <String>[];
+        Offset? lastRailEnd;
+        while (!progress.complete) {
+          progress = progress.repair();
+          final available = progress.available;
+          final route = progress.choose(
+            chooseAlternative ? available.last : available.first,
+          );
+          final run = route.open()
+            ..bypass = chooseAlternative && route.mission.bypass != null;
+          _playLeg(run);
+          if (lastRailEnd != null) expect(run.track.points.first, lastRailEnd);
+          expect(
+            run.phase,
+            Phase.won,
+            reason:
+                '${run.mission.name}: t=${run.elapsed.round()} hull=${run.trainHull} terminal=${run.integrity} wave=${run.wave}',
+          );
+          lastRailEnd = run.mission.exit;
+          played.add(run.mission.id);
+          progress = CampaignProgress.decode(route.finish(run).encode())!;
+        }
+        expect(played.length, 9);
+        expect(progress.station, destinationStation);
+        expect(played[2], chooseAlternative ? 'freight-belt' : 'salt-causeway');
+        expect(played[4], chooseAlternative ? 'black-tunnel' : 'relay-ridge');
+        expect(played[6], chooseAlternative ? 'cinder-pass' : 'long-grade');
+      },
+    );
+  }
+
+  test(
+    'a completed two-leg checkpoint joins the expansion at Ravine Exchange',
+    () {
+      final saved = CampaignProgress.decode(
+        '{"v":1,"leg":2,"hull":62,"supplies":155}',
+      )!;
+      expect(saved.station, 'Ravine Exchange');
+      expect(saved.available.length, 2);
+      final repaired = saved.repair();
+      expect(repaired.hull, 87);
+      expect(repaired.supplies, 120);
+      expect(repaired.canRepair, false);
+      final route = repaired.choose(repaired.available.last);
+      final restored = CampaignProgress.decode(route.encode())!;
+      expect(restored.mission, repaired.available.last);
+      expect(restored.canRepair, false);
+      expect(() => restored.choose(viaduct), throwsStateError);
+    },
+  );
+
+  test('campaign starts focused and overview fits every sector on tall or wide screens', () {
+    for (final size in [Vector2(1024, 1200), Vector2(2100, 800)]) {
+      final map = ConsoleMap(() {}, createRun: initialCampaign.open)
+        ..onGameResize(size);
+      expect(map.zoom, greaterThan(1));
+      expect(map.visibleField.contains(map.run.train.$1), isTrue);
+      expect(map.visibleField.contains(map.run.mission.exit), isFalse);
+      map.overview();
+      expect(map.visibleField.width, closeTo(map.field.width, .01));
+      expect(map.visibleField.height, closeTo(map.field.height, .01));
+    }
+  });
+}
+
+void _playLeg(Operation run, {bool recoverRear = false}) {
+  run
+    ..place(0, Gun.repeater)
+    ..place(1, Gun.mortar)
+    ..dispatch();
+  final recovered = <int>{};
+  for (var frame = 0; frame < 8000 && !run.terminal; frame++) {
+    if (recoverRear) {
+      for (final tower in run.towers.values.toList()) {
+        if (run.train.$1.dx > tower.at.dx + 95 &&
+            !tower.assembling &&
+            !tower.recovering) {
+          run.recover(tower.pad);
+          recovered.add(tower.pad);
+        }
+      }
+    }
+    for (var pad = 2; pad < run.mission.pads.length; pad++) {
+      final gun = switch (pad % 6) {
+        0 || 2 => Gun.lance,
+        3 => Gun.arc,
+        1 || 5 => Gun.mortar,
+        _ => Gun.repeater,
+      };
+      final position = run.mission.pads[pad];
+      if (recoverRear &&
+          (recovered.contains(pad) || run.train.$1.dx > position.dx + 95)) {
+        continue;
+      }
+      if (!run.towers.containsKey(pad) &&
+          ((run.train.$1 - position).distance < 180 ||
+              run.contacts.any(
+                (unit) => (unit.at - position).distance < gun.range + 35,
+              ))) {
+        run.place(pad, gun);
+      }
+    }
+    final needWeapons = run.towers.values.any(
+      (tower) =>
+          tower.kind.needsWeapons &&
+          !tower.recovering &&
+          run.contacts.any(
+            (unit) =>
+                unit.type != Contact.scout &&
+                (unit.at - tower.at).distance < tower.kind.range - 2,
+          ),
+    );
+    final site = run.mission.facilityPoint;
+    final nearSite = site != null && (site - run.train.$1).distance < 200;
+    final useRelay =
+        nearSite &&
+        !run.relayOnline &&
+        (run.mission.facility == Facility.scan ||
+            run.mission.facility == Facility.requiredScan);
+    run.transfer(needWeapons || useRelay ? Power.guns : Power.drive);
+    if (run.canUseFacility &&
+        (run.mission.facility != Facility.flood || run.spillwayContacts > 0)) {
+      run.useFacility();
+    }
+    for (var step = 0; step < 9; step++) {
+      run.tick(1 / 90);
+      run.audioEvents.clear();
+    }
+  }
+}

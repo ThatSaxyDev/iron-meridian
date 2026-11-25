@@ -1,0 +1,342 @@
+import 'package:iron_meridian/operation.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void step(Operation run, double duration) {
+  for (var i = 0; i < (duration * 60).round(); i++) {
+    run.tick(1 / 60);
+    run.audioEvents.clear();
+  }
+}
+
+void main() {
+  test('both approaches lead to the same gate', () {
+    expect(approaches[0].sample(approaches[0].total).$1, gate);
+    expect(approaches[1].sample(approaches[1].total).$1, gate);
+    expect(transit.sample(transit.total).$1, gate);
+  });
+
+  test(
+    'placement spends salvage once and recovery refunds only a fraction',
+    () {
+      final run = Operation();
+      expect(run.place(0, Gun.repeater), isTrue);
+      expect(run.place(0, Gun.repeater), isFalse);
+      expect(run.place(1, Gun.lance), isTrue);
+      expect(run.place(2, Gun.repeater), isFalse);
+      expect(run.salvage, 5);
+      run.recover(1);
+      expect(run.salvage, 43);
+    },
+  );
+
+  test('upgrades spend salvage and affect the shot at firing time', () {
+    final run = Operation(supplies: 150)
+      ..place(0, Gun.repeater)
+      ..dispatch();
+    final tower = run.towers[0]!;
+    expect(run.upgrade(0), isTrue);
+    expect(tower.level, 2);
+    final position = tower.at + const Offset(153, 0);
+    final target = Bogey(
+      812,
+      Lane.upper,
+      Contact.armor,
+      path: RailPath([position, position + const Offset(0, 100)]),
+    );
+    run.contacts.add(target);
+    tower.charge = 1;
+    run.tick(.001);
+    final shot = run.rounds.single;
+    expect(shot.damageScale, 1.25);
+    expect(run.upgrade(0), isTrue);
+    expect(run.upgrade(0), isFalse);
+    expect(tower.range, closeTo(145 * 1.16, .001));
+    step(run, .25);
+    expect(target.hp, Contact.armor.hp - 3 * 1.25);
+    expect(run.salvage, 45);
+    run.recover(0);
+    expect(run.salvage, 45 + tower.resale);
+  });
+
+  test(
+    'field assembly and recovery are simulation-timed and pay only once',
+    () {
+      final run = Operation(mission: switchyard, supplies: 120)
+        ..place(0, Gun.repeater);
+      expect(run.towers[0]!.assembling, false);
+      run.dispatch();
+      expect(run.place(1, Gun.lance), true);
+      final tower = run.towers[1]!;
+      run.recover(1);
+      expect(tower.recovering, false);
+      expect(run.upgrade(1), false);
+      step(run, 3);
+      expect(tower.assembling, true);
+      run.paused = true;
+      final remaining = tower.setupRemaining;
+      step(run, 5);
+      expect(tower.setupRemaining, remaining);
+      run.paused = false;
+      step(run, 2.1);
+      expect(tower.assembling, false);
+      expect(tower.charge, 0);
+      tower.hull = 60;
+      final paid = run.salvage;
+      run.recover(1);
+      run.recover(1);
+      step(run, 2.8);
+      expect(run.salvage, paid);
+      expect(tower.recovering, true);
+      step(run, .25);
+      expect(run.towers.containsKey(1), false);
+      expect(run.salvage, paid + 25);
+    },
+  );
+
+  test('demolition telegraphs a pad, then damages and destroys it', () {
+    final run = Operation(mission: switchyard)
+      ..place(0, Gun.lance)
+      ..dispatch();
+    final tower = run.towers[0]!;
+    final at = tower.at + const Offset(30, 0);
+    final enemy = Bogey(
+      810,
+      Lane.lower,
+      Contact.demolition,
+      path: RailPath([at, at + const Offset(500, 0)]),
+    );
+    run.contacts.add(enemy);
+    step(run, 1);
+    expect(enemy.demolitionTarget, same(tower));
+    expect(tower.hull, Tower.maxHull);
+    step(run, 1.3);
+    expect(tower.hull, 60);
+    step(run, 4.5);
+    expect(run.towers.containsKey(0), false);
+    expect(run.salvage, 40);
+  });
+
+  test('transferring power brakes the train and enables the rail lance', () {
+    final run = Operation()
+      ..place(0, Gun.lance)
+      ..dispatch();
+    step(run, 3);
+    expect(run.speed, greaterThan(7));
+    expect(run.towers[0]!.charge, 0);
+    run.transfer(Power.guns);
+    final speed = run.speed;
+    expect(speed, greaterThan(coastSpeed));
+    step(run, 2);
+    expect(run.speed, lessThan(speed));
+    expect(run.speed, greaterThan(coastSpeed));
+    expect(run.towers[0]!.charge, greaterThan(0));
+    step(run, 2);
+    expect(run.speed, closeTo(coastSpeed, .01));
+    expect(run.destroyed, greaterThan(0));
+  });
+
+  test('a disabled drive slows a surviving armored contact', () {
+    final run = Operation()
+      ..place(0, Gun.lance)
+      ..railOrder = Order.drive
+      ..transfer(Power.guns)
+      ..dispatch();
+    final armored = Bogey(992, Lane.upper, Contact.armor)..progress = 100;
+    run.contacts.add(armored);
+    run.designate(armored);
+    step(run, 3.2);
+    expect(armored.disabled, isTrue);
+    expect(armored.hp, 81);
+    final distance = armored.progress;
+    step(run, .4);
+    expect(armored.progress - distance, closeTo(27 * .4 * .38, .1));
+  });
+
+  test(
+    'the floodgate slows Spillway contacts and suppresses their jammers',
+    () {
+      final run = Operation()
+        ..place(5, Gun.repeater)
+        ..dispatch();
+      final jammer = Bogey(92, Lane.lower, Contact.jammer)
+        ..progress = approaches[Lane.lower.index].lengths[3];
+      final scout = Bogey(93, Lane.upper, Contact.scout)
+        ..progress = jammer.progress;
+      run.contacts.addAll([jammer, scout]);
+      run.releaseFlood();
+      expect(run.floodRemaining, 0);
+      step(run, .1);
+      expect(run.towers[5]!.jammed, isTrue);
+
+      run.transfer(Power.guns);
+      run.releaseFlood();
+      final lowerStart = jammer.progress;
+      final upperStart = scout.progress;
+      run.transfer(Power.drive);
+      step(run, .5);
+      expect(jammer.progress - lowerStart, closeTo(37 * .5 * .29, .1));
+      expect(scout.progress - upperStart, closeTo(52 * .5, .1));
+      expect(run.towers[5]!.jammed, isFalse);
+      expect(run.floodRecharge, greaterThan(30));
+      expect(run.canFlood, isFalse);
+    },
+  );
+
+  test('undefended gate can be overrun', () {
+    final run = Operation()..dispatch();
+    final lane = approaches[Lane.lower.index];
+    for (var i = 0; i < 4; i++) {
+      run.contacts.add(
+        Bogey(100 + i, Lane.lower, Contact.armor)..progress = lane.total - 8,
+      );
+    }
+    step(run, 1);
+    expect(run.phase, Phase.lost);
+    expect(run.integrity, 0);
+    expect(run.trainHull, maxTrainHull);
+  });
+
+  test(
+    'an interceptor leaves Knife Cut and warns before hitting the train',
+    () {
+      final run = Operation()..dispatch();
+      final hunter = Bogey(100, Lane.upper, Contact.interceptor)
+        ..progress = interceptFork - 1;
+      run.contacts.add(hunter);
+      step(run, .1);
+      expect(hunter.pursuit, isNotNull);
+      expect(run.pursuing, 1);
+      hunter.pursuit = run.trainTarget + const Offset(45, -30);
+      step(run, prefire - .25);
+      expect(hunter.windup, greaterThan(0));
+      expect(run.trainHull, maxTrainHull);
+      step(run, .5);
+      expect(run.trainHull, maxTrainHull - Contact.interceptor.breach);
+      expect(run.integrity, maxGate);
+      final impact = run.effects.singleWhere(
+        (event) => event.cue == Cue.trainHit,
+      );
+      expect(impact.from, isNotNull);
+      expect(impact.at.dy, closeTo(run.trainTarget.dy, 1));
+    },
+  );
+
+  test('an undefended train can be disabled before the gate falls', () {
+    final run = Operation()..dispatch();
+    step(run, 110);
+    expect(run.phase, Phase.lost);
+    expect(run.trainHull, 0);
+    expect(run.integrity, greaterThan(0));
+  });
+
+  test('a mortar lands on its marked point after its target is lost', () {
+    final run = Operation()..dispatch();
+    final lane = approaches[Lane.upper.index];
+    final leader = Bogey(120, Lane.upper, Contact.armor)
+      ..progress = lane.lengths[2] + 12;
+    final wing = Bogey(121, Lane.upper, Contact.scout)
+      ..progress = leader.progress - 25;
+    run.contacts.addAll([leader, wing]);
+    run.designate(leader);
+    expect(run.place(2, Gun.mortar), isTrue);
+    run.towers[2]!.charge = 1;
+    step(run, .1);
+    final round = run.rounds.single;
+    expect(round.gun, Gun.mortar);
+    expect(wing.hp, Contact.scout.hp);
+    leader.alive = false;
+    step(run, .8);
+    expect(wing.hp, lessThan(Contact.scout.hp));
+    expect(
+      run.effects.any(
+        (cue) => cue.cue == Cue.mortarImpact && cue.at == round.endpoint,
+      ),
+      isTrue,
+    );
+  });
+
+  test('an arc projector needs Weapons and suppresses a jammer on impact', () {
+    final run = Operation()..dispatch();
+    final jammer = Bogey(120, Lane.lower, Contact.jammer)
+      ..progress = approaches[Lane.lower.index].lengths[2];
+    final wing = Bogey(121, Lane.lower, Contact.scout)
+      ..progress = jammer.progress - 32;
+    run.contacts.addAll([jammer, wing]);
+    expect(run.place(3, Gun.arc), isTrue);
+    run.towers[3]!.charge = 1;
+    step(run, .3);
+    expect(run.towers[3]!.jammed, isTrue);
+    expect(run.rounds, isEmpty);
+    run.transfer(Power.guns);
+    step(run, .3);
+    expect(jammer.hp, Contact.jammer.hp - 22);
+    expect(wing.hp, Contact.scout.hp - 13);
+    expect(run.isJamming(jammer), isFalse);
+    expect(run.towers[3]!.jammed, isFalse);
+    run.transfer(Power.drive);
+    step(run, 3.7);
+    expect(run.isJamming(jammer), isTrue);
+  });
+
+  test('staging and pause leave route and assault clocks frozen', () {
+    final run = Operation();
+    step(run, 5);
+    expect(run.contacts, isEmpty);
+    expect(run.distance, 0);
+    run.dispatch();
+    step(run, 2);
+    run.paused = true;
+    final time = run.elapsed;
+    final train = run.distance;
+    step(run, 15);
+    expect(run.elapsed, time);
+    expect(run.distance, train);
+  });
+
+  test('a mixed defense completes an entire evacuation', () {
+    final run = Operation()
+      ..place(0, Gun.repeater)
+      ..place(1, Gun.repeater)
+      ..dispatch();
+    const plan = [
+      (3, Gun.lance),
+      (2, Gun.lance),
+      (8, Gun.repeater),
+      (9, Gun.repeater),
+      (6, Gun.lance),
+      (7, Gun.lance),
+      (10, Gun.repeater),
+      (11, Gun.repeater),
+      (4, Gun.repeater),
+      (5, Gun.repeater),
+    ];
+    var built = 0;
+    for (var t = 0; t < 2850 && !run.terminal; t++) {
+      if (built < plan.length && run.salvage >= plan[built].$2.cost) {
+        final (pad, gun) = plan[built++];
+        run.place(pad, gun);
+      }
+      final heavyInRange = run.contacts.any(
+        (enemy) =>
+            enemy.type == Contact.armor &&
+            run.towers.values.any(
+              (tower) =>
+                  tower.kind == Gun.lance &&
+                  (tower.at - enemy.at).distance < tower.kind.range,
+            ),
+      );
+      run.transfer(heavyInRange ? Power.guns : Power.drive);
+      step(run, .1);
+    }
+    expect(
+      run.phase,
+      Phase.won,
+      reason:
+          'Gate ${run.integrity}, wave ${run.wave}, time ${run.elapsed.round()}, '
+          'docked ${run.docked}, kills ${run.destroyed}, builds $built',
+    );
+    expect(run.docked, isTrue);
+    expect(run.wave, waves.length);
+    expect(run.weaponsTime, greaterThan(5));
+  });
+}

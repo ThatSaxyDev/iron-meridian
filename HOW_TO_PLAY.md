@@ -1,0 +1,70 @@
+# How to play Iron Meridian
+
+Deliver the Aster relay core across the continent. The train follows the rails on its own. You command the defenses, decide where to spend salvage, and switch power between the train and its heavy guns. A leg ends in defeat if the train's hull or the terminal's integrity reaches zero.
+
+## Start a journey
+
+1. Open **Start campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
+2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad, then tap **Build**. On a computer, choose the gun and click an empty **+**.
+3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
+4. Watch the raid markers. Keep some guns behind the train to cover the rail you just cleared. Build your next battery before the attackers reach it.
+5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
+
+**Training** is a standalone evacuation in Saltland. It teaches the guns, power modes, and floodgate in a shorter operation.
+
+## Read the chart
+
+| Symbol | Meaning |
+| --- | --- |
+| White rails | The train route. At a switch the highlighted track is the selected branch. Change the switch before the locomotive reaches the marked point. |
+| Red roads | Enemies advance along these approaches. Most damage the terminal if they reach it. |
+| Raid diamond | An announced entry point. The countdown tells you when the formation starts to arrive. |
+| Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and chase the last wagon. Its marker shows where it enters, when, and how many are coming. Reserves can arrive if you linger in a quiet district. |
+| Line to the train or a pad | A hostile unit is lining up its attack. A firing countdown gives you time to interrupt it. |
+| Off-screen alert | Tap or click the arrow to jump to the threat. |
+
+## Know the enemies
+
+| Enemy | What it does |
+| --- | --- |
+| **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Skiffs in rear columns chase the train. |
+| **Interceptor** | Leaves the road to hunt the moving train and tries to breach the terminal after it docks. |
+| **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
+| **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
+| **Demolition** | Stops to target a nearby gun. Its warning line identifies the pad. Destroy the rig or disable its drive to interrupt the shot. |
+
+## Guns and salvage
+
+| Key | Gun | Job | Field setup |
+| --- | --- | --- | --- |
+| **1** | Repeater | Fast fire against light contacts and hunters. | 2s |
+| **2** | Rail Lance | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
+| **3** | Mortar | Delayed bursts against clustered enemies. | 3s |
+| **4** | Arc Projector | Chains between nearby contacts and suppresses Scramblers. Needs Weapons power. | 3s |
+
+Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
+
+Earn salvage by advancing and destroying raid units. Select an existing gun to **Upgrade** it for more range and damage or **Recover** it. During an operation, recovery takes three seconds and the gun goes offline. Its hull condition determines how much salvage you get back. A demolition rig can destroy a gun before recovery finishes.
+
+## Controls
+
+| Action | Phone or tablet | Mac or desktop |
+| --- | --- | --- |
+| Pan | Drag with one finger. | Move two fingers on the trackpad or drag with the mouse. |
+| Zoom | Pinch or use **− / +**. | Pinch, scroll the mouse wheel, or use **− / +**. |
+| See the full area | Tap **Map**. | **0** |
+| Return to the train | Tap **Train**. | **F** |
+| Inspect an enemy and prioritize it | Tap its symbol. Tap again to clear it. | Click its symbol. Click again to clear it. |
+| Build | Select a gun, tap a pad, then tap **Build**. | Select **1–4**, then click an empty pad. |
+| Change power | Tap **Drive** or **Weapons**. | **D** or **C** |
+| Change tracks | Tap the route control or the marked switch. | **R** or click the switch. |
+| Use a facility | Tap its map marker or the action when available. | **G** or click the marker. |
+| Pause | Tap **Pause**. | **Esc** |
+
+## Across the continent
+
+The campaign includes 12 operations. Your choices at three junctions determine which nine you play. The operation briefing explains what you can do there. Floodworks has a powered gate, Relay Ridge can extend future warnings, and Dry Docks offers an optional stop for supplies. Power the terminal relay at Blackout Terminal to continue. At Aster Station, hold both approaches until the core transfer finishes.
+
+The game saves at the start and end of each leg. **Campaign map** returns to the station where you can resume. Hull damage and some salvage carry forward. At certain stations you can spend salvage on one train repair. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+
+To start over, open **Campaign map**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.
