@@ -17,3 +17,7 @@ by Ben Jaszczak, Brian Nelson, Kevin Heras, and Matthew Nanney, rubberduck's
 25 CC0 bang/firework SFX, zer0_sol's Handgun Reload Sound Effect, and
 SpringySpringo's Gun reload sounds. Those recordings are released under
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+The continuous machinery ambience and turret gear drive are original
+synthesized sounds. Regenerate both loop assets with
+`python3 tool/ambience_audio.py`.

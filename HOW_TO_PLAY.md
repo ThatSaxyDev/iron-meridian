@@ -7,7 +7,7 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 1. Open **Start campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
 2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad, then tap **Build**. On a computer, choose the gun and click an empty **+**.
 3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
-4. Watch the raid markers. Keep some guns behind the train to cover the rail you just cleared. Build your next battery before the attackers reach it.
+4. Watch the raid markers. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
 5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
 
 **Training** is a standalone evacuation in Saltland. It teaches the guns, power modes, and floodgate in a shorter operation.
@@ -17,9 +17,9 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 | Symbol | Meaning |
 | --- | --- |
 | White rails | The train route. At a switch the highlighted track is the selected branch. Change the switch before the locomotive reaches the marked point. |
-| Red roads | Enemies advance along these approaches. Most damage the terminal if they reach it. |
+| Red roads | Enemies advance along these approaches. Most damage the terminal if they reach it. Select a pad to highlight the stretches your gun can cover. |
 | Raid diamond | An announced entry point. The countdown tells you when the formation starts to arrive. |
-| Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and chase the last wagon. Its marker shows where it enters, when, and how many are coming. Reserves can arrive if you linger in a quiet district. |
+| Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and follow the track toward the last wagon. Each column has its own entry, countdown, and contact count. Reserves can arrive if you linger in a quiet district. |
 | Line to the train or a pad | A hostile unit is lining up its attack. A firing countdown gives you time to interrupt it. |
 | Off-screen alert | Tap or click the arrow to jump to the threat. |
 
@@ -64,6 +64,22 @@ Earn salvage by advancing and destroying raid units. Select an existing gun to *
 ## Across the continent
 
 The campaign includes 12 operations. Your choices at three junctions determine which nine you play. The operation briefing explains what you can do there. Floodworks has a powered gate, Relay Ridge can extend future warnings, and Dry Docks offers an optional stop for supplies. Power the terminal relay at Blackout Terminal to continue. At Aster Station, hold both approaches until the core transfer finishes.
+
+| Operation | Placement choice |
+| --- | --- |
+| Saltland Training | Cover the Knife Cut and the sluice separately, then reinforce the point where the lanes converge. |
+| Switchyard | Cover the yard main or the service loop. Keep an opening battery for the late raids into Port Kestrel. |
+| Harrow Viaduct | The North Span is shorter. Low Ford spreads the defense out along the river. Cover the banks and the shared exit. |
+| Salt Causeway | Sparse island pads make range matter. Cover the causeway exits before the train crosses them. |
+| Freight Belt | Stagger guns across the sidings. A Demolition rig coming through a yard can threaten the closest battery. |
+| Floodworks | Slow the spillway column with the floodgate while a separate battery holds the dry levee. |
+| Relay Ridge | Cover the climb and the signal crest. Bring the relay online before the raid on the descent. |
+| Black Tunnel | Cover the portals. The service bays can catch pursuers inside the bore. |
+| Dry Docks | Set up a crossfire around the berth before stopping for salvage. Move on if that defense would cost too much. |
+| Long Grade | Use the horseshoe pads to cover two stretches of rail and keep traction on the climb. |
+| Cinder Pass | Put heavy guns where the roads pinch at the basalt gates and fast guns where the lanes spread into the ash fan. |
+| Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
+| Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
 The game saves at the start and end of each leg. **Campaign map** returns to the station where you can resume. Hull damage and some salvage carry forward. At certain stations you can spend salvage on one train repair. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 

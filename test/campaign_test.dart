@@ -116,37 +116,56 @@ void main() {
     }
   });
 
-  test('rear columns use new access points on cleared rail', () {
-    final run = Operation(mission: switchyard)..dispatch();
-    const dt = 1 / 60;
-    for (var frame = 0; frame < 3600 && run.rearEntrance == null; frame++) {
-      run.tick(dt);
-    }
-    final source = run.rearEntrance!;
-    expect(run.rearOpensIn, greaterThan(9));
-    expect(run.rearRemaining, 4);
-    expect(source.at.dx, lessThan(run.coachPose(1).$1.dx));
-    expect(
-      switchyard.raidEntrances
-          .expand((pair) => pair.values)
-          .any((entry) => entry.at == source.at),
-      false,
-    );
+  for (final bypass in [false, true]) {
+    test(
+      'the last Switchyard wave reopens the full cleared route (bypass: $bypass)',
+      () {
+        final run = initialCampaign.open()..bypass = bypass;
+        final finalWave = switchyard.waves.length;
+        final openingShots = <Offset>{};
+        final feeders = <RaidEntrance>{};
+        final usedRoutes = <RailPath>{};
+        var followedCurve = false;
 
-    for (var frame = 0; frame < 900 && run.rearEntrance != null; frame++) {
-      run.tick(dt);
-    }
-    final column = run.contacts.where((unit) => unit.rearPursuit).toList();
-    expect(column.length, 4);
-    expect(column.every((unit) => identical(unit.route, source.path)), true);
-    expect(column.every(run.huntsTrain), true);
-    for (var frame = 0; frame < 5200 && run.rearEntrance == null; frame++) {
-      run.trainHull = 100;
-      run.tick(dt);
-    }
-    expect(run.rearEntrance, isNotNull);
-    expect(run.rearEntrance!.at, isNot(source.at));
-  });
+        _playLeg(
+          run,
+          onTick: () {
+            if (run.wave != finalWave) return;
+            feeders.addAll(run.rearArrivals.map((arrival) => arrival.entrance));
+            for (final unit in run.contacts.where((unit) => unit.rearPursuit)) {
+              usedRoutes.add(unit.route);
+              if (unit.pursuit != null && unit.rearRailDistance! > 800) {
+                expect(unit.at, run.track.sample(unit.rearRailDistance!).$1);
+                followedCurve = true;
+              }
+            }
+            for (final round in run.rounds.where(
+              (round) =>
+                  feeders.any((source) => source.path == round.target.route),
+            )) {
+              openingShots.add(round.origin);
+            }
+          },
+        );
+        final merges = feeders.map((source) => source.railDistance!).toList()
+          ..sort();
+        expect(merges.length, 4);
+        expect(merges.take(2), everyElement(lessThan(300)));
+        expect(merges[2], inInclusiveRange(1200, 2100));
+        expect(merges.last, greaterThan(2800));
+        expect(usedRoutes, containsAll(feeders.map((source) => source.path)));
+        for (final source in feeders) {
+          expect(
+            source.path.points.last,
+            run.track.sample(source.railDistance!).$1,
+          );
+        }
+        if (!bypass) expect(followedCurve, isTrue);
+        expect(openingShots, containsAll(switchyard.pads.take(2)));
+        expect(run.phase, Phase.won);
+      },
+    );
+  }
 
   test('recovering every rear gun costs Switchyard the train', () {
     final covered = initialCampaign.open();
@@ -269,7 +288,11 @@ void main() {
   });
 }
 
-void _playLeg(Operation run, {bool recoverRear = false}) {
+void _playLeg(
+  Operation run, {
+  bool recoverRear = false,
+  void Function()? onTick,
+}) {
   run
     ..place(0, Gun.repeater)
     ..place(1, Gun.mortar)
@@ -330,6 +353,7 @@ void _playLeg(Operation run, {bool recoverRear = false}) {
     }
     for (var step = 0; step < 9; step++) {
       run.tick(1 / 90);
+      onTick?.call();
       run.audioEvents.clear();
     }
   }

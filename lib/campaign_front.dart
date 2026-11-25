@@ -15,10 +15,13 @@ class CampaignFront extends StatelessWidget {
     required this.progress,
     required this.onPlan,
     required this.onTraining,
+    required this.muted,
+    required this.onToggleMute,
   });
 
   final CampaignProgress? progress;
-  final VoidCallback onPlan, onTraining;
+  final VoidCallback onPlan, onTraining, onToggleMute;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +36,24 @@ class CampaignFront extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               const MenuTrain(),
+              SafeArea(
+                child: Align(
+                  alignment: Alignment.topRight,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 12, right: edge - 12),
+                    child: IconButton(
+                      onPressed: onToggleMute,
+                      tooltip: muted ? 'Unmute audio' : 'Mute audio',
+                      color: dim,
+                      icon: Icon(
+                        muted
+                            ? Icons.volume_off_outlined
+                            : Icons.volume_up_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               SafeArea(
                 child: Align(
                   alignment: Alignment(-1, wide ? .30 : .84),

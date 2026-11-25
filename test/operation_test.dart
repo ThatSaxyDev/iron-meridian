@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:iron_meridian/operation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -229,6 +231,59 @@ void main() {
     expect(run.integrity, greaterThan(0));
   });
 
+  test('a turret takes the shortest swivel while Weapons is offline', () {
+    final run = Operation(mission: switchyard)
+      ..place(0, Gun.lance)
+      ..dispatch();
+    final tower = run.towers[0]!;
+    tower.aim = math.pi - .06;
+    final at = tower.at + Offset.fromDirection(-math.pi + .31, 108);
+    final target = Bogey(
+      814,
+      Lane.upper,
+      Contact.armor,
+      path: RailPath([at, at + const Offset(-200, -48)]),
+    );
+    run.contacts.add(target);
+    step(run, .08);
+    expect(tower.tracking, same(target));
+    expect(tower.swivelSpeed, greaterThan(0));
+    expect(tower.charge, 0);
+    expect(run.rounds, isEmpty);
+    step(run, .6);
+    expect(tower.aim, closeTo(-math.pi + .31, .08));
+    run.paused = true;
+    final angle = tower.aim;
+    step(run, 2);
+    expect(tower.aim, angle);
+  });
+
+  test('a repeater keeps tracking a moving contact between volleys', () {
+    final run = Operation(mission: switchyard)
+      ..place(0, Gun.repeater)
+      ..dispatch();
+    final tower = run.towers[0]!;
+    final target = Bogey(
+      815,
+      Lane.upper,
+      Contact.interceptor,
+      interceptAfter: 999,
+      path: RailPath([
+        tower.at + const Offset(82, 0),
+        tower.at + const Offset(82, 400),
+      ]),
+    );
+    run.contacts.add(target);
+    tower.charge = 1;
+    step(run, .12);
+    final first = tower.aim;
+    expect(tower.charge, lessThan(1));
+    step(run, .2);
+    expect(tower.charge, lessThan(1));
+    expect(tower.aim, greaterThan(first + .035));
+    expect(tower.tracking, same(target));
+  });
+
   test('a mortar lands on its marked point after its target is lost', () {
     final run = Operation()..dispatch();
     final lane = approaches[Lane.upper.index];
@@ -241,6 +296,10 @@ void main() {
     expect(run.place(2, Gun.mortar), isTrue);
     run.towers[2]!.charge = 1;
     step(run, .1);
+    expect(run.rounds, isEmpty);
+    for (var frame = 0; frame < 60 && run.rounds.isEmpty; frame++) {
+      run.tick(1 / 60);
+    }
     final round = run.rounds.single;
     expect(round.gun, Gun.mortar);
     expect(wing.hp, Contact.scout.hp);

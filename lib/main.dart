@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -13,6 +12,7 @@ import 'campaign_front.dart';
 import 'campaign_progress.dart';
 import 'console_map.dart';
 import 'contact_projection.dart';
+import 'dispatch_audio.dart';
 import 'display_scale.dart';
 import 'operation.dart';
 
@@ -80,7 +80,8 @@ class _Journey extends StatefulWidget {
   State<_Journey> createState() => _JourneyState();
 }
 
-class _JourneyState extends State<_Journey> {
+class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
+  final audio = DispatchAudio();
   late CampaignProgress? saved = widget.initialProgress;
   CampaignProgress? current;
   bool atlasOpen = false;
@@ -88,6 +89,29 @@ class _JourneyState extends State<_Journey> {
   bool training = false;
   bool playing = false;
   String? saveWarning;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    audio.foreground(
+      lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    );
+    audio.menu();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    audio.foreground(state == AppLifecycleState.resumed);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(audio.dispose());
+    super.dispose();
+  }
 
   void _save(CampaignProgress checkpoint) {
     saved = checkpoint;
@@ -117,6 +141,7 @@ class _JourneyState extends State<_Journey> {
     atlasOpen = false;
     replay = null;
     current = null;
+    audio.menu();
   });
 
   void _openAtlas() => setState(() {
@@ -124,10 +149,33 @@ class _JourneyState extends State<_Journey> {
     replay = null;
     playing = false;
     atlasOpen = true;
+    audio.menu();
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (_) => audio.userGesture(),
+    child: Focus(
+      canRequestFocus: false,
+      onKeyEvent: (_, event) {
+        if (event is KeyDownEvent) {
+          audio.userGesture();
+          if (!training &&
+              !playing &&
+              event.logicalKey == LogicalKeyboardKey.keyM) {
+            _toggleMute();
+            return KeyEventResult.handled;
+          }
+        }
+        return KeyEventResult.ignored;
+      },
+      child: _screen(),
+    ),
+  );
+
+  void _toggleMute() => setState(() => audio.muted = !audio.muted);
+
+  Widget _screen() {
     if (training || playing) {
       final active = current;
       final practice = replay;
@@ -135,6 +183,7 @@ class _JourneyState extends State<_Journey> {
         key: ValueKey(
           training ? 'training' : practice?.id ?? active!.mission.id,
         ),
+        audio: audio,
         createRun: training
             ? Operation.new
             : practice == null
@@ -173,6 +222,8 @@ class _JourneyState extends State<_Journey> {
       progress: saved,
       onPlan: _openAtlas,
       onTraining: () => setState(() => training = true),
+      muted: audio.muted,
+      onToggleMute: _toggleMute,
     );
   }
 }
@@ -186,9 +237,11 @@ class DispatchScreen extends StatefulWidget {
     this.onCleared,
     this.onContinue,
     this.saveWarning,
+    this.audio,
   });
 
   final Operation Function() createRun;
+  final DispatchAudio? audio;
   final VoidCallback onMenu;
   final int? leg;
   final ValueChanged<Operation>? onCleared;
@@ -202,7 +255,7 @@ class DispatchScreen extends StatefulWidget {
 class _DispatchScreenState extends State<DispatchScreen>
     with WidgetsBindingObserver {
   final focus = FocusNode();
-  final audio = DispatchAudio();
+  late final audio = widget.audio ?? DispatchAudio();
   late final ConsoleMap map;
   late final Widget battlefield;
   bool abortPrompt = false;
@@ -241,6 +294,13 @@ class _DispatchScreenState extends State<DispatchScreen>
       compact: _nativeMobile,
     );
     battlefield = GameWidget(game: map, autofocus: false);
+    _updateAudio();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    map.reducedMotion = MediaQuery.disableAnimationsOf(context);
   }
 
   @override
@@ -251,7 +311,10 @@ class _DispatchScreenState extends State<DispatchScreen>
       map.stopPanGlide();
       _cancelPointer();
       if (run.phase == Phase.running) setState(() => run.paused = true);
-      audio.motor(0);
+      _updateAudio();
+    }
+    if (widget.audio == null) {
+      audio.foreground(state == AppLifecycleState.resumed);
     }
   }
 
@@ -259,7 +322,7 @@ class _DispatchScreenState extends State<DispatchScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     focus.dispose();
-    unawaited(audio.dispose());
+    if (widget.audio == null) unawaited(audio.dispose());
     super.dispose();
   }
 
@@ -273,19 +336,26 @@ class _DispatchScreenState extends State<DispatchScreen>
       _reportedWin = true;
       widget.onCleared?.call(run);
     }
-    audio.motor(
-      run.phase == Phase.running && !run.paused && !map.helpOpen
-          ? run.speed / run.driveLimit
-          : 0,
-    );
+    _updateAudio();
     setState(() {});
+  }
+
+  void _updateAudio() {
+    final active = run.phase == Phase.running && !run.paused && !map.helpOpen;
+    audio.operation(
+      active: active,
+      traction: active ? run.speed / run.driveLimit : 0,
+      swivel: active ? map.nearbySwivel : 0,
+    );
   }
 
   void _act(VoidCallback action) {
     map.stopPanGlide();
     focus.requestFocus();
+    audio.userGesture();
     unawaited(audio.prepare());
     setState(action);
+    _updateAudio();
   }
 
   void _reset() {
@@ -637,6 +707,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     LogicalKeyboardKey.digit5,
     LogicalKeyboardKey.digit6,
     LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
   ];
 
   static const _gunKeys = [
@@ -964,10 +1035,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       ),
     ],
     if (run.canSwitch)
-      _touchControl(
-        run.bypass ? 'Bypass' : 'Direct',
-        () => _act(run.throwSwitch),
-      ),
+      _touchControl(run.routeName, () => _act(run.throwSwitch)),
     if (run.towers.values.any((tower) => tower.kind == Gun.lance))
       _touchControl(
         run.railOrder == Order.drive ? 'Aim Drive' : 'Aim Hull',
@@ -1182,11 +1250,20 @@ class _DispatchScreenState extends State<DispatchScreen>
       final at = run.reserveEntrance!.at;
       if (!visible.contains(at)) return (at, 'RESERVE IN ${time.ceil()}S');
     }
-    if (run.rearOpensIn case final time?) {
-      final at = run.rearEntrance!.at;
-      if (!visible.contains(at)) {
-        return (at, 'REAR COLUMN ${run.rearRemaining} · ${time.ceil()}S');
+    RearArrival? nextRear;
+    for (final arrival in run.rearArrivals) {
+      if (visible.contains(arrival.entrance.at)) continue;
+      if (nextRear == null ||
+          arrival.opensIn(run.elapsed) < nextRear.opensIn(run.elapsed)) {
+        nextRear = arrival;
       }
+    }
+    if (nextRear != null) {
+      final time = nextRear.opensIn(run.elapsed).ceil();
+      return (
+        nextRear.entrance.at,
+        'REAR COLUMN ${nextRear.remaining} · ${time}S',
+      );
     }
     for (final unit in run.contacts) {
       if (unit.alive && !visible.contains(unit.at)) {
@@ -1198,7 +1275,10 @@ class _DispatchScreenState extends State<DispatchScreen>
     }
     if (run.raidOpensIn case final time? when time > 0) {
       final index = run.raidIndex!;
-      final lane = run.mission.waves[index].contacts.first.$2;
+      final lane = run.mission.waves[index]
+          .contactsOn(bypass: run.bypass)
+          .first
+          .$2;
       final at = run.mission.raidEntrances[index][lane]!.at;
       if (!visible.contains(at)) return (at, 'RAID IN ${time.ceil()}S');
     }
@@ -1222,8 +1302,16 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (run.raidOpensIn case final seconds? when seconds > 0) {
       return 'Raid opens in ${seconds.ceil()}s · ${run.waveName.toLowerCase()}';
     }
-    if (run.rearOpensIn case final time?) {
-      return 'Rear column · ${run.rearRemaining} incoming · ${time.ceil()}s';
+    final rear = run.rearArrivals.toList();
+    if (rear.isNotEmpty) {
+      final incoming = rear.fold(
+        0,
+        (total, arrival) => total + arrival.remaining,
+      );
+      if (rear.length == 1) {
+        return 'Rear column · $incoming incoming · ${rear.single.opensIn(run.elapsed).ceil()}s';
+      }
+      return '${rear.length} rear columns · $incoming incoming';
     }
     if (run.reserveOpensIn case final time?) {
       return 'Pursuit reserve in ${time.ceil()}s · keep moving';
@@ -1269,10 +1357,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     children: [
       _MapText('↖  Train  F', () => _camera(() => map.focusAt(run.train.$1))),
       if (run.canSwitch)
-        _MapText(
-          run.bypass ? 'Direct line  R' : 'Bypass  R',
-          () => _act(run.throwSwitch),
-        ),
+        _MapText('${run.alternateRouteName}  R', () => _act(run.throwSwitch)),
     ],
   );
 
@@ -2367,120 +2452,4 @@ class _HelpRow extends StatelessWidget {
       ],
     ),
   );
-}
-
-class DispatchAudio {
-  bool muted = false;
-  bool _closed = false;
-  bool _engineReady = false;
-  bool _enginePlaying = false;
-  double _lastMotor = -1;
-  Future<void>? _load;
-  final _motor = AudioPlayer();
-  final _pools = <String, AudioPool>{};
-  final _cool = <String, int>{};
-  final _clock = Stopwatch()..start();
-
-  Future<void> prepare() => _load ??= Future.wait([
-    for (final name in [
-      'repeater',
-      'lance',
-      'mortar',
-      'mortar_impact',
-      'arc',
-      'strike',
-      'breach',
-      'switch',
-      'build',
-      'flood',
-    ])
-      _pool(name),
-    _prepareMotor(),
-  ]);
-
-  Future<void> _pool(String name) async {
-    try {
-      final pool = await AudioPool.createFromAsset(
-        path: 'audio/$name.wav',
-        maxPlayers: 3,
-      );
-      if (_closed) {
-        await pool.dispose();
-      } else {
-        _pools[name] = pool;
-      }
-    } catch (error) {
-      debugPrint('Sound unavailable: $name');
-    }
-  }
-
-  Future<void> _prepareMotor() async {
-    try {
-      await _motor.setReleaseMode(ReleaseMode.loop);
-      if (!_closed) _engineReady = true;
-    } catch (_) {
-      debugPrint('Traction sound unavailable');
-    }
-  }
-
-  void motor(double speed) {
-    if (!_engineReady || _closed) return;
-    final throttle = speed.clamp(0.0, 1.0);
-    final gain = muted ? 0.0 : throttle * .17;
-    if (!_enginePlaying && gain > .01) {
-      _enginePlaying = true;
-      unawaited(
-        _motor
-            .play(AssetSource('audio/traction.wav'), volume: gain)
-            .catchError((Object _) {}),
-      );
-    }
-    if (_enginePlaying && (gain - _lastMotor).abs() > .018) {
-      _lastMotor = gain;
-      unawaited(_motor.setVolume(gain).catchError((Object _) {}));
-      if (gain > 0) {
-        unawaited(
-          _motor
-              .setPlaybackRate(.74 + throttle * .26)
-              .catchError((Object _) {}),
-        );
-      }
-    }
-  }
-
-  void play(Cue cue) {
-    if (muted || _closed || cue == Cue.arcLink) return;
-    final (name, volume, minimumGap) = switch (cue) {
-      Cue.repeater => ('repeater', .29, 88),
-      Cue.lance => ('lance', .59, 165),
-      Cue.mortar => ('mortar', .54, 140),
-      Cue.mortarImpact => ('mortar_impact', .68, 200),
-      Cue.arc || Cue.arcLink => ('arc', .48, 110),
-      Cue.hit || Cue.disable => ('strike', .42, 145),
-      Cue.kill => ('strike', .23, 160),
-      Cue.breach => ('breach', .59, 205),
-      Cue.trainHit || Cue.gunHit => ('breach', .76, 160),
-      Cue.intercept => ('switch', .45, 280),
-      Cue.build => ('build', .44, 90),
-      Cue.switchPower || Cue.dock || Cue.wave => ('switch', .53, 120),
-      Cue.jam => ('switch', .32, 200),
-      Cue.flood => ('flood', .56, 500),
-    };
-    final pool = _pools[name];
-    final now = _clock.elapsedMilliseconds;
-    if (pool == null || now < (_cool[name] ?? 0)) return;
-    _cool[name] = now + minimumGap;
-    unawaited(
-      pool.start(volume: volume).then<void>((_) {}, onError: (Object _) {}),
-    );
-  }
-
-  Future<void> dispose() async {
-    _closed = true;
-    await Future.wait([
-      _motor.dispose(),
-      for (final pool in _pools.values) pool.dispose(),
-    ]);
-    _pools.clear();
-  }
 }

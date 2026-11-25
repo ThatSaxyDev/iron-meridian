@@ -16,6 +16,7 @@ class Mission {
     required this.sectors,
     this.bypass,
     this.switchNode,
+    this.routeLabels = const ('Direct line', 'Bypass'),
     this.waveEntries,
     this.sluice,
     this.interceptNode = 2,
@@ -35,6 +36,7 @@ class Mission {
   final RailPath track;
   final RailPath? bypass;
   final int? switchNode;
+  final (String, String) routeLabels;
   final List<RailPath> approaches;
   final List<Offset> pads;
   final List<Wave> waves;
@@ -62,12 +64,20 @@ class Mission {
     if (!usesSectorRaids) {
       return RaidEntrance(lane, parent, parent.lengths[interceptNode]);
     }
-    final side = lane == Lane.upper ? -1.0 : 1.0;
+    final delta = parent.points[node + 1] - merge;
+    final forward = delta / delta.distance;
+    final outward =
+        Offset(-forward.dy, forward.dx) * (lane == Lane.upper ? -1 : 1);
+    final edge = chart.deflate(14);
+    Offset inside(Offset point) => Offset(
+      point.dx.clamp(edge.left, edge.right),
+      point.dy.clamp(edge.top, edge.bottom),
+    );
     final road = RailPath([
-      Offset(math.max(chart.left + 30, merge.dx - 88), merge.dy + side * 118),
-      merge + Offset(-36, side * 53),
+      inside(merge - forward * 88 + outward * 112),
+      inside(merge - forward * 30 + outward * 44),
       ...parent.points.skip(node),
-    ]);
+    ], curved: true);
     return RaidEntrance(lane, road, road.lengths[node == 0 ? 3 : 2]);
   }
 
@@ -81,10 +91,16 @@ class Mission {
 }
 
 class RaidEntrance {
-  const RaidEntrance(this.lane, this.path, this.interceptAfter);
+  const RaidEntrance(
+    this.lane,
+    this.path,
+    this.interceptAfter, {
+    this.railDistance,
+  });
   final Lane lane;
   final RailPath path;
   final double interceptAfter;
+  final double? railDistance;
   Offset get at => path.points.first;
 }
 
@@ -110,6 +126,7 @@ const _westPortal = Offset(3920, 640);
 
 final switchyard = Mission(
   id: 'switchyard',
+  routeLabels: ('Yard main', 'Service loop'),
   name: 'Switchyard',
   brief: 'Defend the train at the crossing and keep an aft gun for the rear raid. Secure Harrow Junction.',
   from: 'Port Kestrel',
@@ -184,16 +201,16 @@ final switchyard = Mission(
     Offset(290, 1000),
     Offset(780, 642),
     Offset(783, 875),
-    Offset(1360, 535),
-    Offset(1350, 995),
-    Offset(1740, 540),
-    Offset(1690, 1040),
-    Offset(2230, 530),
-    Offset(2360, 934),
-    Offset(2790, 660),
-    Offset(2780, 842),
-    Offset(3290, 635),
-    Offset(3290, 849),
+    Offset(1200, 535),
+    Offset(1305, 1052),
+    Offset(1770, 535),
+    Offset(1695, 1005),
+    Offset(2170, 536),
+    Offset(2380, 916),
+    Offset(2715, 664),
+    Offset(2820, 850),
+    Offset(3185, 635),
+    Offset(3340, 847),
     Offset(3670, 565),
     Offset(3660, 730),
   ],
@@ -218,8 +235,7 @@ final switchyard = Mission(
         (7, Lane.upper, Contact.scout),
         (11, Lane.upper, Contact.scout),
       ],
-      rear: (7, Lane.upper),
-      rearCount: 4,
+      rear: [RearColumn(4, Lane.upper, 0, 2), RearColumn(7, Lane.lower, 1, 2)],
     ),
     Wave(
       1130,
@@ -233,8 +249,10 @@ final switchyard = Mission(
         (6, Lane.lower, Contact.scout),
         (12, Lane.upper, Contact.scout),
       ],
-      rear: (8, Lane.lower),
-      rearCount: 4,
+      rear: [
+        RearColumn(3, Lane.lower, 0, 2),
+        RearColumn(7, Lane.upper, 0.82, 2),
+      ],
     ),
     Wave(
       1830,
@@ -248,7 +266,11 @@ final switchyard = Mission(
         (9, Lane.upper, Contact.scout),
         (10, Lane.upper, Contact.scout),
       ],
-      rear: (5, Lane.upper),
+      rear: [
+        RearColumn(3, Lane.upper, 0, 2),
+        RearColumn(6, Lane.lower, 0.48, 2),
+        RearColumn(8, Lane.upper, 0.96, 1),
+      ],
     ),
     Wave(
       2600,
@@ -261,8 +283,11 @@ final switchyard = Mission(
         (6, Lane.upper, Contact.jammer),
         (8, Lane.lower, Contact.scout),
       ],
-      rear: (9, Lane.upper),
-      rearCount: 4,
+      rear: [
+        RearColumn(2, Lane.lower, 0, 2),
+        RearColumn(5, Lane.upper, 0.42, 2),
+        RearColumn(8, Lane.upper, 0.89, 2),
+      ],
     ),
     Wave(
       3270,
@@ -278,8 +303,12 @@ final switchyard = Mission(
         (10, Lane.lower, Contact.scout),
         (11, Lane.lower, Contact.armor),
       ],
-      rear: (6, Lane.lower),
-      rearCount: 4,
+      rear: [
+        RearColumn(1, Lane.upper, 0, 2),
+        RearColumn(2, Lane.lower, 0.025, 2),
+        RearColumn(4, Lane.upper, 0.5, 2),
+        RearColumn(6, Lane.lower, 0.96, 2),
+      ],
     ),
   ],
   waveEntries: const [
@@ -299,83 +328,95 @@ final switchyard = Mission(
 
 final viaduct = Mission(
   id: 'viaduct',
+  routeLabels: ('North Span', 'Low Ford'),
   name: 'Harrow Viaduct',
   from: 'Harrow Junction',
   to: 'Ravine Exchange',
-  brief: 'Choose between the exposed high bridge and the longer low crossing. Secure Ravine Exchange.',
-  chart: const Rect.fromLTWH(3800, 0, 3320, 1500),
+  brief: 'Commit to the short North Span or follow the river down to Low Ford. Build on the banks and cover the shared exit above Ravine Exchange.',
+  chart: const Rect.fromLTRB(3770, -160, 7140, 1765),
   interceptNode: 1,
   switchNode: 2,
-  supplyStops: const [330, 900, 1480, 2150, 2600],
+  supplyStops: const [330, 905, 1480, 2150, 2690, 3120],
   track: RailPath(
     const [
       _westPortal,
-      Offset(4230, 640),
-      Offset(4600, 780),
-      Offset(4920, 460),
-      Offset(5260, 460),
-      Offset(5610, 520),
-      Offset(5960, 790),
-      Offset(6310, 850),
+      Offset(4250, 640),
+      Offset(4620, 703),
+      Offset(4850, 446),
+      Offset(5110, 322),
+      Offset(5710, 322),
+      Offset(5970, 439),
+      Offset(6250, 725),
       Offset(6570, 1000),
       Offset(6940, 1000),
     ],
     curved: true,
     switchNode: 2,
+    curveTrim: 160,
   ),
   bypass: RailPath(
     const [
       _westPortal,
-      Offset(4230, 640),
-      Offset(4600, 780),
-      Offset(4900, 1050),
-      Offset(5250, 1240),
-      Offset(5610, 1080),
-      Offset(5960, 790),
-      Offset(6310, 850),
+      Offset(4250, 640),
+      Offset(4620, 703),
+      Offset(4840, 989),
+      Offset(5000, 1245),
+      Offset(5280, 1390),
+      Offset(5700, 1390),
+      Offset(6080, 1260),
+      Offset(6330, 1155),
       Offset(6570, 1000),
       Offset(6940, 1000),
     ],
     curved: true,
     switchNode: 2,
+    curveTrim: 160,
   ),
   approaches: [
     RailPath(const [
-      Offset(3840, 400),
-      Offset(4170, 460),
-      Offset(4660, 610),
-      Offset(5200, 355),
-      Offset(5700, 490),
-      Offset(6190, 700),
-      Offset(6640, 760),
+      Offset(3830, 488),
+      Offset(4260, 477),
+      Offset(4610, 534),
+      Offset(4810, 284),
+      Offset(5180, 192),
+      Offset(5715, 170),
+      Offset(6040, 326),
+      Offset(6330, 615),
+      Offset(6650, 840),
       Offset(6940, 1000),
-    ]),
+    ], curved: true),
     RailPath(const [
-      Offset(3850, 905),
-      Offset(4170, 812),
-      Offset(4660, 930),
-      Offset(5200, 1200),
-      Offset(5680, 1160),
-      Offset(6210, 1050),
-      Offset(6630, 1190),
+      Offset(3835, 830),
+      Offset(4220, 808),
+      Offset(4530, 851),
+      Offset(4740, 1080),
+      Offset(4920, 1400),
+      Offset(5350, 1548),
+      Offset(5820, 1540),
+      Offset(6140, 1395),
+      Offset(6580, 1220),
       Offset(6940, 1000),
-    ]),
+    ], curved: true),
   ],
   pads: const [
-    Offset(4100, 513),
-    Offset(4100, 745),
-    Offset(4600, 696),
-    Offset(4600, 864),
-    Offset(5160, 404),
-    Offset(5180, 1055),
-    Offset(5630, 565),
-    Offset(5640, 1015),
-    Offset(6120, 752),
-    Offset(6165, 968),
-    Offset(6560, 839),
-    Offset(6550, 1092),
-    Offset(6810, 910),
-    Offset(6820, 1085),
+    Offset(4086, 534),
+    Offset(4100, 747),
+    Offset(4530, 608),
+    Offset(4510, 781),
+    Offset(4760, 410),
+    Offset(4780, 970),
+    Offset(5100, 239),
+    Offset(4990, 1344),
+    Offset(5700, 240),
+    Offset(5720, 1474),
+    Offset(5955, 368),
+    Offset(6070, 1335),
+    Offset(6220, 625),
+    Offset(6340, 1240),
+    Offset(6515, 892),
+    Offset(6635, 1126),
+    Offset(6820, 922),
+    Offset(6805, 1069),
   ],
   supplyValue: 72,
   waves: const [
@@ -396,7 +437,7 @@ final viaduct = Mission(
         (6, Lane.lower, Contact.armor),
         (8, Lane.lower, Contact.scout),
       ],
-      rear: (8, Lane.lower),
+      rear: [RearColumn(4, Lane.lower, 0, 2), RearColumn(8, Lane.upper, 1, 2)],
     ),
     Wave(
       1080,
@@ -408,7 +449,17 @@ final viaduct = Mission(
         (6, Lane.upper, Contact.armor),
         (7, Lane.upper, Contact.scout),
       ],
-      rear: (11, Lane.upper),
+      rear: [
+        RearColumn(5, Lane.upper, 0, 2),
+        RearColumn(9, Lane.lower, 0.72, 2),
+      ],
+      bypassContacts: [
+        (0, Lane.lower, Contact.jammer),
+        (1, Lane.lower, Contact.scout),
+        (3, Lane.lower, Contact.interceptor),
+        (6, Lane.lower, Contact.armor),
+        (7, Lane.upper, Contact.scout),
+      ],
     ),
     Wave(
       1750,
@@ -421,28 +472,49 @@ final viaduct = Mission(
         (6, Lane.lower, Contact.scout),
         (9, Lane.upper, Contact.interceptor),
       ],
-      rear: (12, Lane.lower),
+      rear: [
+        RearColumn(4, Lane.lower, 0, 2),
+        RearColumn(8, Lane.upper, 0.48, 1),
+        RearColumn(10, Lane.lower, 0.9, 1),
+      ],
+      bypassContacts: [
+        (0, Lane.lower, Contact.jammer),
+        (2, Lane.lower, Contact.armor),
+        (3, Lane.lower, Contact.scout),
+        (4, Lane.upper, Contact.scout),
+        (6, Lane.upper, Contact.scout),
+        (9, Lane.lower, Contact.interceptor),
+      ],
     ),
-    Wave(2540, 'EXCHANGE ASSAULT', [
-      (0, Lane.upper, Contact.armor),
-      (1, Lane.upper, Contact.scout),
-      (3, Lane.lower, Contact.jammer),
-      (4, Lane.lower, Contact.scout),
-      (6, Lane.upper, Contact.scout),
-      (8, Lane.lower, Contact.armor),
-    ]),
+    Wave(
+      2540,
+      'EXCHANGE ASSAULT',
+      [
+        (0, Lane.upper, Contact.armor),
+        (1, Lane.upper, Contact.scout),
+        (3, Lane.lower, Contact.jammer),
+        (4, Lane.lower, Contact.scout),
+        (6, Lane.upper, Contact.scout),
+        (8, Lane.lower, Contact.armor),
+      ],
+      rear: [
+        RearColumn(2, Lane.upper, 0, 2),
+        RearColumn(5, Lane.lower, 0.55, 2),
+      ],
+    ),
   ],
   waveEntries: const [
     [0, 0],
     [2, 2],
     [3, 3],
-    [5, 5],
     [6, 6],
+    [8, 8],
   ],
   sectors: const [
-    ('HARROW JUNCTION', Offset(4200, 300)),
-    ('RAVINE CROSSINGS', Offset(5230, 755)),
-    ('RAVINE EXCHANGE', Offset(6580, 670)),
+    ('WEST ABUTMENT', Offset(4470, 337)),
+    ('NORTH SPAN', Offset(5480, 71)),
+    ('LOW FORD', Offset(5460, 1680)),
+    ('RAVINE EXCHANGE', Offset(6500, 1480)),
   ],
 );
 

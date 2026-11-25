@@ -1,9 +1,62 @@
+import 'dart:math' as math;
+
 import 'package:iron_meridian/console_map.dart';
 import 'package:iron_meridian/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test(
+    'every chart has usable opening batteries and continuous rail geometry',
+    () {
+      final layouts = <List<Offset>>[];
+      for (final mission in [saltland, ...campaignMissions]) {
+        final origin = mission.track.points.first;
+        final entry = mission.raidEntrances.first;
+        expect(
+          entry[Lane.upper]!.path.distanceTo(mission.pads[0]),
+          lessThan(Gun.repeater.range),
+          reason: mission.name,
+        );
+        expect(
+          entry[Lane.lower]!.path.distanceTo(mission.pads[1]),
+          lessThan(Gun.mortar.range),
+          reason: mission.name,
+        );
+        expect(
+          mission.pads.every(mission.chart.contains),
+          isTrue,
+          reason: mission.name,
+        );
+        for (final road in mission.raidEntrances.expand(
+          (pair) => pair.values,
+        )) {
+          expect(mission.chart.contains(road.at), isTrue, reason: mission.name);
+          expect(
+            road.path.sample(road.path.total).$1,
+            mission.exit,
+            reason: mission.name,
+          );
+        }
+        for (final route in [mission.track, ?mission.bypass]) {
+          expect(route.sample(route.total).$1, mission.exit);
+          for (var d = 1.0; d <= route.total; d += 1) {
+            final (point, heading) = route.sample(d);
+            final turn = heading - route.sample(d - 1).$2;
+            final shortestTurn = math.atan2(math.sin(turn), math.cos(turn));
+            expect(mission.chart.contains(point), isTrue, reason: mission.name);
+            expect(shortestTurn.abs(), lessThan(.08), reason: mission.name);
+          }
+        }
+        final shape = mission.track.points
+            .map((point) => point - origin)
+            .toList();
+        expect(layouts, isNot(contains(equals(shape))), reason: mission.name);
+        layouts.add(shape);
+      }
+    },
+  );
+
   test('overview fits the full field and zoom preserves the cursor anchor', () {
     final map = ConsoleMap(() {})..onGameResize(Vector2(1440, 700));
     expect(map.visibleField, field);

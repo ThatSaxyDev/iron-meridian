@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'display_scale.dart';
 import 'operation.dart';
 
+part 'map_terrain.dart';
+
 const voidColor = Color(0xff000000);
 const inset = Color(0xff0b0b0c);
 const rule = Color(0xff343436);
@@ -48,7 +50,38 @@ class ConsoleMap extends FlameGame {
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
   bool fast = false;
+  bool reducedMotion = false;
+
+  double get nearbySwivel {
+    if (!isLoaded || magnification <= 0) return 0;
+    final viewport = visibleField;
+    var loudest = 0.0;
+    for (final tower in run.towers.values) {
+      if (!viewport.contains(tower.at) ||
+          tower.assembling ||
+          tower.recovering) {
+        continue;
+      }
+      final angular = tower.swivelSpeed.abs() / tower.maxSwivelSpeed;
+      // Favor nearby visible emplacements. Overview retains a distant hint.
+      final distance = (tower.at - cameraCenter).distance * magnification;
+      final proximity = (1 - distance / (canvasSize.x * .68)).clamp(.12, 1.0);
+      final scale = (magnification / 1.45).clamp(.36, 1.0);
+      loudest = math.max(loudest, angular * proximity * scale);
+    }
+    return loudest;
+  }
+
   ui.Picture? _mapPlate;
+  late final _approachInk = [
+    for (final approach in approaches) approach.alignment(),
+  ];
+  late final _padLanes = [
+    for (final pad in hardpoints)
+      approaches[0].distanceTo(pad) <= approaches[1].distanceTo(pad)
+          ? Lane.upper
+          : Lane.lower,
+  ];
   double clock = 0;
   double zoom = 1;
   Offset _panVelocity = Offset.zero;
@@ -56,8 +89,9 @@ class ConsoleMap extends FlameGame {
 
   int? get suggestedPad {
     if (run.phase != Phase.staging) return null;
-    if (!run.towers.keys.any((pad) => pad.isEven)) return 0;
-    if (!run.towers.keys.any((pad) => pad.isOdd)) return 1;
+    final covered = {for (final pad in run.towers.keys) _padLanes[pad]};
+    if (!covered.contains(Lane.upper)) return 0;
+    if (!covered.contains(Lane.lower)) return 1;
     return null;
   }
 
@@ -329,6 +363,9 @@ class ConsoleMap extends FlameGame {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, field.inflate(1700));
     _ground(canvas);
+    canvas.save();
+    _ChartTerrain(canvas, mission).paint();
+    canvas.restore();
     if (mission == saltland) {
       _approach(
         canvas,
@@ -354,18 +391,15 @@ class ConsoleMap extends FlameGame {
         ..style = PaintingStyle.stroke;
       for (final pair in mission.raidEntrances) {
         for (final entrance in pair.values) {
-          canvas.drawPath(_path(entrance.path.points.take(3).toList()), feeder);
+          canvas.drawPath(
+            entrance.path.alignment(to: entrance.path.lengths[2]),
+            feeder,
+          );
         }
       }
-      _terrainLandmark(canvas);
       _rails(canvas, mission.track);
       if (mission.bypass case final bypass?) {
-        _rails(canvas, bypass, markDepot: false);
-      }
-      if (mission == switchyard ||
-          mission == viaduct ||
-          mission.id == 'freight-belt') {
-        _districtStructures(canvas);
+        _rails(canvas, bypass, from: mission.switchDistance, markDepot: false);
       }
     }
     return recorder.endRecording();
@@ -479,8 +513,14 @@ class ConsoleMap extends FlameGame {
         }
       }
     }
-    if (run.rearEntrance case final source?) {
-      _rearFeeder(canvas, source, run.rearRemaining, run.rearOpensIn, viewport);
+    for (final arrival in run.rearArrivals) {
+      _rearFeeder(
+        canvas,
+        arrival.entrance,
+        arrival.remaining,
+        arrival.opensIn(run.elapsed),
+        viewport,
+      );
     }
     if (run.reserveEntrance case final source?) {
       _rearFeeder(canvas, source, 2, run.reserveOpensIn, viewport);
@@ -613,166 +653,6 @@ class ConsoleMap extends FlameGame {
     }
   }
 
-  void _terrainLandmark(Canvas canvas) {
-    if (mission == switchyard || mission == viaduct) return;
-    final runTrack = mission.track;
-    final center = runTrack.sample(runTrack.total * .52).$1;
-    final outline = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.65
-      ..color = const Color(0xff36434c);
-    switch (mission.id) {
-      case 'salt-causeway':
-      case 'long-grade':
-      case 'cinder-pass':
-        final width = mission.id == 'salt-causeway' ? 250.0 : 133.0;
-        for (final side in [-1.0, 1.0]) {
-          for (final band in [0, 1, 2]) {
-            final bank = Path();
-            for (var d = .12; d < .91; d += .027) {
-              final (at, heading) = runTrack.sample(runTrack.total * d);
-              final normal = Offset.fromDirection(heading + math.pi / 2);
-              final point =
-                  at +
-                  normal *
-                      side *
-                      (width +
-                          band * 25 +
-                          math.sin(d * 27 + side) * (12 + band * 5));
-              if (d == .12) {
-                bank.moveTo(point.dx, point.dy);
-              } else {
-                bank.lineTo(point.dx, point.dy);
-              }
-            }
-            canvas.drawPath(bank, outline);
-          }
-        }
-      case 'black-tunnel':
-        final bore = runTrack.alignment(from: runTrack.total * .24);
-        for (final metric in bore.computeMetrics()) {
-          final underground = metric.extractPath(0, runTrack.total * .52);
-          canvas.drawPath(
-            underground,
-            Paint()
-              ..color = const Color(0xff1d242a)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 80,
-          );
-          canvas.drawPath(
-            underground,
-            Paint()
-              ..color = const Color(0xff080a0c)
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 75,
-          );
-        }
-        for (final fraction in [.24, .76]) {
-          final (at, heading) = runTrack.sample(runTrack.total * fraction);
-          canvas.save();
-          canvas.translate(at.dx, at.dy);
-          canvas.rotate(heading);
-          canvas.drawRect(const Rect.fromLTWH(-12, -43, 24, 86), outline);
-          canvas.restore();
-        }
-      case 'dry-docks':
-      case 'floodworks':
-        final water = Path()
-          ..addPolygon([
-            center + const Offset(-580, 84),
-            center + const Offset(-390, 210),
-            center + const Offset(-130, 210),
-            center + const Offset(-90, 320),
-            center + const Offset(543, 330),
-            center + const Offset(566, 131),
-            center + const Offset(200, 128),
-            center + const Offset(130, 82),
-          ], true);
-        canvas.drawPath(water, Paint()..color = const Color(0xff0b1821));
-        canvas.drawPath(water, outline);
-        for (final x in [-295.0, -200.0, 65.0, 160.0, 386.0]) {
-          canvas.drawRect(
-            Rect.fromLTWH(center.dx + x, center.dy + 146, 34, 96),
-            Paint()..color = const Color(0xff172129),
-          );
-          canvas.drawRect(
-            Rect.fromLTWH(center.dx + x, center.dy + 146, 34, 96),
-            outline,
-          );
-        }
-      case 'relay-ridge':
-      case 'blackout-terminal':
-        final site = mission.facilityPoint!;
-        for (final radius in [48.0, 80.0, 136.0]) {
-          canvas.drawArc(
-            Rect.fromCircle(center: site, radius: radius),
-            math.pi * 1.13,
-            math.pi * 1.7,
-            false,
-            outline,
-          );
-        }
-        canvas.drawPath(_octagon(site, 34), outline);
-      case 'aster-station':
-        final exit = mission.exit;
-        for (final y in [-128.0, -92.0, 90.0, 126.0]) {
-          final rect = Rect.fromLTWH(exit.dx - 184, exit.dy + y, 260, 19);
-          canvas.drawRect(rect, outline);
-        }
-        canvas.drawCircle(exit, 181, outline);
-      default:
-        break;
-    }
-  }
-
-  void _districtStructures(Canvas canvas) {
-    final ink = Paint()
-      ..color = const Color(0xff53585e)
-      ..strokeWidth = 1.8
-      ..style = PaintingStyle.stroke;
-    for (final (i, at)
-        in mission.track.points.indexed
-            .skip(1)
-            .take(mission.track.points.length - 3)) {
-      final sign = i.isOdd ? 1.0 : -1.0;
-      final edge = at + Offset(0, sign * 96);
-      final outline = Rect.fromCenter(center: edge, width: 125, height: 55);
-      canvas.drawRect(outline, ink);
-      for (var bay = 0; bay < 4; bay++) {
-        final x = outline.left + 10 + bay * 29;
-        canvas.drawRect(Rect.fromLTWH(x, outline.top + 8, 19, 39), ink);
-      }
-      canvas.drawLine(
-        edge + Offset(-76, sign * 37),
-        edge + Offset(76, sign * 37),
-        ink,
-      );
-    }
-    if (mission == viaduct) {
-      for (final path in [mission.track, mission.bypass!]) {
-        final start = path.points[3];
-        final end = path.points[5];
-        final cable = Path()
-          ..moveTo(start.dx, start.dy + 57)
-          ..quadraticBezierTo(
-            (start.dx + end.dx) / 2,
-            start.dy + 202,
-            end.dx,
-            end.dy + 57,
-          );
-        canvas.drawPath(cable, ink);
-        for (var i = 0; i <= 6; i++) {
-          final point = Offset.lerp(start, end, i / 6)!;
-          canvas.drawLine(
-            point + const Offset(0, 14),
-            point + const Offset(0, 91),
-            ink,
-          );
-        }
-      }
-    }
-  }
-
   void _routeControl(Canvas canvas) {
     final point = mission.switchPoint!;
     final route = run.track;
@@ -790,9 +670,7 @@ class ConsoleMap extends FlameGame {
       canvas,
       run.switchCommitted
           ? 'ROUTE COMMITTED'
-          : run.bypass
-          ? 'BYPASS   [R]'
-          : 'DIRECT   [R]',
+          : '${run.routeName.toUpperCase()}   [R]',
       point + Offset(0, -radius - 18),
       color: color,
       size: math.max(13.0, 8.0 / magnification),
@@ -804,7 +682,7 @@ class ConsoleMap extends FlameGame {
     if (title.isNotEmpty) {
       _label(canvas, title, label, color: red, size: 14, spacing: 1.7);
     }
-    final line = _path(route.points);
+    final line = route.alignment();
     canvas.drawPath(
       line,
       Paint()
@@ -849,40 +727,51 @@ class ConsoleMap extends FlameGame {
     }
   }
 
-  void _rails(Canvas canvas, RailPath transit, {bool markDepot = true}) {
-    final line = transit.alignment(from: markDepot ? -65 : 0);
+  void _rails(
+    Canvas canvas,
+    RailPath transit, {
+    double from = -65,
+    bool markDepot = true,
+  }) {
+    final alignment = transit.alignment(from: from);
     canvas.drawPath(
-      line,
+      alignment,
       Paint()
-        ..color = const Color(0xff141416)
-        ..strokeWidth = 28
+        ..color = const Color(0xff111416)
+        ..strokeWidth = 23
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = const Color(0xffa0a0a3)
-        ..strokeWidth = 10
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      line,
-      Paint()
-        ..color = const Color(0xff101012)
-        ..strokeWidth = 6.4
-        ..style = PaintingStyle.stroke
-        ..strokeJoin = StrokeJoin.round,
-    );
+    final nearRail = Path();
+    final farRail = Path();
     final ties = Paint()
-      ..strokeWidth = 1
-      ..color = const Color(0xff5b5b60);
-    for (var d = markDepot ? -60.0 : 0.0; d < transit.total; d += 10) {
-      final (at, yaw) = transit.sample(d);
-      final edge = Offset(-math.sin(yaw), math.cos(yaw)) * 9;
-      canvas.drawLine(at + edge, at - edge, ties);
+      ..strokeWidth = 1.65
+      ..color = const Color(0xff555a5d);
+    final steps = ((transit.total - from) / 8).ceil();
+    for (var step = 0; step <= steps; step++) {
+      final distance = math.min(transit.total, from + step * 8);
+      final (at, yaw) = transit.sample(distance);
+      final normal = Offset(-math.sin(yaw), math.cos(yaw));
+      final near = at + normal * 4;
+      final far = at - normal * 4;
+      if (step == 0) {
+        nearRail.moveTo(near.dx, near.dy);
+        farRail.moveTo(far.dx, far.dy);
+      } else {
+        nearRail.lineTo(near.dx, near.dy);
+        farRail.lineTo(far.dx, far.dy);
+      }
+      if (step.isEven) {
+        canvas.drawLine(at - normal * 9, at + normal * 9, ties);
+      }
     }
+    final steel = Paint()
+      ..color = const Color(0xffb2b6b7)
+      ..strokeWidth = 2.4
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(nearRail, steel);
+    canvas.drawPath(farRail, steel);
     if (!markDepot) return;
     _label(
       canvas,
@@ -1144,6 +1033,22 @@ class ConsoleMap extends FlameGame {
       radius: run.towers[index]?.range ?? gun.range,
     );
     canvas.drawOval(rect, Paint()..color = color.withValues(alpha: .046));
+    if (!suggested) {
+      // Highlight the roads and announced rear entries inside weapon range.
+      final reach = Paint()
+        ..color = color.withValues(alpha: .48)
+        ..strokeWidth = 3.1
+        ..style = PaintingStyle.stroke;
+      canvas.save();
+      canvas.clipPath(Path()..addOval(rect));
+      for (final road in _approachInk) {
+        canvas.drawPath(road, reach);
+      }
+      for (final arrival in run.rearArrivals) {
+        canvas.drawPath(arrival.entrance.path.alignment(), reach);
+      }
+      canvas.restore();
+    }
     final line = Paint()
       ..color = color.withValues(alpha: .38)
       ..strokeWidth = 1.15
@@ -1217,13 +1122,23 @@ class ConsoleMap extends FlameGame {
   }
 
   void _tower(Canvas canvas, Tower tower, Color tint) {
+    if (!tower.assembling && !tower.recovering) {
+      final mount = Paint()
+        ..color = tint.withValues(alpha: .33)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      canvas.drawCircle(Offset.zero, 11, mount);
+      for (final side in [-1.0, 1.0]) {
+        canvas.drawLine(Offset(-3, side * 11), Offset(3, side * 11), mount);
+      }
+    }
     canvas.save();
     canvas.rotate(tower.aim);
     drawGunMark(
       canvas,
       tower.kind,
       tower.assembling || tower.recovering ? tint.withValues(alpha: .38) : tint,
-      recoil: tower.kick * 26,
+      recoil: reducedMotion ? 0 : tower.kick * 26,
     );
     canvas.restore();
     if (tower.assembling || tower.recovering || tower.hull < Tower.maxHull) {

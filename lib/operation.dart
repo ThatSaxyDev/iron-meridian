@@ -107,8 +107,12 @@ enum Contact {
 }
 
 class RailPath {
-  RailPath(this.points, {bool curved = false, int? switchNode})
-    : _curved = curved {
+  RailPath(
+    this.points, {
+    bool curved = false,
+    int? switchNode,
+    double curveTrim = 108,
+  }) : _curved = curved {
     _add(points.first);
     for (var i = 1; i < points.length - 1; i++) {
       final corner = points[i];
@@ -120,8 +124,9 @@ class RailPath {
         final inHeading = incoming / incoming.distance;
         final outHeading = outgoing / outgoing.distance;
         final trim = math.min(
-          108.0,
-          math.min(incoming.distance, outgoing.distance) * .29,
+          curveTrim,
+          math.min(incoming.distance, outgoing.distance) *
+              (curveTrim > 108 ? .34 : .29),
         );
         final isTurnout = i == switchNode;
         final startTrim = isTurnout
@@ -169,14 +174,21 @@ class RailPath {
     _drawingPoints.add(point);
   }
 
-  Path alignment({double from = 0}) {
+  Path alignment({double from = 0, double? to}) {
     final (start, _) = sample(from);
     final line = Path()..moveTo(start.dx, start.dy);
-    for (var i = _segment(from); i < _drawingPoints.length; i++) {
+    final end = math.min(total, to ?? total);
+    if (end <= from) return line;
+    for (
+      var i = _segment(from);
+      i < _drawingPoints.length && _distances[i] < end;
+      i++
+    ) {
       final point = _drawingPoints[i];
       line.lineTo(point.dx, point.dy);
     }
-    return line;
+    final (last, _) = sample(end);
+    return line..lineTo(last.dx, last.dy);
   }
 
   int _segment(double distance) {
@@ -208,6 +220,28 @@ class RailPath {
     return (at, math.atan2(heading.dy, heading.dx));
   }
 
+  (double, double) _nearest(Offset point) {
+    var shortest = double.infinity;
+    var distance = 0.0;
+    for (var i = 1; i < _drawingPoints.length; i++) {
+      final start = _drawingPoints[i - 1];
+      final edge = _drawingPoints[i] - start;
+      final delta = point - start;
+      final along =
+          ((delta.dx * edge.dx + delta.dy * edge.dy) / edge.distanceSquared)
+              .clamp(0.0, 1.0);
+      final separation = (delta - edge * along).distanceSquared;
+      if (separation < shortest) {
+        shortest = separation;
+        distance = _distances[i - 1] + edge.distance * along;
+      }
+    }
+    return (distance, math.sqrt(shortest));
+  }
+
+  double distanceTo(Offset point) => _nearest(point).$2;
+  (Offset, double) nearestPose(Offset point) => sample(_nearest(point).$1);
+
   Offset _tangent(int index) {
     final point = _drawingPoints[index];
     if (index == 0) return _direction(_drawingPoints[1] - point);
@@ -224,10 +258,11 @@ class RailPath {
 final transit = RailPath(const [
   Offset(70, 351),
   Offset(319, 351),
-  Offset(515, 353),
-  Offset(620, 368),
-  Offset(845, 368),
-  Offset(980, 350),
+  Offset(496, 321),
+  Offset(630, 321),
+  Offset(755, 348),
+  Offset(854, 381),
+  Offset(990, 350),
   gate,
 ], curved: true);
 final approaches = [
@@ -266,10 +301,10 @@ const hardpoints = [
   Offset(156, 475),
   Offset(314, 279),
   Offset(326, 422),
-  Offset(502, 256),
-  Offset(516, 436),
-  Offset(693, 240),
-  Offset(687, 440),
+  Offset(516, 240),
+  Offset(524, 418),
+  Offset(706, 248),
+  Offset(686, 452),
   Offset(866, 302),
   Offset(837, 439),
   Offset(1035, 259),
@@ -344,14 +379,42 @@ class Wave {
     this.at,
     this.name,
     this.contacts, {
-    this.rear,
-    this.rearCount = 3,
+    this.rear = const [],
+    this.bypassContacts,
   });
+
   final double at;
   final String name;
-  final (double, Lane)? rear;
-  final int rearCount;
   final List<(double, Lane, Contact)> contacts;
+  final List<(double, Lane, Contact)>? bypassContacts;
+  final List<RearColumn> rear;
+
+  List<(double, Lane, Contact)> contactsOn({required bool bypass}) =>
+      bypass ? bypassContacts ?? contacts : contacts;
+}
+
+class RearColumn {
+  const RearColumn(this.delay, this.lane, this.alongClearedRail, this.count);
+
+  final double delay;
+  final Lane lane;
+  // Zero is near the opening battery. One is just behind the last wagon.
+  final double alongClearedRail;
+  final int count;
+}
+
+class RearArrival {
+  RearArrival(this.entrance, this._opensAt, this._count);
+
+  static const spacing = .9;
+  final RaidEntrance entrance;
+  final double _opensAt;
+  final int _count;
+  int _released = 0;
+
+  int get remaining => _count - _released;
+  double opensIn(double elapsed) =>
+      math.max(0, _opensAt + _released * spacing - elapsed);
 }
 
 class Bogey {
@@ -362,7 +425,7 @@ class Bogey {
     RailPath? path,
     this.interceptAfter,
     this.paysSalvage = true,
-    this.rearPursuit = false,
+    this.rearRailDistance,
   }) : route = path ?? approaches[lane.index],
        hp = type.hp;
   final int id;
@@ -370,7 +433,8 @@ class Bogey {
   final Contact type;
   final double? interceptAfter;
   final bool paysSalvage;
-  final bool rearPursuit;
+  double? rearRailDistance;
+  bool get rearPursuit => rearRailDistance != null;
   Tower? demolitionTarget;
   double progress = 0;
   double hp;
@@ -410,9 +474,43 @@ class Tower {
   static const maxHull = 90;
   int hull = maxHull;
   double aim = 0;
+  double swivelSpeed = 0;
+  Bogey? tracking;
   double kick = 0;
   bool jammed = false;
   final Offset at;
+  double get maxSwivelSpeed => switch (kind) {
+    Gun.repeater => 8.0,
+    Gun.lance => 5.8,
+    Gun.mortar => 5.1,
+    Gun.arc => 7.0,
+  };
+
+  double slewToward(double? bearing, double dt) {
+    final difference = bearing == null ? 0.0 : _shortAngle(bearing - aim);
+    final limit = maxSwivelSpeed;
+    final desiredSpeed = (difference * 13).clamp(-limit, limit);
+    // Accelerate the mount under load and ease into the target as it settles.
+    final acceleration = limit * 5.5 * dt;
+    swivelSpeed += (desiredSpeed - swivelSpeed).clamp(
+      -acceleration,
+      acceleration,
+    );
+    var turn = swivelSpeed * dt;
+    if (bearing != null &&
+        dt > 0 &&
+        turn * difference >= 0 &&
+        turn.abs() >= difference.abs()) {
+      turn = difference;
+      swivelSpeed = turn / dt;
+    }
+    aim = _shortAngle(aim + turn);
+    return bearing == null ? 0 : _shortAngle(bearing - aim).abs();
+  }
+
+  static double _shortAngle(double radians) =>
+      math.atan2(math.sin(radians), math.cos(radians));
+
   static const maxLevel = 3;
   int level = 1;
   int invested = 0;
@@ -480,14 +578,15 @@ class Operation {
   bool get switchCommitted => distance >= mission.switchDistance;
   bool get canSwitch =>
       mission.bypass != null && !terminal && !paused && !switchCommitted;
+  String get routeName =>
+      bypass ? mission.routeLabels.$2 : mission.routeLabels.$1;
+  String get alternateRouteName =>
+      bypass ? mission.routeLabels.$1 : mission.routeLabels.$2;
+
   void throwSwitch() {
     if (!canSwitch) return;
     bypass = !bypass;
-    _notify(
-      bypass ? 'Bypass set' : 'Direct line set',
-      Cue.switchPower,
-      mission.switchPoint!,
-    );
+    _notify('$routeName set', Cue.switchPower, mission.switchPoint!);
   }
 
   Phase phase = Phase.staging;
@@ -615,13 +714,10 @@ class Operation {
   int _waveCursor = 0;
   int _supplyStops = 0;
   int _inWave = 0;
-  int _rearReleased = 0;
-  RaidEntrance? rearEntrance;
+  final _rearArrivals = <RearArrival>[];
+  Iterable<RearArrival> get rearArrivals =>
+      _rearArrivals.where((arrival) => arrival.remaining > 0);
   RaidEntrance? reserveEntrance;
-  static const _rearSpacing = .9;
-  int get rearRemaining => rearEntrance == null
-      ? 0
-      : mission.waves[_waveCursor].rearCount - _rearReleased;
   double? _raidStarted;
   static const raidWarning = 4.0;
   static const demolitionWindup = 2.2;
@@ -644,19 +740,6 @@ class Operation {
   double? get raidOpensIn => _raidStarted == null || !mission.usesSectorRaids
       ? null
       : math.max(0, _raidStarted! + _currentRaidLead - elapsed);
-  double? get rearOpensIn {
-    final started = _raidStarted;
-    if (started == null || rearEntrance == null) return null;
-    return math.max(
-      0,
-      started +
-          _currentRaidLead +
-          mission.waves[raidIndex!].rear!.$1 +
-          _rearReleased * _rearSpacing -
-          elapsed,
-    );
-  }
-
   Offset? get nextRaidMarker {
     final index = raidIndex;
     if (index == null || !mission.usesSectorRaids || _raidStarted != null) {
@@ -763,6 +846,8 @@ class Operation {
       tower.recoveryRemaining = recoveryDuration;
       tower.lock = null;
       tower.lockFor = 0;
+      tower.tracking = null;
+      tower.swivelSpeed = 0;
       return;
     }
     _completeRecovery(tower);
@@ -884,6 +969,7 @@ class Operation {
   void _arrivals() {
     while (_waveCursor < mission.waves.length) {
       final entry = mission.waves[_waveCursor];
+      final scheduled = entry.contactsOn(bypass: bypass);
       final sector = mission.usesSectorRaids;
       if (_raidStarted == null) {
         if ((sector ? distance : elapsed) < entry.at) break;
@@ -892,8 +978,14 @@ class Operation {
         _clearSince = null;
         _reserveDue = null;
         reserveEntrance = null;
-        if (entry.rear case (_, final lane)) {
-          rearEntrance = _rearAccess(lane);
+        for (final column in entry.rear) {
+          _rearArrivals.add(
+            RearArrival(
+              _rearAccess(column.lane, along: column.alongClearedRail),
+              _raidStarted! + _currentRaidLead + column.delay,
+              column.count,
+            ),
+          );
         }
         wave = _waveCursor + 1;
         _notify(
@@ -901,43 +993,41 @@ class Operation {
               ? 'Raid forming · ${entry.name.toLowerCase()}'
               : 'Wave $wave · ${entry.name.toLowerCase()}',
           Cue.wave,
-          mission.raidEntrances[_waveCursor][entry.contacts.first.$2]!.at,
+          mission.raidEntrances[_waveCursor][scheduled.first.$2]!.at,
         );
       }
       final activeFor = elapsed - _raidStarted! - _currentRaidLead;
-      if (entry.rear case (final delay, _) when rearEntrance != null) {
-        final source = rearEntrance!;
-        while (_rearReleased < entry.rearCount &&
-            activeFor >= delay + _rearReleased * _rearSpacing) {
+      for (final arrival in rearArrivals) {
+        while (arrival.remaining > 0 && arrival.opensIn(elapsed) == 0) {
+          final first = arrival._released == 0;
           contacts.add(
             _rearContact(
-              source,
-              _rearReleased,
-              paysSalvage: _rearReleased == 0,
+              arrival.entrance,
+              arrival._released,
+              paysSalvage: first,
             ),
           );
-          if (_rearReleased == 0) {
+          if (first) {
             _notify(
-              'Rear column inbound · defend the train',
+              'Rear column inbound · defend the cleared line',
               Cue.intercept,
-              source.at,
+              arrival.entrance.at,
             );
           }
-          _rearReleased++;
+          arrival._released++;
         }
-        if (_rearReleased >= entry.rearCount) rearEntrance = null;
       }
-      while (_inWave < entry.contacts.length) {
-        final (delay, lane, type) = entry.contacts[_inWave];
+      while (_inWave < scheduled.length) {
+        final (delay, lane, type) = scheduled[_inWave];
         if (activeFor < delay) break;
         contacts.add(_contact(lane, type, stage: _waveCursor));
         _inWave++;
       }
-      if (_inWave < entry.contacts.length || rearEntrance != null) {
+      if (_inWave < scheduled.length || rearArrivals.isNotEmpty) {
         break;
       }
       _inWave = 0;
-      _rearReleased = 0;
+      _rearArrivals.clear();
       _raidStarted = null;
       _waveCursor++;
     }
@@ -1004,35 +1094,27 @@ class Operation {
     }
   }
 
-  RaidEntrance _rearAccess(Lane lane) {
-    // Look along the branch the whole train has already cleared. Favor a
-    // feeder near a hardpoint so a rear gun can intercept the column.
+  RaidEntrance _rearAccess(Lane lane, {double along = 1}) {
     final trail = math.max(0.0, distance - coachOffsets.last - 95);
-    final direction = lane == Lane.upper ? -1.0 : 1.0;
-    List<Offset>? selected;
-    var best = double.infinity;
-    for (var delta = 0.0; delta <= trail + 70; delta += 70) {
-      final (onTrack, heading) = track.sample(math.max(0, trail - delta));
-      final forward = Offset.fromDirection(heading);
-      final outward = Offset(-forward.dy, forward.dx) * direction;
-      final entrance = onTrack + outward * 135 - forward * 24;
-      if (!mission.chart.deflate(10).contains(entrance)) continue;
-      final merge = onTrack + outward * 37;
-      final nearestPad = mission.pads
-          .map((pad) => (merge - pad).distance)
-          .reduce(math.min);
-      final score = nearestPad + delta * .55;
-      if (score >= best) continue;
-      best = score;
-      selected = [entrance, onTrack + outward * 82, merge];
-    }
-    if (selected == null) {
-      final (at, heading) = track.sample(trail);
-      final normal = Offset.fromDirection(heading + math.pi / 2) * -direction;
-      selected = [at + normal * 120, at + normal * 70, at + normal * 35];
-    }
-    final spur = RailPath(selected);
-    return RaidEntrance(lane, spur, spur.total);
+    // Keep distant columns near their assigned part of the route, even when
+    // a hardpoint closer to the last wagon would also make a good approach.
+    final opening = math.min(165.0, trail);
+    final railDistance = opening + (trail - opening) * along;
+    final (merge, heading) = track.sample(railDistance);
+    final forward = Offset.fromDirection(heading);
+    final outward =
+        Offset(-forward.dy, forward.dx) * (lane == Lane.upper ? -1 : 1);
+    final edge = mission.chart.deflate(10);
+    Offset inside(Offset point) => Offset(
+      point.dx.clamp(edge.left, edge.right),
+      point.dy.clamp(edge.top, edge.bottom),
+    );
+    final spur = RailPath([
+      inside(merge + outward * 145 - forward * 52),
+      inside(merge + outward * 60 - forward * 20),
+      merge,
+    ]);
+    return RaidEntrance(lane, spur, spur.total, railDistance: railDistance);
   }
 
   Bogey _rearContact(
@@ -1046,7 +1128,7 @@ class Operation {
     path: source.path,
     interceptAfter: source.interceptAfter,
     paysSalvage: paysSalvage,
-    rearPursuit: true,
+    rearRailDistance: source.railDistance!,
   );
 
   Bogey _contact(
@@ -1177,9 +1259,16 @@ class Operation {
         ? attackRange * .82
         : attackRange;
     final delta = target - enemy.at;
-    final range = delta.distance;
+    final targetRail = docked ? track.total : distance - coachOffsets.last;
+    final rearRail = enemy.rearRailDistance;
+    final railGap = rearRail == null
+        ? 0.0
+        : math.max(0.0, targetRail - rearRail);
+    final range = math.max(delta.distance, railGap);
     enemy.reload = math.max(0, enemy.reload - dt);
-    if (range > .01) enemy.pursuitHeading = math.atan2(delta.dy, delta.dx);
+    if (delta.distanceSquared > .0001) {
+      enemy.pursuitHeading = math.atan2(delta.dy, delta.dx);
+    }
     if (docked) {
       enemy.windup = 0;
       if (range <= 15) {
@@ -1215,11 +1304,21 @@ class Operation {
     } else {
       enemy.windup = 0;
     }
-    if (range > .01) {
-      final pace = enemy.type.speed * (enemy.disabled ? .38 : 1);
-      final approachDistance = docked
-          ? range
-          : math.max(0.0, range - attackRange * .76);
+    if (range <= .01) return;
+    final pace = enemy.type.speed * (enemy.disabled ? .38 : 1);
+    final approachDistance = docked
+        ? range
+        : math.max(0.0, range - attackRange * .76);
+    if (rearRail != null) {
+      // Long-range pursuit stays on the cleared line, including its curves.
+      // Fast raiders gain speed on the straight pursuit before closing to fire.
+      final stride = dt * pace * (railGap > 350 ? 1.65 : 1);
+      final next = rearRail + math.min(approachDistance, stride);
+      final (at, heading) = track.sample(next);
+      enemy.rearRailDistance = next;
+      enemy.pursuit = at;
+      enemy.pursuitHeading = heading;
+    } else {
       enemy.pursuit =
           enemy.at + delta / range * math.min(approachDistance, dt * pace);
     }
@@ -1234,12 +1333,34 @@ class Operation {
           isJamming(other) && (other.at - tower.at).distanceSquared <= 91 * 91,
     );
     if (tower.jammed && !wasJammed) _emit(Cue.jam, tower.at);
-    if (tower.kind.needsWeapons && !weaponsOnline) {
+    final gun = tower.kind;
+    final preferred = priority;
+    final target = tower.assembling
+        ? null
+        : preferred != null && preferred.alive && _inRange(tower, preferred)
+        ? preferred
+        : _findTarget(tower);
+    tower.tracking = target;
+    final flight = switch (gun) {
+      Gun.lance => .13,
+      Gun.mortar => .76,
+      Gun.arc => .09,
+      Gun.repeater =>
+        target == null ? .06 : .06 + (target.at - tower.at).distance / 1100,
+    };
+    final landing = target == null ? null : _aimPoint(target, gun, flight);
+    final delta = landing == null ? null : landing - tower.at;
+    final mismatch = tower.slewToward(
+      delta == null ? null : math.atan2(delta.dy, delta.dx),
+      dt,
+    );
+
+    if (gun.needsWeapons && !weaponsOnline) {
       tower.lock = null;
       tower.lockFor = 0;
       return;
     }
-    final cycle = switch (tower.kind) {
+    final cycle = switch (gun) {
       Gun.lance => 2.8,
       Gun.repeater => weaponsOnline ? .44 : .69,
       Gun.mortar => weaponsOnline ? 2.5 : 3.35,
@@ -1249,50 +1370,23 @@ class Operation {
       1,
       tower.charge + dt / cycle * (tower.jammed ? .34 : 1),
     );
-    if (tower.charge < 1 || tower.assembling) return;
-
-    final preferred = priority;
-    final target =
-        preferred != null && preferred.alive && _inRange(tower, preferred)
-        ? preferred
-        : _findTarget(tower);
-    if (target == null) {
+    if (target == null || tower.assembling) {
       tower.lock = null;
       tower.lockFor = 0;
       return;
     }
-    final gun = tower.kind;
+    if (tower.charge < 1) return;
     if (gun == Gun.lance && mission.usesSectorRaids) {
       if (!identical(target, tower.lock)) {
         tower.lock = target;
         tower.lockFor = 0;
       }
-      final delta = target.at - tower.at;
-      tower.aim = math.atan2(delta.dy, delta.dx);
-      tower.lockFor += dt;
+      if (mismatch <= .19) tower.lockFor += dt;
       if (tower.lockFor < lanceLockDuration) return;
-      tower.lock = null;
-      tower.lockFor = 0;
     }
-    final flight = switch (gun) {
-      Gun.lance => .13,
-      Gun.mortar => .76,
-      Gun.arc => .09,
-      Gun.repeater => .06 + (target.at - tower.at).distance / 1100,
-    };
-    final landing = gun == Gun.mortar && target.pursuit == null
-        ? target.route
-              .sample(
-                target.progress +
-                    target.type.speed *
-                        flight *
-                        (target.disabled ? .38 : 1) *
-                        (isFlooded(target) ? .29 : 1),
-              )
-              .$1
-        : target.at;
-    final delta = landing - tower.at;
-    tower.aim = math.atan2(delta.dy, delta.dx);
+    if (mismatch > .16) return;
+    tower.lock = null;
+    tower.lockFor = 0;
     tower.charge = 0;
     tower.kick = gun == Gun.lance || gun == Gun.mortar ? .27 : .11;
     rounds.add(
@@ -1315,6 +1409,19 @@ class Operation {
     _emit(cue, tower.at, heavy: gun == Gun.lance || gun == Gun.mortar);
   }
 
+  Offset _aimPoint(Bogey target, Gun gun, double flight) {
+    if (gun != Gun.mortar || target.pursuit != null) return target.at;
+    return target.route
+        .sample(
+          target.progress +
+              target.type.speed *
+                  flight *
+                  (target.disabled ? .38 : 1) *
+                  (isFlooded(target) ? .29 : 1),
+        )
+        .$1;
+  }
+
   bool _inRange(Tower tower, Bogey enemy) =>
       (enemy.at - tower.at).distanceSquared <= tower.range * tower.range;
 
@@ -1325,11 +1432,13 @@ class Operation {
       if (!enemy.alive || !_inRange(tower, enemy)) continue;
       final armorPreference =
           tower.kind == Gun.lance && enemy.type == Contact.armor ? 72 : 0;
-      final score = tower.kind == Gun.arc && isJamming(enemy)
+      final threat = tower.kind == Gun.arc && isJamming(enemy)
           ? -10.0
           : enemy.pursuit != null && !docked
           ? 34 + (enemy.at - trainTarget).distance * .68
           : enemy.distanceToGate - armorPreference;
+      // Hold a good contact through small changes in target ordering.
+      final score = threat - (identical(tower.tracking, enemy) ? 14 : 0);
       if (score < best) {
         target = enemy;
         best = score;
