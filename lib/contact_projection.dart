@@ -68,6 +68,26 @@ class MachineProjection {
           frame.shell(23, side * 9, 23, 8, 4, 6, 1);
         }
         frame.shell(21, 0, 23, 4, 6, 4, 1);
+      case Gun.flechette:
+        frame.shell(-5, 0, 15, 22, 29, 8, 5);
+        for (final y in [-11.0, 0.0, 11.0]) {
+          frame.shell(11, y, 18, 23, 5, 4, 1);
+          frame.shell(24, y, 18, 4, 6, 5, .8);
+        }
+      case Gun.tether:
+        frame.shell(-4, 0, 13, 25, 22, 7, 5);
+        for (final y in [-8.0, 8.0]) {
+          frame.shell(-7, y, 20, 13, 7, 13, 2, electronics: true);
+        }
+        frame.shell(13, 0, 21, 26, 5, 5, 1);
+        frame.shell(27, 0, 20, 6, 8, 6, 2);
+      case Gun.rocket:
+        frame.shell(-5, 0, 14, 26, 24, 10, 5);
+        for (final y in [-9.0, 9.0]) {
+          frame.shell(8, y, 24, 35, 13, 12, 3);
+          frame.shell(26, y, 25, 5, 15, 14, 2);
+          frame.shell(-4, y, 31, 3, 12, 2, 1, electronics: true);
+        }
     }
     if (mark > 1) {
       for (final side in [-1, 1]) {
@@ -87,9 +107,48 @@ class MachineProjection {
           for (final side in [-1, 1]) {
             frame.shell(-6, side * 11, 23, 14, 7, 8, 2, electronics: true);
           }
+        case Gun.flechette:
+          frame.shell(-7, 0, 24, 14, 25, 5, 3);
+        case Gun.tether:
+          frame.shell(-12, 0, 25, 8, 10, 7, 3, electronics: true);
+        case Gun.rocket:
+          frame.shell(-7, 0, 26, 10, 7, 14, 3, electronics: true);
       }
     }
     return MachineProjection._(frame.faces);
+  }
+
+  factory MachineProjection.supportContact(Contact contact) {
+    final body = _Shape();
+    for (final y in [-9.0, 9.0]) {
+      body.shell(-1, y, 4, 29, 6, 8, 2, drive: true);
+    }
+    body.shell(-3, 0, 11, 27, 16, 8, 3);
+    switch (contact) {
+      case Contact.ward:
+        body.shell(-4, 0, 20, 15, 13, 10, 4, electronics: true);
+        for (final y in [-11.0, 11.0]) {
+          body.shell(3, y, 23, 12, 6, 14, 2, electronics: true);
+          body.shell(10, y * .9, 28, 7, 7, 5, 2);
+        }
+      case Contact.tender:
+        body.shell(-9, 0, 18, 14, 17, 9, 3);
+        for (final y in [-5.0, 5.0]) {
+          body.shell(5, y, 22, 12, 5, 7, 1, electronics: true);
+        }
+        body.shell(11, 0, 26, 8, 5, 11, 1);
+        body.shell(15, 0, 32, 10, 6, 4, 1);
+      case Contact.ram:
+        body.shell(-7, 0, 21, 14, 18, 10, 3);
+        for (final y in [-10.0, 10.0]) {
+          body.shell(10, y, 13, 23, 6, 10, 2);
+          body.shell(21, y, 12, 7, 8, 7, 2);
+        }
+        body.shell(9, 0, 15, 16, 9, 6, 2);
+      default:
+        throw ArgumentError.value(contact, 'contact');
+    }
+    return MachineProjection._(body.faces, 60);
   }
 
   final List<_Face> _parts;

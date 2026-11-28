@@ -27,7 +27,7 @@ void main() {
       expect(run.place(2, Gun.repeater), isFalse);
       expect(run.salvage, 5);
       run.recover(1);
-      expect(run.salvage, 43);
+      expect(run.salvage, 47);
     },
   );
 
@@ -86,9 +86,9 @@ void main() {
     final impact = run.effects.singleWhere((effect) => effect.cue == Cue.hit);
     expect(impact.gun, Gun.repeater);
     expect(impact.from, tower.at);
-    expect(run.salvage, 45);
+    expect(run.salvage, 60);
     run.recover(0);
-    expect(run.salvage, 45 + tower.resale);
+    expect(run.salvage, 60 + tower.resale);
   });
 
   test(
@@ -122,7 +122,7 @@ void main() {
       expect(tower.recovering, true);
       step(run, .25);
       expect(run.towers.containsKey(1), false);
-      expect(run.salvage, paid + 25);
+      expect(run.salvage, paid + 28);
     },
   );
 
@@ -146,7 +146,7 @@ void main() {
     expect(tower.hull, 60);
     step(run, 4.5);
     expect(run.towers.containsKey(0), false);
-    expect(run.salvage, 40);
+    expect(run.salvage, 95 - Gun.lance.cost);
   });
 
   test('transferring power brakes the train and enables the rail lance', () {
@@ -165,7 +165,7 @@ void main() {
     expect(run.towers[0]!.charge, greaterThan(0));
     step(run, 2);
     expect(run.speed, closeTo(coastSpeed, .01));
-    expect(run.destroyed, greaterThan(0));
+    expect(run.contacts.any((enemy) => enemy.hp < enemy.maxHp), isTrue);
   });
 
   test('a disabled drive slows a surviving armored contact', () {
@@ -179,10 +179,113 @@ void main() {
     run.designate(armored);
     step(run, 3.2);
     expect(armored.disabled, isTrue);
-    expect(armored.hp, 81);
+    expect(armored.hp, armored.maxHp - 37);
     final distance = armored.progress;
     step(run, .4);
     expect(armored.progress - distance, closeTo(27 * .4 * .38, .1));
+  });
+
+  test('every full-hull contact survives one Mk I shot from any gun', () {
+    for (final type in Contact.values) {
+      for (final gun in Gun.values) {
+        final run = Operation()..dispatch();
+        final unit = Bogey(900, Lane.upper, type);
+        run.contacts.add(unit);
+        run.rounds.add(Round(unit.at, unit, gun, Order.hull, .01));
+        run.tick(.02);
+        expect(
+          unit.hp,
+          greaterThan(0),
+          reason: '${gun.label} vs ${type.label}',
+        );
+        expect(unit.hullFraction, lessThan(1));
+      }
+    }
+  });
+
+  test('upgrading a rail lance crosses light and heavy hull breakpoints', () {
+    int shotsToDestroy(Contact type, int mark, {double? hull}) {
+      final run = Operation(supplies: 220);
+      expect(run.place(0, Gun.lance), isTrue);
+      for (var level = 1; level < mark; level++) {
+        expect(run.upgrade(0), isTrue);
+      }
+      final tower = run.towers[0]!;
+      final unit = Bogey(900, Lane.upper, type, hull: hull);
+      run
+        ..dispatch()
+        ..contacts.add(unit);
+      var shots = 0;
+      while (unit.alive && shots < 5) {
+        run.rounds.add(
+          Round(
+            tower.at,
+            unit,
+            tower.kind,
+            Order.hull,
+            .01,
+            damageScale: tower.damageScale,
+          ),
+        );
+        run.tick(.02);
+        shots++;
+      }
+      expect(unit.alive, isFalse);
+      return shots;
+    }
+
+    expect(shotsToDestroy(Contact.scout, 1), 2);
+    expect(shotsToDestroy(Contact.scout, 2), 1);
+    expect(shotsToDestroy(Contact.interceptor, 2, hull: 66), 2);
+    expect(shotsToDestroy(Contact.interceptor, 3), 1);
+    expect(shotsToDestroy(Contact.armor, 1, hull: 166), 3);
+    expect(shotsToDestroy(Contact.armor, 2, hull: 166), 2);
+  });
+
+  test('a repeater refit charges faster in both power modes', () {
+    for (final power in Power.values) {
+      double charge({required bool upgraded}) {
+        final run = Operation()
+          ..place(0, Gun.repeater)
+          ..transfer(power)
+          ..dispatch();
+        if (upgraded) expect(run.upgrade(0), isTrue);
+        run.tick(.1);
+        return run.towers[0]!.charge;
+      }
+
+      expect(charge(upgraded: true), greaterThan(charge(upgraded: false)));
+    }
+  });
+
+  test('Mk II mortar and arc reach beyond the Mk I impact area', () {
+    for (final gun in [Gun.mortar, Gun.arc]) {
+      for (final mark in [1, 2]) {
+        final run = Operation()..dispatch();
+        final primary = Bogey(900, Lane.upper, Contact.scout);
+        final delta = Offset(0, gun == Gun.mortar ? 55 : 74);
+        final side = RailPath([
+          primary.at + delta,
+          primary.at + delta + const Offset(90, 0),
+        ]);
+        final secondary = Bogey(901, Lane.lower, Contact.jammer, path: side);
+        run.contacts.addAll([primary, secondary]);
+        run.rounds.add(
+          Round(primary.at, primary, gun, Order.hull, .01, mark: mark),
+        );
+        run.tick(.02);
+        expect(secondary.hp < secondary.maxHp, mark == 2, reason: gun.label);
+        if (gun == Gun.arc && mark == 2) {
+          expect(secondary.suppressed, greaterThan(3.6));
+        }
+        if (gun == Gun.mortar) {
+          final impact = run.effects.singleWhere(
+            (effect) => effect.cue == Cue.mortarImpact,
+          );
+          expect(impact.mark, mark);
+        }
+      }
+    }
   });
 
   test(
@@ -400,8 +503,8 @@ void main() {
     expect(run.rounds, isEmpty);
     run.transfer(Power.guns);
     step(run, .3);
-    expect(jammer.hp, Contact.jammer.hp - 22);
-    expect(wing.hp, Contact.scout.hp - 13);
+    expect(jammer.hp, Contact.jammer.hp - 25);
+    expect(wing.hp, Contact.scout.hp - 15);
     expect(run.isJamming(jammer), isFalse);
     expect(run.towers[3]!.jammed, isFalse);
     run.transfer(Power.drive);

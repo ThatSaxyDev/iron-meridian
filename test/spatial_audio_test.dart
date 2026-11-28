@@ -16,13 +16,23 @@ ChartListener listener(Offset center, {double zoom = 5}) => ChartListener(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('overview makes even centered sounds distant', () {
-    final overview = listener(Offset.zero, zoom: 1).hear(Offset.zero);
-    final focused = listener(Offset.zero).hear(Offset.zero);
-    expect(overview.gain, lessThan(focused.gain * .18));
-    expect(overview.distance, 1);
-    expect(focused.distance, 0);
-  });
+  test(
+    'overview keeps the width of the chart audible at distant perspective',
+    () {
+      final overview = listener(Offset.zero, zoom: 1).hear(Offset.zero);
+      final rim = listener(Offset.zero, zoom: 1).hear(const Offset(2000, 950));
+      final focused = listener(Offset.zero).hear(Offset.zero);
+      expect(
+        overview.gain,
+        inInclusiveRange(focused.gain * .4, focused.gain * .5),
+      );
+      expect(overview.distance, 1);
+      expect(rim.distance, 1);
+      expect(rim.gain, greaterThan(.12));
+      expect(rim.pan, greaterThan(.25));
+      expect(focused.distance, 0);
+    },
+  );
 
   test('a crowded sector stays distant at overview zoom', () {
     final point = listener(Offset.zero, zoom: 1).hear(Offset.zero);
@@ -30,7 +40,8 @@ void main() {
     for (var i = 0; i < 60; i++) {
       crowd.add(point, 1);
     }
-    expect(crowd.level.gain, lessThan(.22));
+    expect(crowd.level.gain, lessThan(.64));
+    expect(crowd.level.gain, greaterThan(.43));
   });
 
   test('camera focus changes separation and stereo placement', () {
@@ -107,7 +118,7 @@ void main() {
       final start =
           calls.singleWhere((call) => call.method == 'play').arguments as Map;
       expect(start['name'], 'mortar_far');
-      expect(start['gain'], closeTo(.55 * .14, .001));
+      expect(start['gain'], closeTo(.55 * .43, .001));
       expect(
         calls
             .where((call) => call.method == 'loop')

@@ -32,6 +32,14 @@ const _fieldMix = <Cue, _CueMix>{
   Cue.mortar: ('mortar', .55, 165),
   Cue.mortarImpact: ('mortar_impact', .64, 190),
   Cue.arc: ('arc', .52, 120),
+  Cue.flechette: ('flechette', .48, 120),
+  Cue.tether: ('tether', .53, 130),
+  Cue.tetherLatch: ('tether_latch', .43, 150),
+  Cue.rocket: ('rocket', .62, 180),
+  Cue.rocketImpact: ('rocket_impact', .69, 210),
+  Cue.screenHit: ('screen_hit', .32, 170),
+  Cue.repairLink: ('repair_link', .37, 220),
+  Cue.ramSurge: ('ram_surge', .47, 250),
   Cue.hit: ('strike', .38, 140),
   Cue.disable: ('drive_out', .49, 180),
   Cue.kill: ('kill', .38, 150),
@@ -67,6 +75,14 @@ const _worldSounds = {
   Cue.mortar,
   Cue.mortarImpact,
   Cue.arc,
+  Cue.flechette,
+  Cue.tether,
+  Cue.tetherLatch,
+  Cue.rocket,
+  Cue.rocketImpact,
+  Cue.screenHit,
+  Cue.repairLink,
+  Cue.ramSurge,
   Cue.hit,
   Cue.disable,
   Cue.kill,
@@ -103,6 +119,8 @@ const _effectTailMs = {
   'mount': 630,
   'refit': 600,
   'mortar_impact': 630,
+  'rocket': 650,
+  'rocket_impact': 690,
   'breach': 590,
 };
 const _completionSounds = {Cue.dock, Cue.delivery};
@@ -239,7 +257,9 @@ class DispatchAudio {
         for (final unit in run.contacts) {
           if (!unit.alive || unit.motionSpeed < .5) continue;
           final drive =
-              unit.type == Contact.armor || unit.type == Contact.demolition
+              unit.type == Contact.armor ||
+                  unit.type == Contact.demolition ||
+                  unit.type == Contact.ram
               ? heavy
               : light;
           drive.add(listener.hear(unit.at), unit.motionSpeed / unit.type.speed);
@@ -261,7 +281,8 @@ class DispatchAudio {
     final playCombat = sound && _active;
     // A steady bed across the menu, staging, combat and pause.
     final foregroundCue = _clock.elapsedMilliseconds < _priorityUntil;
-    _room.mix(sound ? (foregroundCue ? .19 : .34) : 0);
+    final overview = playCombat ? 1 - (_listener?.detail ?? 1) : 0.0;
+    _room.mix(sound ? (foregroundCue ? .19 : .34 - .08 * overview) : 0);
     final train = _trainPosition;
     final railGain = playCombat && train != null
         ? train.gain * math.sqrt(_traction) * (foregroundCue ? .18 : .35)

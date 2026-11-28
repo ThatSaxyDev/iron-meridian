@@ -269,6 +269,147 @@
       "arc_2_far.wav": "7b35893a859ae590c8d2ecdb395b8ab36e317815f6608017dcc3bd8ebe26e505"
     }
   },
+  "flechette": {
+    "recipe": "arcade-scatter-blast",
+    "masterSha256": "c3121c871ce042cebf56efbec7d42d602bcbcc9d92f26f9da47b996214cae39b",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Two close range shots.wav",
+        "author": "moosegravy",
+        "url": "https://freesound.org/people/moosegravy/sounds/435405/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "flechette.wav": "f4a4abb7e2ccc65d4991c6c038b3222422c300a2411d70d2e382058b43f07e5d",
+      "flechette_far.wav": "10aa9e2651d0f1e611272219f7c2f26a82eb0673e6b56faf63d2741ac03a4499"
+    }
+  },
+  "tether": {
+    "recipe": "pneumatic-dart-launch",
+    "masterSha256": "e935ae94562e72104962b9222a6e57b8c726c1e65c69c2e57689b43037126b53",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "tether.wav": "a7e0d71f4864b4863fd3bc7b3f985a9c1e5c47390c585f33e37635c13e11cf29",
+      "tether_far.wav": "f6b2000cb59ccbdaed8fdd7198f54fd4056c6b1c2c2f82314b7da4ff479898d5"
+    }
+  },
+  "tether_latch": {
+    "recipe": "armored-track-tensioner-snaps-once",
+    "masterSha256": "05d350ed34da63f08b4e0cf44e7654754088e19392c987161da79992d02ee13c",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "mechanism.mp3",
+        "author": "Rhulk",
+        "url": "https://freesound.org/people/Rhulk/sounds/245462/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "tether_latch.wav": "c313a14ebb6de007b81df949c6d64dd50c4a11eed83a9f8ef2e02b91b26f3491",
+      "tether_latch_far.wav": "61f78ebfd2753621b9170c4845ffe83f01d0ff5629c38a74c3afc981e5110014"
+    }
+  },
+  "rocket": {
+    "recipe": "arcade-missile-compact-ignition-snap",
+    "masterSha256": "41da098dc06d2a85b145d3190aecbfcc22af8cf3bcc251ea9ed85ec461004956",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Cannon Fires, Take 3, Quarter Speed, Debris",
+        "author": "CHallSmith",
+        "url": "https://freesound.org/people/CHallSmith/sounds/870746/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rocket.wav": "b83255d4708cf8c11e5efe41aa09488de8bc4212604360f54793170a2e0f201d",
+      "rocket_far.wav": "9d8a52f3356fdf4551148b5c6a0c5763b88f9fadba0f91f60694d15f9fa18b88"
+    }
+  },
+  "rocket_impact": {
+    "recipe": "burned-out-car-hull-single-concussive-blast",
+    "masterSha256": "7fe0a48366cb356bb522853f8dbb264457b7ea0f18206ef32697ed82646c7df2",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Explosion in a can",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587887/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Car Crash (with Glass)",
+        "author": "magnuswaker",
+        "url": "https://freesound.org/people/magnuswaker/sounds/592388/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Glass Break",
+        "author": "unfa",
+        "url": "https://freesound.org/people/unfa/sounds/221528/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rocket_impact.wav": "3342e29bb589786ac0832741b44bb5df9cff83f3f2e295c8f07416bb06af697e",
+      "rocket_impact_far.wav": "e6ba1beeae71dc566183d3ac73089fad60113594c28a7c0c636f160f3d2553b6"
+    }
+  },
+  "screen_hit": {
+    "recipe": "energy-shield-light-grazing-contact",
+    "masterSha256": "16012bbdc2580d06f0d003f99177c3efb1ee89defcbab29f4084962a784c33da",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "screen_hit.wav": "6fc103d1e9b5d97090d5f0511bd51c7e53b36c24a720cec112715ad8da0166fb",
+      "screen_hit_far.wav": "f54b5dbf749c5f94642614c417114a4e4c8c523b87c5b08413921c6c1eca560a"
+    }
+  },
+  "repair_link": {
+    "recipe": "soft-servo-work-arm-connects",
+    "masterSha256": "4a6062872c167a114e57385c102bae709bb7b68f63cfdc0e0c4c0b7636705757",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "repair_link.wav": "e53a87664c3bad12aff0eb11b418e35b40c58a510f599535070f084b8b4a880e",
+      "repair_link_far.wav": "9d320af79b7fb2b6b6d7b8a487700108ce8448ed0988378d1fe9a08910e07c11"
+    }
+  },
+  "ram_surge": {
+    "recipe": "armored-drive-sprocket-under-strain",
+    "masterSha256": "9b2566727aa447067b88ef4ffec8d34d24c290a0e2adf8be548b0ecc2ebf4593",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Tank Tread",
+        "author": "77Pacer",
+        "url": "https://freesound.org/people/77Pacer/sounds/425271/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Big Metal Chain",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/199282/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "ram_surge.wav": "40429377b72c0812acd5d7f47fe87341923e1141d7f573a0875f9c61cf0e621e",
+      "ram_surge_far.wav": "990513fa83593d57dcebcbcff1f8b224e9328c072097ca2a708f3e60100cac30"
+    }
+  },
   "strike_1": {
     "recipe": "armor-chip-confirms-contact",
     "masterSha256": "8848bf0dbc8276bc9d0ee82ac41a4517a0673e4deb8bf909737d218404f7b0ac",

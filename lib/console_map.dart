@@ -1403,6 +1403,29 @@ class ConsoleMap extends FlameGame {
         ? const Color(0xfffaaba4)
         : red;
     final chosen = identical(run.priority, unit);
+    if (unit.tetherPost case final post?) {
+      _drawCable(canvas, post, at, (unit.tetherRemaining * 2).clamp(0.0, .72));
+    }
+    if (run.isScreening(unit)) {
+      canvas.drawCircle(
+        at,
+        shieldRadius,
+        Paint()
+          ..color = _screenInk.withValues(alpha: chosen ? .55 : .26)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1,
+      );
+    }
+    if (chosen && unit.type == Contact.tender && unit.repairReserve > 0) {
+      canvas.drawCircle(
+        at,
+        repairRadius,
+        Paint()
+          ..color = _repairInk.withValues(alpha: .32)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.1,
+      );
+    }
     if (unit.demolitionTarget case final target?
         when identical(run.towers[target.pad], target)) {
       _signalRing(canvas, target.at, 23, red);
@@ -1439,14 +1462,14 @@ class ConsoleMap extends FlameGame {
     _contactLamp(canvas, unit, color, reducedMotion);
     canvas.restore();
     final width = unit.type == Contact.armor ? 24.0 : 16.0;
-    if (unit.hp < unit.type.hp || chosen || unit.type == Contact.armor) {
+    if (unit.hp < unit.maxHp || chosen || unit.type == Contact.armor) {
       final top = at - Offset(width / 2, size + 7);
       canvas.drawRect(
         Rect.fromLTWH(top.dx, top.dy, width, 2.4),
         Paint()..color = const Color(0xff4b4040),
       );
       canvas.drawRect(
-        Rect.fromLTWH(top.dx, top.dy, width * unit.hp / unit.type.hp, 2.4),
+        Rect.fromLTWH(top.dx, top.dy, width * unit.hullFraction, 2.4),
         Paint()..color = color,
       );
     }
@@ -1490,6 +1513,12 @@ class ConsoleMap extends FlameGame {
     final origin = bearing == null
         ? shot.origin
         : _muzzleAt(shot.origin, shot.gun, bearing, shot.mark);
+    if (shot.gun == Gun.flechette ||
+        shot.gun == Gun.tether ||
+        shot.gun == Gun.rocket) {
+      _newProjectile(canvas, shot, origin, reducedMotion);
+      return;
+    }
     final point = Offset.lerp(origin, shot.endpoint, shot.fraction)!;
     final delta = shot.endpoint - origin;
     final heading = delta.distance == 0 ? Offset.zero : delta / delta.distance;
@@ -1499,7 +1528,10 @@ class ConsoleMap extends FlameGame {
         ..color = amber.withValues(alpha: .5 + .35 * t)
         ..strokeWidth = 1.2
         ..style = PaintingStyle.stroke;
-      final area = Rect.fromCircle(center: shot.endpoint, radius: mortarRadius);
+      final area = Rect.fromCircle(
+        center: shot.endpoint,
+        radius: mortarBlastRadius(shot.mark),
+      );
       for (int i = 0; i < 4; i++) {
         canvas.drawArc(area, i * math.pi / 2, .46 + t * .7, false, mark);
       }
@@ -1574,14 +1606,55 @@ class ConsoleMap extends FlameGame {
       return;
     }
     if (event.cue == Cue.mortarImpact) {
-      _mortarDust(canvas, event.at, t, reducedMotion);
+      _mortarDust(
+        canvas,
+        event.at,
+        t,
+        reducedMotion,
+        mortarBlastRadius(event.mark),
+      );
+      return;
+    }
+    if (event.cue == Cue.rocketImpact) {
+      _rocketBurst(canvas, event, t, reducedMotion);
+      return;
+    }
+    if (event.cue == Cue.tetherLatch ||
+        event.cue == Cue.repairLink ||
+        event.cue == Cue.screenHit ||
+        event.cue == Cue.ramSurge) {
+      final ink = switch (event.cue) {
+        Cue.tetherLatch => _tetherInk,
+        Cue.repairLink => _repairInk,
+        Cue.screenHit => _screenInk,
+        _ => _rocketInk,
+      };
+      if (event.from case final from?
+          when event.cue == Cue.repairLink || event.cue == Cue.screenHit) {
+        canvas.drawLine(
+          from,
+          event.at,
+          Paint()
+            ..color = ink.withValues(alpha: opacity * .55)
+            ..strokeWidth = 1.4,
+        );
+      }
+      _signalRing(
+        canvas,
+        event.at,
+        reducedMotion ? 17 : 13 + 8 * t,
+        ink.withValues(alpha: opacity),
+      );
       return;
     }
     if (event.gun != null &&
         (event.cue == Cue.repeater ||
             event.cue == Cue.lance ||
             event.cue == Cue.mortar ||
-            event.cue == Cue.arc)) {
+            event.cue == Cue.arc ||
+            event.cue == Cue.flechette ||
+            event.cue == Cue.tether ||
+            event.cue == Cue.rocket)) {
       _muzzleFlash(canvas, event, opacity, reducedMotion);
       return;
     }

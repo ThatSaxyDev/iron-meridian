@@ -61,8 +61,18 @@ class CampaignProgress {
     );
   }
 
-  Operation open() =>
-      Operation(mission: mission, hull: hull, supplies: supplies);
+  Operation open() => Operation(
+    mission: mission,
+    hull: hull,
+    supplies: supplies,
+    campaignLeg: leg,
+  );
+
+  Operation replay(Mission mission) {
+    final originalLeg = completed.indexOf(mission.id);
+    if (originalLeg < 0) throw StateError('Operation has not been cleared.');
+    return Operation(mission: mission, campaignLeg: originalLeg);
+  }
 
   CampaignProgress finish(Operation operation) {
     if (complete ||

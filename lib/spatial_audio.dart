@@ -16,20 +16,29 @@ class ChartListener {
   final Size viewport;
   final double magnification, zoom;
 
+  double get detail {
+    final scale = ((zoom - 1) / 3.6).clamp(0.0, 1.0);
+    return scale * scale * (3 - 2 * scale);
+  }
+
   SoundPosition hear(Offset source) {
     final delta = (source - center) * magnification;
     final x = delta.dx / math.max(1, viewport.width * .5);
     final y = delta.dy / math.max(1, viewport.height * .5);
     final separation = x * x + y * y;
-    final scale = ((zoom - 1) / 3.6).clamp(0.0, 1.0);
-    final detail = scale * scale * (3 - 2 * scale);
-    // Even a centered source is distant in the full-chart view.
-    final perspective = .14 + .86 * detail;
-    final focus = 1 / (1 + 2.8 * separation + 1.7 * separation * separation);
+    final focusDetail = detail;
+    // The full chart hears a wider battle at a lower level. The close listener
+    // still strongly favors the part of the battlefield in front of the player.
+    final perspective = .43 + .57 * focusDetail;
+    final focus =
+        1 /
+        (1 +
+            (.68 + 2.12 * focusDetail) * separation +
+            (.23 + 1.47 * focusDetail) * separation * separation);
     return (
       gain: perspective * focus,
-      pan: (x / math.sqrt(.38 + x * x)) * (.37 + .57 * detail),
-      distance: 1 - detail * focus,
+      pan: (x / math.sqrt(.38 + x * x)) * (.37 + .57 * focusDetail),
+      distance: 1 - focusDetail * focus,
     );
   }
 }

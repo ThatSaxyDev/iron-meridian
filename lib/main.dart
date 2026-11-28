@@ -207,6 +207,9 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     if (training || playing) {
       final active = current;
       final practice = replay;
+      final replayLeg = practice == null
+          ? null
+          : saved!.completed.indexOf(practice.id);
       return DispatchScreen(
         key: ValueKey(
           training ? 'training' : practice?.id ?? active!.mission.id,
@@ -216,8 +219,8 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
             ? Operation.new
             : practice == null
             ? active!.open
-            : () => Operation(mission: practice),
-        leg: training ? null : active?.leg ?? 0,
+            : () => saved!.replay(practice),
+        leg: training ? null : replayLeg ?? active!.leg,
         onMenu: practice != null ? _openAtlas : _menu,
         saveWarning: saveWarning,
         onCleared: active == null || practice != null
@@ -302,6 +305,10 @@ class _DispatchScreenState extends State<DispatchScreen>
     for (final gun in Gun.values)
       for (var level = 1; level <= Tower.maxLevel; level++)
         (gun, level): MachineProjection.gun(gun, mark: level),
+  };
+  static final _contactModels = {
+    for (final type in [Contact.ward, Contact.tender, Contact.ram])
+      type: MachineProjection.supportContact(type),
   };
   int? _pointer;
   int? _trackpad;
@@ -767,7 +774,14 @@ class _DispatchScreenState extends State<DispatchScreen>
       }, sound: run.terminal ? null : sound);
     } else if (map.helpOpen || run.paused || run.terminal) {
       return KeyEventResult.ignored;
-    } else if (_gunKeys.contains(key)) {
+    } else if (HardwareKeyboard.instance.isShiftPressed &&
+        _gunKeys.take(4).contains(key) &&
+        _gunKeys.indexOf(key) < run.mission.sectors.length) {
+      _camera(
+        () => map.flyToPoint(run.mission.sectors[_gunKeys.indexOf(key)].$2),
+      );
+    } else if (_gunKeys.contains(key) &&
+        !HardwareKeyboard.instance.isShiftPressed) {
       _selectGun(Gun.values[_gunKeys.indexOf(key)]);
     } else if (key == LogicalKeyboardKey.keyD) {
       _act(() => run.transfer(Power.drive));
@@ -785,11 +799,6 @@ class _DispatchScreenState extends State<DispatchScreen>
       _act(run.throwSwitch);
     } else if (key == LogicalKeyboardKey.keyF) {
       _trainView();
-    } else if (_sectorKeys.contains(key) &&
-        _sectorKeys.indexOf(key) < run.mission.sectors.length) {
-      _camera(
-        () => map.flyToPoint(run.mission.sectors[_sectorKeys.indexOf(key)].$2),
-      );
     } else if (key == LogicalKeyboardKey.digit0 ||
         key == LogicalKeyboardKey.home) {
       _overview();
@@ -807,18 +816,14 @@ class _DispatchScreenState extends State<DispatchScreen>
     return KeyEventResult.handled;
   }
 
-  static const _sectorKeys = [
-    LogicalKeyboardKey.digit5,
-    LogicalKeyboardKey.digit6,
-    LogicalKeyboardKey.digit7,
-    LogicalKeyboardKey.digit8,
-  ];
-
   static const _gunKeys = [
     LogicalKeyboardKey.digit1,
     LogicalKeyboardKey.digit2,
     LogicalKeyboardKey.digit3,
     LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+    LogicalKeyboardKey.digit6,
+    LogicalKeyboardKey.digit7,
   ];
 
   void _selectGun(Gun gun) => _act(
@@ -1070,7 +1075,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                         ],
                       ),
                     ),
-                  if (land)
+                  if (size.width >= 1040)
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -1095,36 +1100,44 @@ class _DispatchScreenState extends State<DispatchScreen>
     );
   }
 
-  Widget _touchGuns() => Row(
-    children: [
-      for (final gun in Gun.values)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(right: 3),
-            child: _touchControl(
-              switch (gun) {
-                Gun.repeater => 'Repeater',
-                Gun.lance => 'Lance',
-                Gun.mortar => 'Mortar',
-                Gun.arc => 'Arc',
-              },
-              () => _selectGun(gun),
-              label: '${gun.label}, ${gun.cost} salvage',
-              active: map.buildGun == gun,
-              model: RepaintBoundary(
-                child: CustomPaint(
-                  key: ValueKey('touch-weapon-model-${gun.name}'),
-                  size: const Size(39, 23),
-                  painter: _GunGlyph(
-                    gun,
-                    map.buildGun == gun ? consoleAccent : consoleMuted,
-                  ),
-                ),
-              ),
-            ),
+  Widget _touchGuns() => _gunRoster((gun) {
+    final name = switch (gun) {
+      Gun.repeater => 'Repeat',
+      Gun.lance => 'Lance',
+      Gun.mortar => 'Mortar',
+      Gun.arc => 'Arc',
+      Gun.flechette => 'Darts',
+      Gun.tether => 'Tether',
+      Gun.rocket => 'Rocket',
+    };
+    return _touchControl(
+      '$name ${gun.cost}',
+      () => _selectGun(gun),
+      label: '${gun.label}, ${gun.cost} salvage',
+      active: map.buildGun == gun,
+      model: RepaintBoundary(
+        child: CustomPaint(
+          key: ValueKey('touch-weapon-model-${gun.name}'),
+          size: const Size(39, 23),
+          painter: _GunGlyph(
+            gun,
+            map.buildGun == gun ? consoleAccent : consoleMuted,
           ),
         ),
-    ],
+      ),
+    );
+  });
+
+  Widget _gunRoster(Widget Function(Gun) slot) => LayoutBuilder(
+    builder: (context, constraints) {
+      final columns = constraints.maxWidth >= 560 ? Gun.values.length : 4;
+      return Wrap(
+        children: [
+          for (final gun in Gun.values)
+            SizedBox(width: constraints.maxWidth / columns, child: slot(gun)),
+        ],
+      );
+    },
   );
 
   List<Widget> _touchOrders(String? facility) => [
@@ -1415,7 +1428,12 @@ class _DispatchScreenState extends State<DispatchScreen>
     final safeArea = MediaQuery.paddingOf(context);
     final width = map.canvasSize.x - safeArea.horizontal;
     final dockHeight =
-        (width >= 620 ? 68 : 106) + (map.selectedPad == null ? 0 : 45);
+        (width >= 1040
+            ? 68
+            : width >= 574
+            ? 106
+            : 150) +
+        (map.selectedPad == null ? 0 : 45);
     final top = safeArea.top + 119;
     final bottom = map.canvasSize.y - safeArea.bottom - dockHeight;
     if (width <= 36 || bottom - top <= 36) return null;
@@ -1605,18 +1623,13 @@ class _DispatchScreenState extends State<DispatchScreen>
         ],
         const ConsoleLabel('EMPLACEMENTS', size: 10),
         const SizedBox(height: 5),
-        Row(
-          children: [
-            for (final gun in Gun.values)
-              Expanded(
-                child: _WeaponSlot(
-                  gun: gun,
-                  selected: map.buildGun == gun,
-                  showName: wide,
-                  onTap: () => _selectGun(gun),
-                ),
-              ),
-          ],
+        _gunRoster(
+          (gun) => _WeaponSlot(
+            gun: gun,
+            selected: map.buildGun == gun,
+            showName: wide,
+            onTap: () => _selectGun(gun),
+          ),
         ),
         if (hasLance)
           _OrderLink(
@@ -1716,6 +1729,15 @@ class _DispatchScreenState extends State<DispatchScreen>
         : unit.demolitionTarget != null
         ? 'GUN ${unit.demolitionTarget!.pad + 1}'
         : run.mission.to.toUpperCase();
+    final contactStatus = switch (unit) {
+      Bogey(disabled: true) => 'DRIVE OUT',
+      Bogey(tetherRemaining: > 0) => 'TETHERED',
+      Bogey(type: Contact.ward, suppressed: > 0) => 'SHIELD OFF',
+      Bogey(type: Contact.jammer, suppressed: > 0) => 'JAM OFF',
+      Bogey(type: Contact.ram, surged: true) => 'CHARGING',
+      _ => '',
+    };
+    final contactModel = _contactModels[unit?.type];
     return SizedBox(
       width: compact ? 148 : 242,
       child: ChartSurface(
@@ -1761,6 +1783,14 @@ class _DispatchScreenState extends State<DispatchScreen>
                                 -.52 +
                                 (reduced ? 0 : math.sin(map.clock * .68) * .22),
                           )
+                        : contactModel != null
+                        ? _InspectionPainter(
+                            contactModel,
+                            yaw: -.65,
+                            tint: consoleDanger,
+                            driveOut: unit.disabled,
+                            jamOut: unit.suppressed > 0,
+                          )
                         : _ContactReadout(
                             unit.type,
                             unit.disabled
@@ -1774,17 +1804,18 @@ class _DispatchScreenState extends State<DispatchScreen>
               ),
               if (unit != null) ...[
                 ConsoleLabel(
-                  '${unit.disabled
-                      ? 'DRIVE OUT  '
-                      : unit.suppressed > 0
-                      ? 'JAM OFF  '
-                      : ''}'
-                  '${unit.hp.ceil()} HULL',
+                  '${unit.hp.ceil()} / ${unit.maxHp.toInt()} HULL',
                   size: compact ? 8 : 10,
                 ),
+                if (contactStatus.isNotEmpty)
+                  ConsoleLabel(
+                    contactStatus,
+                    size: compact ? 8 : 9,
+                    color: tint,
+                  ),
                 const SizedBox(height: 4),
                 LinearProgressIndicator(
-                  value: (unit.hp / unit.type.hp).clamp(0.0, 1.0),
+                  value: unit.hullFraction,
                   minHeight: 3,
                   backgroundColor: consoleTrack,
                   color: tint,
@@ -1794,6 +1825,15 @@ class _DispatchScreenState extends State<DispatchScreen>
                   ConsoleLabel('TARGET  $target', size: 9),
                 ],
               ],
+              if (unit == null)
+                ConsoleLabel(
+                  '${(tower?.range ?? gun.range).round()} RANGE  ·  '
+                  '${gun.cycle(powered: run.weaponsOnline || gun.needsWeapons, mark: tower?.level ?? 1).toStringAsFixed(2)}S CYCLE',
+                  size: compact ? 8 : 9,
+                  color: consoleMuted,
+                ),
+              if (unit == null && !compact)
+                ConsoleLabel('REFIT  ${gun.refitNote.toUpperCase()}', size: 9),
               if (!compact || unit != null) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -1963,7 +2003,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       const ConsoleLabel('GUNS & POWER', color: consoleAccent),
       const SizedBox(height: 5),
       _HelpRow(
-        _nativeMobile ? 'Build' : '1–4',
+        _nativeMobile ? 'Build' : '1–7',
         _nativeMobile
             ? 'Choose a gun, select a pad, then tap Build.'
             : 'Choose a gun, then click an empty pad to build.',
@@ -1976,7 +2016,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       ),
       _HelpRow(
         _nativeMobile ? 'Power' : 'D / C',
-        'Drive moves the train faster. Weapons brings lances and arc projectors online.',
+        'Drive moves the train faster. Weapons powers Rail Lances, Arc Projectors and Rocket Batteries.',
       ),
       if (run.mission.facility != null || widget.leg == null)
         _HelpRow(
@@ -2201,6 +2241,7 @@ class _WeaponSlot extends StatelessWidget {
                     ),
                   ),
                 ],
+                ConsoleLabel('${gun.cost}', color: tint, size: 9),
               ],
             ),
           ),
@@ -2270,10 +2311,18 @@ class _MapText extends StatelessWidget {
 }
 
 class _InspectionPainter extends CustomPainter {
-  const _InspectionPainter(this.model, {required this.yaw});
+  const _InspectionPainter(
+    this.model, {
+    required this.yaw,
+    this.tint = white,
+    this.driveOut = false,
+    this.jamOut = false,
+  });
 
   final MachineProjection model;
   final double yaw;
+  final Color tint;
+  final bool driveOut, jamOut;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2281,15 +2330,20 @@ class _InspectionPainter extends CustomPainter {
       canvas,
       size,
       yaw: yaw,
-      driveOut: false,
+      driveOut: driveOut,
       hit: false,
-      jamOut: false,
+      jamOut: jamOut,
+      tint: tint,
     );
   }
 
   @override
   bool shouldRepaint(_InspectionPainter old) =>
-      old.model != model || old.yaw != yaw;
+      old.model != model ||
+      old.yaw != yaw ||
+      old.tint != tint ||
+      old.driveOut != driveOut ||
+      old.jamOut != jamOut;
 }
 
 class _ContactReadout extends CustomPainter {

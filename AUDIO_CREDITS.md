@@ -3,7 +3,9 @@
 The game ships the Lumina SFX palette in `assets/rail_audio/`. The palette
 covers console feedback, weapons and impacts, railway events, operation alerts
 and outcomes, and five motion or ambience loops. World cues have filtered
-distance takes. The chart camera controls gain and stereo position.
+distance takes. The chart camera controls gain and stereo position. Overview
+keeps the width of the battle audible with a broader field, reduced room tone,
+and filtered cues. Zooming in favors the nearby fight.
 
 Regenerate the game WAVs with Node.js and FFmpeg installed:
 

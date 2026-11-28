@@ -254,6 +254,12 @@ void main() {
             feeders.addAll(run.rearArrivals.map((arrival) => arrival.entrance));
             for (final unit in run.contacts.where((unit) => unit.rearPursuit)) {
               usedRoutes.add(unit.route);
+              if (feeders.any((source) => source.path == unit.route)) {
+                expect(
+                  unit.maxHp,
+                  (unit.type.hp * (1 + .02 * (finalWave - 1))).roundToDouble(),
+                );
+              }
               if (unit.pursuit != null && unit.rearRailDistance! > 800) {
                 expect(unit.at, run.track.sample(unit.rearRailDistance!).$1);
                 followedCurve = true;
@@ -335,6 +341,8 @@ void main() {
     final expected = switchyard.raidEntrances[stage][Lane.upper]!;
     expect(added.route, same(expected.path));
     expect((added.at - expected.at).distance, lessThan(2));
+    expect(added.maxHp, (added.type.hp * 1.02).roundToDouble());
+    expect(added.hullFraction, 1);
     expect(run.huntsTrain(added), isTrue);
   });
 
@@ -344,6 +352,7 @@ void main() {
       () {
         var progress = initialCampaign;
         final played = <String>[];
+        final encountered = <Contact>{};
         Offset? lastRailEnd;
         while (!progress.complete) {
           progress = progress.repair();
@@ -353,7 +362,11 @@ void main() {
           );
           final run = route.open()
             ..bypass = chooseAlternative && route.mission.bypass != null;
-          _playLeg(run);
+          _playLeg(
+            run,
+            onTick: () =>
+                encountered.addAll(run.contacts.map((unit) => unit.type)),
+          );
           if (lastRailEnd != null) expect(run.track.points.first, lastRailEnd);
           expect(
             run.phase,
@@ -367,6 +380,10 @@ void main() {
         }
         expect(played.length, 9);
         expect(progress.station, destinationStation);
+        expect(
+          encountered,
+          containsAll([Contact.ward, Contact.tender, Contact.ram]),
+        );
         expect(played[2], chooseAlternative ? 'freight-belt' : 'salt-causeway');
         expect(played[4], chooseAlternative ? 'black-tunnel' : 'relay-ridge');
         expect(played[6], chooseAlternative ? 'cinder-pass' : 'long-grade');
@@ -389,6 +406,15 @@ void main() {
       final route = repaired.choose(repaired.available.last);
       final restored = CampaignProgress.decode(route.encode())!;
       expect(restored.mission, repaired.available.last);
+      final run = restored.open()
+        ..dispatch()
+        ..tick(.01)
+        ..tick(restored.mission.warning + .01);
+      expect(run.campaignLeg, 2);
+      expect(run.contacts, isNotEmpty);
+      final first = run.contacts.first;
+      expect(first.maxHp, (first.type.hp * 1.05).roundToDouble());
+      expect(restored.replay(viaduct).campaignLeg, 1);
       expect(restored.canRepair, false);
       expect(() => restored.choose(viaduct), throwsStateError);
     },
@@ -429,36 +455,116 @@ void _playLeg(
         }
       }
     }
+    if (serviceStations.contains(run.mission.to) &&
+        run.raidIndex == null &&
+        run.salvage < 135) {
+      for (final tower in run.towers.values) {
+        if (!tower.recovering &&
+            (run.train.$1 - tower.at).distance > 450 &&
+            run.contacts.every(
+              (unit) =>
+                  !run.huntsTrain(unit) &&
+                  (unit.at - tower.at).distance > tower.range + 170,
+            )) {
+          run.recover(tower.pad);
+          break;
+        }
+      }
+    }
     for (var pad = 2; pad < run.mission.pads.length; pad++) {
-      final gun = switch (pad % 6) {
-        0 || 2 => Gun.lance,
-        3 => Gun.arc,
-        1 || 5 => Gun.mortar,
+      final gun = switch ((run.mission.id, pad, pad % 6)) {
+        ('cinder-pass', 15, _) => Gun.mortar,
+        ('cinder-pass', 16, _) => Gun.lance,
+        ('aster-station', 16, _) => Gun.lance,
+        (_, _, 0 || 2) => Gun.lance,
+        (_, _, 3) => Gun.arc,
+        (_, _, 1 || 5) => Gun.mortar,
         _ => Gun.repeater,
       };
       final position = run.mission.pads[pad];
+      final coversExit = (run.mission.exit - position).distance < gun.range;
       if (recoverRear &&
           (recovered.contains(pad) || run.train.$1.dx > position.dx + 95)) {
         continue;
       }
+      if (run.raidIndex == null && (run.train.$1 - position).distance > 450) {
+        continue;
+      }
       if (!run.towers.containsKey(pad) &&
-          ((run.train.$1 - position).distance < 180 ||
+          run.salvage >= gun.cost &&
+          ((run.wave >= 2 && coversExit) ||
+              (run.train.$1 - position).distance < 180 ||
               run.contacts.any(
                 (unit) => (unit.at - position).distance < gun.range + 35,
               ))) {
         run.place(pad, gun);
       }
     }
+    Tower? candidate;
+    var bestScore = 0.0;
+    for (final tower in run.towers.values) {
+      final cost = tower.upgradeCost;
+      if (cost == null ||
+          tower.assembling ||
+          tower.recovering ||
+          run.salvage < cost + Gun.repeater.cost) {
+        continue;
+      }
+      final reach = tower.range * 1.08;
+      final score =
+          run.contacts.where((unit) {
+            return (unit.at - tower.at).distanceSquared < reach * reach;
+          }).length /
+          tower.level;
+      if (score > bestScore) {
+        bestScore = score;
+        candidate = tower;
+      }
+    }
+    if (candidate != null) run.upgrade(candidate.pad);
     final needWeapons = run.towers.values.any(
       (tower) =>
           tower.kind.needsWeapons &&
           !tower.recovering &&
           run.contacts.any(
-            (unit) =>
-                unit.type != Contact.scout &&
-                (unit.at - tower.at).distance < tower.kind.range - 2,
+            (unit) => (unit.at - tower.at).distance < tower.range - 2,
           ),
     );
+    final underFire = run.contacts.any(
+      (unit) =>
+          unit.pursuit != null &&
+          (unit.at - run.pursuitTarget(unit)).distance < 125 &&
+          run.towers.values.any(
+            (tower) =>
+                !tower.recovering &&
+                (unit.at - tower.at).distance < tower.range,
+          ),
+    );
+    Bogey? urgent;
+    var highest = 0.0;
+    for (final unit in run.contacts) {
+      final danger = unit.windup > 0
+          ? 2 + unit.windup
+          : unit.pursuit == null && unit.distanceToGate < 170
+          ? 1 - unit.distanceToGate / 170
+          : 0.0;
+      if (danger > highest &&
+          run.towers.values.any(
+            (tower) =>
+                (unit.at - tower.at).distanceSquared <
+                tower.range * tower.range,
+          )) {
+        urgent = unit;
+        highest = danger;
+      }
+    }
+    if (!identical(run.priority, urgent)) run.designate(urgent);
+    run.railOrder =
+        urgent != null &&
+            !urgent.disabled &&
+            (urgent.type == Contact.armor || urgent.type == Contact.demolition)
+        ? Order.drive
+        : Order.hull;
     final site = run.mission.facilityPoint;
     final nearSite = site != null && (site - run.train.$1).distance < 200;
     final useRelay =
@@ -466,7 +572,9 @@ void _playLeg(
         !run.relayOnline &&
         (run.mission.facility == Facility.scan ||
             run.mission.facility == Facility.requiredScan);
-    run.transfer(needWeapons || useRelay ? Power.guns : Power.drive);
+    run.transfer(
+      needWeapons || underFire || useRelay ? Power.guns : Power.drive,
+    );
     if (run.canUseFacility &&
         (run.mission.facility != Facility.flood || run.spillwayContacts > 0)) {
       run.useFacility();

@@ -2,6 +2,12 @@ part of 'console_map.dart';
 
 // Deployed gun hardware uses steel tones. Train and contact symbols use
 // a single overhead outline and spare interior markings.
+const _dartInk = Color(0xffffd47f);
+const _tetherInk = Color(0xff80dfbb);
+const _rocketInk = Color(0xffff9368);
+const _screenInk = Color(0xff8ecbd9);
+const _repairInk = Color(0xffa8dc93);
+
 const _shadowSteel = Color(0xff111418);
 const _darkSteel = Color(0xff272c31);
 const _sideSteel = Color(0xff464d56);
@@ -157,6 +163,42 @@ Path _contactOutline(Contact type) {
       (0, 8.5),
       (-12, 8.5),
     ],
+    Contact.ward => <(double, double)>[
+      (-12, -7),
+      (-6, -10),
+      (7, -10),
+      (12, -5),
+      (14, 0),
+      (12, 5),
+      (7, 10),
+      (-6, 10),
+      (-12, 7),
+    ],
+    Contact.tender => <(double, double)>[
+      (-13, -9),
+      (-4, -9),
+      (0, -6),
+      (9, -6),
+      (13, -3),
+      (13, 3),
+      (9, 6),
+      (0, 6),
+      (-4, 9),
+      (-13, 9),
+    ],
+    Contact.ram => <(double, double)>[
+      (-12, -6),
+      (-8, -9),
+      (0, -8),
+      (5, -11),
+      (15, -11),
+      (11, 0),
+      (15, 11),
+      (5, 11),
+      (0, 8),
+      (-8, 9),
+      (-12, 6),
+    ],
   };
   return _symbolPath(hull);
 }
@@ -189,6 +231,24 @@ void drawRadarContact(Canvas canvas, Contact type, Color ink) {
     case Contact.demolition:
       canvas.drawLine(const Offset(12, -5), const Offset(12, 5), line);
       canvas.drawLine(const Offset(-5, 0), const Offset(9, 0), line);
+    case Contact.ward:
+      canvas.drawArc(
+        const Rect.fromLTRB(-9, -7, 9, 7),
+        -1.22,
+        2.44,
+        false,
+        line..color = _screenInk.withValues(alpha: ink.a),
+      );
+      canvas.drawCircle(const Offset(-3, 0), 2, line);
+    case Contact.tender:
+      line.color = _repairInk.withValues(alpha: ink.a);
+      canvas.drawLine(const Offset(-9, 0), const Offset(1, 0), line);
+      canvas.drawLine(const Offset(-4, -5), const Offset(-4, 5), line);
+    case Contact.ram:
+      for (final side in [-1, 1]) {
+        canvas.drawLine(Offset(0, side * 4), Offset(10, side * 7), line);
+      }
+      canvas.drawLine(const Offset(-9, 0), const Offset(6, 0), line);
   }
 }
 
@@ -200,6 +260,9 @@ void _contactLamp(Canvas canvas, Bogey unit, Color tint, bool reducedMotion) {
     canvas.drawLine(const Offset(-4, -3), const Offset(2, 3), line);
     canvas.drawLine(const Offset(-4, 3), const Offset(2, -3), line);
     return;
+  }
+  if (unit.surged && unit.tetherRemaining == 0) {
+    _steelRect(canvas, _rocketInk, -11, -3, 3, 6);
   }
   if (unit.windup > 0) {
     final duration = unit.type == Contact.demolition
@@ -220,6 +283,9 @@ double _gunMuzzle(Gun gun, int level) => switch (gun) {
   Gun.lance => 23 + (level - 1) * 1.5,
   Gun.mortar => 2,
   Gun.arc => 19 + (level - 1) * 1.5,
+  Gun.flechette => 15 + (level - 1) * .8,
+  Gun.tether => 18 + (level - 1),
+  Gun.rocket => 18 + (level - 1) * 1.3,
 };
 
 void drawGunMark(
@@ -328,6 +394,54 @@ void drawGunMark(
           _steelRect(canvas, face, -9, side * 6 - 1.8, 8, 3.6);
         }
       }
+    case Gun.flechette:
+      _plate(canvas, face, [
+        (-11, -8),
+        (3, -9),
+        (8, -6),
+        (8, 6),
+        (3, 9),
+        (-11, 8),
+      ]);
+      for (final y in [-6.5, 0.0, 6.5]) {
+        _steelRect(canvas, edge, -2, y - 1.5, muzzle + 2, 3);
+        _steelRect(canvas, recess, muzzle - 3, y - 1.1, 3, 2.2);
+        _steelRect(canvas, steel(_dartInk), -8, y - 1.1, 4 + step, 2.2);
+      }
+    case Gun.tether:
+      for (final y in [-5.0, 5.0]) {
+        canvas.drawCircle(
+          Offset(-4, y),
+          4.7 + step * .45,
+          Paint()..color = face,
+        );
+        canvas.drawCircle(Offset(-4, y), 2.6, Paint()..color = recess);
+        canvas.drawCircle(
+          Offset(-4, y),
+          1.25,
+          Paint()..color = steel(_tetherInk),
+        );
+      }
+      _steelRect(canvas, edge, 0, -2, muzzle, 4);
+      _plate(canvas, steel(_tetherInk), [
+        (muzzle - 5, -4),
+        (muzzle, 0),
+        (muzzle - 5, 4),
+      ]);
+    case Gun.rocket:
+      for (final y in [-6.0, 6.0]) {
+        _plate(canvas, body, [
+          (-11, y - 4),
+          (muzzle, y - 4),
+          (muzzle, y + 4),
+          (-11, y + 4),
+        ]);
+        _steelRect(canvas, face, -9, y - 2.8, muzzle + 7, 5.6);
+        _steelRect(canvas, recess, muzzle - 4, y - 2.6, 4, 5.2);
+        _steelRect(canvas, steel(_rocketInk), -3, y - 2.8, 2 + step, 5.6);
+      }
+      _steelRect(canvas, base, -12, -2, 17, 4);
+      _steelRect(canvas, load, -8, -1, 8 + 3 * charge, 2);
   }
   canvas.restore();
 }

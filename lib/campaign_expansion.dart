@@ -89,7 +89,7 @@ final expandedMissions = [
         'ISLAND CROSSING',
         (4, 4),
         [
-          _Group(0, upper, [armor, scout]),
+          _Group(0, upper, [armor, ward]),
           _Group(2, lower, [jammer, scout, scout, scout]),
         ],
         [RearColumn(3, upper, 0, 2), RearColumn(7, lower, .66, 2)],
@@ -211,7 +211,7 @@ final expandedMissions = [
         'TRANSFER SHED ASSAULT',
         (4, 4),
         [
-          _Group(0, upper, [armor, scout, demolition]),
+          _Group(0, upper, [ram, scout, demolition]),
           _Group(3, lower, [scout, scout]),
         ],
         [RearColumn(2, lower, 0, 2), RearColumn(7, upper, .6, 1)],
@@ -332,7 +332,7 @@ final expandedMissions = [
         'SPILLWAY COLUMN',
         (3, 3),
         [
-          _Group(0, lower, [jammer, armor, scout, scout, scout]),
+          _Group(0, lower, [jammer, ram, scout, scout, scout]),
           _Group(2, upper, [scout, hunter]),
         ],
         [RearColumn(5, lower, 0, 2), RearColumn(8, upper, .72, 1)],
@@ -451,7 +451,7 @@ final expandedMissions = [
         'THE SIGNAL CREST',
         (3, 3),
         [
-          _Group(0, upper, [jammer, armor, scout]),
+          _Group(0, upper, [tender, armor, scout]),
           _Group(3, lower, [armor, scout]),
         ],
         [RearColumn(3, upper, 0, 2), RearColumn(7, lower, .89, 2)],
@@ -683,7 +683,7 @@ final expandedMissions = [
         'BERTH RAID',
         (3, 3),
         [
-          _Group(0, upper, [armor, scout, jammer]),
+          _Group(0, upper, [armor, scout, tender]),
           _Group(1, lower, [demolition, scout, scout]),
         ],
         [RearColumn(3, lower, 0, 2), RearColumn(6, upper, .73, 2)],
@@ -821,7 +821,7 @@ final expandedMissions = [
         'SUMMIT PUSH',
         (6, 6),
         [
-          _Group(0, upper, [armor, scout, jammer]),
+          _Group(0, upper, [ram, scout, jammer]),
           _Group(4, lower, [hunter, scout]),
         ],
         [RearColumn(3, upper, .29, 2), RearColumn(7, lower, .92, 2)],
@@ -933,7 +933,7 @@ final expandedMissions = [
         'THE BASALT GATES',
         (4, 4),
         [
-          _Group(0, lower, [armor, jammer, scout]),
+          _Group(0, lower, [ram, ward, scout]),
           _Group(3, upper, [hunter, armor]),
         ],
         [RearColumn(4, lower, 0, 2), RearColumn(6, upper, .74, 2)],
@@ -1083,7 +1083,7 @@ final expandedMissions = [
         'TERMINAL CORDON',
         (8, 8),
         [
-          _Group(0, upper, [armor, jammer, scout]),
+          _Group(0, upper, [armor, ward, scout]),
           _Group(2, lower, [armor, scout, scout]),
         ],
         [RearColumn(4, lower, 0, 2), RearColumn(7, upper, .63, 2)],
@@ -1187,7 +1187,7 @@ final expandedMissions = [
         'INTERLOCKING RAID',
         (4, 4),
         [
-          _Group(0, upper, [armor, scout, hunter]),
+          _Group(0, upper, [ram, scout, hunter]),
           _Group(2, lower, [jammer, scout, armor]),
         ],
         [RearColumn(3, lower, 0, 2), RearColumn(7, upper, .77, 2)],
@@ -1198,7 +1198,7 @@ final expandedMissions = [
         (6, 6),
         [
           _Group(0, upper, [armor, demolition, scout]),
-          _Group(1, lower, [armor, jammer, scout]),
+          _Group(1, lower, [armor, tender, scout]),
         ],
         [RearColumn(3, upper, .3, 2), RearColumn(6, lower, .86, 2)],
       ),
@@ -1229,6 +1229,9 @@ const hunter = Contact.interceptor;
 const jammer = Contact.jammer;
 const armor = Contact.armor;
 const demolition = Contact.demolition;
+const ward = Contact.ward;
+const tender = Contact.tender;
+const ram = Contact.ram;
 
 class _Group {
   const _Group(this.at, this.lane, this.units);

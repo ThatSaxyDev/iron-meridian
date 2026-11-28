@@ -25,6 +25,9 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 
 ## Know the enemies
 
+Contacts gain hull as raids and campaign legs advance. Tap an enemy to check
+its remaining hull and concentrate fire.
+
 | Enemy | What it does |
 | --- | --- |
 | **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Skiffs in rear columns chase the train. |
@@ -32,19 +35,25 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 | **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
 | **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
 | **Demolition** | Stops to target a nearby gun. Its warning line identifies the pad. Destroy the rig or disable its drive to interrupt the shot. |
+| **Shield carrier** | Reduces damage to nearby allies. Its field never stacks. Arc and tether hits shut down the emitter, and Rail Lance shots pierce through. |
+| **Repair tender** | Repairs one wounded ally at a time from a limited reserve. Tether it or disable its drive to interrupt repairs. |
+| **Ram** | Speeds up at half hull. Use a Tether Winch or a Rail Lance aimed at its drive to slow the charge. |
 
 ## Guns and salvage
 
-| Key | Gun | Job | Field setup |
-| --- | --- | --- | --- |
-| **1** | Repeater | Fast fire against light contacts and hunters. | 2s |
-| **2** | Rail Lance | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
-| **3** | Mortar | Delayed bursts against clustered enemies. | 3s |
-| **4** | Arc Projector | Chains between nearby contacts and suppresses Scramblers. Needs Weapons power. | 3s |
+| Key | Gun | Build / Mk II / Mk III | Job | Field setup |
+| --- | --- | --- | --- | --- |
+| **1** | Repeater | 30 / 24 / 36 | Fast fire against light contacts and hunters. | 2s |
+| **2** | Rail Lance | 60 / 48 / 72 | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
+| **3** | Mortar | 45 / 36 / 54 | Delayed bursts against clustered enemies. | 3s |
+| **4** | Arc Projector | 40 / 32 / 48 | Chains between contacts and disrupts jammers and shield carriers. Needs Weapons power. | 3s |
+| **5** | Flechette Rack | 35 / 28 / 42 | Fires three straight darts. Short range and weak against Bastions. Refit to tighten the spread. | 2s |
+| **6** | Tether Winch | 50 / 40 / 60 | Slows one target and interrupts shield or repair support. Refit to extend the hold. | 3s |
+| **7** | Rocket Battery | 80 / 64 / 96 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
 
-Earn salvage by advancing and destroying raid units. Select an existing gun to **Upgrade** it for more range and damage or **Recover** it. During an operation, recovery takes three seconds and the gun goes offline. Its hull condition determines how much salvage you get back. A demolition rig can destroy a gun before recovery finishes.
+Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
 
 ## Controls
 
@@ -55,7 +64,8 @@ Earn salvage by advancing and destroying raid units. Select an existing gun to *
 | See the full area | Tap **Map**. | **0** |
 | Return to the train | Tap **Train**. | **F** |
 | Inspect an enemy and prioritize it | Tap its symbol. Tap again to clear it. | Click its symbol. Click again to clear it. |
-| Build | Select a gun, tap a pad, then tap **Build**. | Select **1–4**, then click an empty pad. |
+| Build | Select a gun, tap a pad, then tap **Build**. | Select **1–7**, then click an empty pad. |
+| Jump to a sector | Use the map. | **Shift+1–4** |
 | Change power | Tap **Drive** or **Weapons**. | **D** or **C** |
 | Change tracks | Tap the route control or the marked switch. | **R** or click the switch. |
 | Use a facility | Tap its map marker or the action when available. | **G** or click the marker. |

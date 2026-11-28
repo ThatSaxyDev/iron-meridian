@@ -80,6 +80,10 @@ void main() {
           .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
           .game!;
       expect(game.isLoaded, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit7);
+      expect(game.buildGun, Gun.rocket);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      expect(game.buildGun, Gun.repeater);
       final zoom = game.zoom;
       final focalPoint = tester.getCenter(find.byType(GameWidget<ConsoleMap>));
       final pinnedWorld = game.toWorld(focalPoint);
@@ -176,12 +180,20 @@ void main() {
       expect(tester.takeException(), isNull);
 
       expect(tester.getRect(widget), const Rect.fromLTWH(0, 0, 844, 390));
-      for (final name in ['repeater', 'lance', 'mortar', 'arc']) {
+      for (final gun in Gun.values) {
         expect(
-          find.byKey(ValueKey('touch-weapon-model-$name')),
+          find.byKey(ValueKey('touch-weapon-model-${gun.name}')),
           findsOneWidget,
         );
       }
+      await tester.tap(find.byKey(const ValueKey('touch-weapon-model-tether')));
+      await tester.pump();
+      expect(game.buildGun, Gun.tether);
+      await tester.tap(
+        find.byKey(const ValueKey('touch-weapon-model-repeater')),
+      );
+      await tester.pump();
+      expect(game.buildGun, Gun.repeater);
       expect(tester.getRect(find.text('Pause')).right, lessThan(844 - 47));
       final salvage = find.byKey(const ValueKey('salvage-readout'));
       final salvagePosition = tester.getTopLeft(salvage);
@@ -225,13 +237,13 @@ void main() {
       expect(game.run.salvage, 95);
       expect(audio.buttons.last, ConsoleSound.select);
       final beforeBuild = audio.buttons.length;
-      await tester.tap(find.text('Build · 35'));
+      await tester.tap(find.text('Build · 30'));
       expect(audio.buttons, hasLength(beforeBuild));
       await tester.pump();
       expect(game.run.towers.keys, [0]);
-      expect(game.run.salvage, 60);
+      expect(game.run.salvage, 65);
       expect(
-        find.descendant(of: salvage, matching: find.text('60')),
+        find.descendant(of: salvage, matching: find.text('65')),
         findsOneWidget,
       );
       expect(tester.getTopLeft(salvage), salvagePosition);
@@ -342,7 +354,7 @@ void main() {
       await tester.tapAt(game.origin + battery * game.magnification);
       await tester.pump();
       expect(game.selectedPad, 0);
-      await tester.tap(find.text('Upgrade · 28'));
+      await tester.tap(find.text('Upgrade · 24'));
       await tester.pump();
       expect(run.towers[0]!.level, 2);
       await tester.tap(find.text('Return'));
