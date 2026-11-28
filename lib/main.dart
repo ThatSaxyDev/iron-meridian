@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'campaign_front.dart';
@@ -15,6 +16,9 @@ import 'contact_projection.dart';
 import 'dispatch_audio.dart';
 import 'display_scale.dart';
 import 'operation.dart';
+import 'rail_ui.dart';
+import 'spatial_audio.dart';
+import 'startup.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -59,14 +63,24 @@ class IronMeridian extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Barlow')
           .copyWith(
-            scaffoldBackgroundColor: voidColor,
+            scaffoldBackgroundColor: consoleBackground,
+            tooltipTheme: const TooltipThemeData(
+              decoration: BoxDecoration(color: consoleBackground),
+              padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              textStyle: TextStyle(
+                color: consoleText,
+                fontFamily: 'Barlow',
+                fontSize: 13,
+              ),
+            ),
             colorScheme: const ColorScheme.dark(
-              primary: white,
-              surface: inset,
-              onSurface: white,
+              primary: consoleAccent,
+              onPrimary: consoleDarkInk,
+              surface: consoleSurface,
+              onSurface: consoleText,
             ),
           ),
-      home: _Journey(initialProgress, prefs),
+      home: Startup(home: _Journey(initialProgress, prefs)),
     );
   }
 }
@@ -82,6 +96,17 @@ class _Journey extends StatefulWidget {
 
 class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   final audio = DispatchAudio();
+  late final Future<PackageInfo?> _release = _readRelease();
+
+  Future<PackageInfo?> _readRelease() async {
+    try {
+      return await PackageInfo.fromPlatform();
+    } catch (error) {
+      debugPrint('Release information unavailable: $error');
+      return null;
+    }
+  }
+
   late CampaignProgress? saved = widget.initialProgress;
   CampaignProgress? current;
   bool atlasOpen = false;
@@ -99,6 +124,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
       lifecycle == null || lifecycle == AppLifecycleState.resumed,
     );
     audio.menu();
+    unawaited(audio.prepare());
   }
 
   @override
@@ -136,6 +162,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   }
 
   void _menu() => setState(() {
+    audio.console(ConsoleSound.close);
     training = false;
     playing = false;
     atlasOpen = false;
@@ -145,6 +172,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   });
 
   void _openAtlas() => setState(() {
+    audio.console(ConsoleSound.open, pan: -.22);
     current = null;
     replay = null;
     playing = false;
@@ -173,7 +201,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     ),
   );
 
-  void _toggleMute() => setState(() => audio.muted = !audio.muted);
+  void _toggleMute() => setState(() => audio.toggleMute(pan: .32));
 
   Widget _screen() {
     if (training || playing) {
@@ -203,25 +231,33 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     if (atlasOpen) {
       return CampaignAtlas(
         progress: saved ?? initialCampaign,
+        audio: audio,
         onBack: _menu,
         onDeploy: (mission) => setState(() {
+          audio.console(ConsoleSound.plot, pan: .26);
           current = (saved ?? initialCampaign).choose(mission);
           _save(current!);
           playing = true;
         }),
         onReplay: (mission) => setState(() {
+          audio.console(ConsoleSound.plot, pan: .26);
           replay = mission;
           playing = true;
         }),
-        onRepair: () =>
-            setState(() => _save((saved ?? initialCampaign).repair())),
+        onRepair: () => setState(() {
+          audio.play(Cue.upgrade);
+          _save((saved ?? initialCampaign).repair());
+        }),
         onRestart: () => setState(() => _save(initialCampaign)),
       );
     }
     return CampaignFront(
-      progress: saved,
+      release: _release,
       onPlan: _openAtlas,
-      onTraining: () => setState(() => training = true),
+      onTraining: () => setState(() {
+        audio.console(ConsoleSound.plot, pan: -.18);
+        training = true;
+      }),
       muted: audio.muted,
       onToggleMute: _toggleMute,
     );
@@ -261,11 +297,11 @@ class _DispatchScreenState extends State<DispatchScreen>
   bool abortPrompt = false;
   bool _reportedWin = false;
   double _gunPreviewUntil = 0;
+  CameraView? _beforeAlert;
   static final _gunModels = {
-    for (final gun in Gun.values) gun: MachineProjection.gun(gun),
-  };
-  static final _contactModels = {
-    for (final kind in Contact.values) kind: MachineProjection.contact(kind),
+    for (final gun in Gun.values)
+      for (var level = 1; level <= Tower.maxLevel; level++)
+        (gun, level): MachineProjection.gun(gun, mark: level),
   };
   int? _pointer;
   int? _trackpad;
@@ -292,6 +328,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       _frame,
       createRun: widget.createRun,
       compact: _nativeMobile,
+      onAudioFrame: _audioFrame,
     );
     battlefield = GameWidget(game: map, autofocus: false);
     _updateAudio();
@@ -308,7 +345,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused) {
       _trackpad = null;
-      map.stopPanGlide();
+      map.cancelCameraMotion();
       _cancelPointer();
       if (run.phase == Phase.running) setState(() => run.paused = true);
       _updateAudio();
@@ -328,42 +365,57 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   void _frame() {
     if (!mounted) return;
-    for (final event in run.audioEvents) {
-      audio.play(event.cue);
-    }
-    run.audioEvents.clear();
     if (!_reportedWin && run.phase == Phase.won) {
       _reportedWin = true;
       widget.onCleared?.call(run);
     }
-    _updateAudio();
     setState(() {});
   }
 
+  void _audioFrame() {
+    if (!mounted) return;
+    _updateAudio();
+    for (final event in run.audioEvents) {
+      audio.play(event.cue, source: event.at, heavy: event.heavy);
+    }
+    run.audioEvents.clear();
+  }
+
   void _updateAudio() {
-    final active = run.phase == Phase.running && !run.paused && !map.helpOpen;
+    final paused = run.paused || map.helpOpen;
     audio.operation(
-      active: active,
-      traction: active ? run.speed / run.driveLimit : 0,
-      swivel: active ? map.nearbySwivel : 0,
+      run,
+      active: run.phase == Phase.running && !paused && map.isLoaded,
+      paused: paused,
+      listener: map.isLoaded && map.magnification > 0
+          ? ChartListener(
+              center: map.cameraCenter,
+              viewport: Size(map.canvasSize.x, map.canvasSize.y),
+              magnification: map.magnification,
+              zoom: map.zoom,
+            )
+          : null,
     );
   }
 
-  void _act(VoidCallback action) {
+  void _act(VoidCallback action, {ConsoleSound? sound, double pan = 0}) {
     map.stopPanGlide();
     focus.requestFocus();
     audio.userGesture();
     unawaited(audio.prepare());
+    if (sound != null) audio.console(sound, pan: pan);
     setState(action);
     _updateAudio();
   }
 
   void _reset() {
+    audio.menu();
     map.helpOpen = false;
     abortPrompt = false;
     map.reset();
     _reportedWin = false;
     _gunPreviewUntil = 0;
+    _beforeAlert = null;
     _cancelPointer();
     _trackpad = null;
   }
@@ -372,9 +424,23 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (!map.isLoaded || map.magnification <= 0 || run.terminal || run.paused) {
       return;
     }
+    final pan = (pos.dx / math.max(1, map.viewportCenter.dx) - 1) * .40;
     final at = map.toWorld(pos);
     if (!map.field.contains(at)) return;
-    if (!touch && map.focusSectorAt(at)) {
+    if (touch && map.inOverview) {
+      final alert = map.alertAt(at);
+      if (map.trainAt(at) &&
+          (alert == null ||
+              (run.train.$1 - at).distance <= (alert.at - at).distance)) {
+        _trainView();
+        return;
+      }
+      if (alert != null) {
+        _visitAlert(alert);
+        return;
+      }
+    }
+    if (map.focusSectorAt(at)) {
       _camera(() {});
       return;
     }
@@ -406,10 +472,14 @@ class _DispatchScreenState extends State<DispatchScreen>
     // Prefer the closer symbol where ships and emplacements are adjacent.
     if (closest != null &&
         (pad == null || (run.mission.pads[pad] - at).distanceSquared >= best)) {
-      _act(() {
-        run.designate(closest);
-        map.selectedPad = null;
-      });
+      _act(
+        () {
+          run.designate(closest);
+          map.selectedPad = null;
+        },
+        sound: ConsoleSound.select,
+        pan: pan,
+      );
       return;
     }
     if (pad != null) {
@@ -419,6 +489,8 @@ class _DispatchScreenState extends State<DispatchScreen>
         if (run.priority != null) run.designate(run.priority);
         if (!touch && !run.towers.containsKey(pad)) {
           run.place(pad, map.buildGun);
+        } else {
+          audio.console(ConsoleSound.select, pan: pan);
         }
       });
     } else {
@@ -450,7 +522,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       return;
     }
     focus.requestFocus();
-    map.stopPanGlide();
+    map.cancelCameraMotion();
     _pointer = event.pointer;
     _down = event.localPosition;
     _primary = event.buttons == kPrimaryMouseButton;
@@ -497,7 +569,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   void _touchDown(PointerDownEvent event) {
     if (!_mapInputEnabled || _pointer != null || _trackpad != null) return;
-    map.stopPanGlide();
+    map.cancelCameraMotion();
     map.hoverPad = null;
     if (_touches.isEmpty) {
       _touchOrigin = event.localPosition;
@@ -567,7 +639,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   void _startTrackpad(PointerPanZoomStartEvent event) {
     if (!_mapInputEnabled || _pointer != null || _touches.isNotEmpty) return;
-    map.stopPanGlide();
+    map.cancelCameraMotion();
     _trackpad = event.pointer;
     _trackpadScale = 1;
     _trackpadVelocity = VelocityTracker.withKind(event.kind)
@@ -622,7 +694,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (event is! PointerScrollEvent || !_mapInputEnabled) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (signal) {
       final wheel = signal as PointerScrollEvent;
-      map.stopPanGlide();
+      map.cancelCameraMotion();
       map.hoverPad = null;
       if (wheel.kind == PointerDeviceKind.trackpad &&
           !HardwareKeyboard.instance.isControlPressed) {
@@ -633,10 +705,11 @@ class _DispatchScreenState extends State<DispatchScreen>
     });
   }
 
-  void _camera(VoidCallback update) {
+  void _camera(VoidCallback update, {ConsoleSound? sound, double pan = 0}) {
     if (!map.isLoaded) return;
     map.stopPanGlide();
     focus.requestFocus();
+    if (sound != null) audio.console(sound, pan: pan);
     setState(() {
       update();
       map.hoverPad = null;
@@ -644,7 +717,33 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   void _zoom(double ratio) =>
-      _camera(() => map.zoomAt(ratio, map.viewportCenter));
+      _camera(() => map.flyZoom(ratio), sound: ConsoleSound.select, pan: .23);
+
+  void _overview() => _camera(map.flyToOverview, sound: ConsoleSound.open);
+
+  void _trainView() => _camera(map.flyToTrain, sound: ConsoleSound.plot);
+
+  void _visitAlert(TacticalAlert alert) => _camera(
+    () {
+      if (_nativeMobile) _beforeAlert ??= map.cameraView;
+      map.flyToAlert(alert, frame: _nativeMobile ? _touchChartFrame() : null);
+    },
+    sound: ConsoleSound.plot,
+    pan: _nativeMobile ? -.23 : 0,
+  );
+
+  void _returnFromAlert() {
+    final view = _beforeAlert;
+    if (view == null) return;
+    _camera(
+      () {
+        _beforeAlert = null;
+        map.flyToView(view);
+      },
+      sound: ConsoleSound.close,
+      pan: -.20,
+    );
+  }
 
   void _swapAim() =>
       run.railOrder = run.railOrder == Order.hull ? Order.drive : Order.hull;
@@ -653,6 +752,11 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
+      final sound = map.helpOpen
+          ? ConsoleSound.close
+          : run.paused
+          ? ConsoleSound.resume
+          : ConsoleSound.hold;
       _act(() {
         if (map.helpOpen) {
           map.helpOpen = false;
@@ -660,8 +764,8 @@ class _DispatchScreenState extends State<DispatchScreen>
         } else if (!run.terminal) {
           run.paused = !run.paused;
         }
-      });
-    } else if (map.helpOpen || run.terminal) {
+      }, sound: run.terminal ? null : sound);
+    } else if (map.helpOpen || run.paused || run.terminal) {
       return KeyEventResult.ignored;
     } else if (_gunKeys.contains(key)) {
       _selectGun(Gun.values[_gunKeys.indexOf(key)]);
@@ -674,21 +778,21 @@ class _DispatchScreenState extends State<DispatchScreen>
     } else if (key == LogicalKeyboardKey.keyU) {
       if (map.selectedPad case final pad?) _act(() => run.upgrade(pad));
     } else if (key == LogicalKeyboardKey.keyX) {
-      _act(_swapAim);
+      _act(_swapAim, sound: ConsoleSound.select, pan: .26);
     } else if (key == LogicalKeyboardKey.keyG) {
       _act(run.useFacility);
     } else if (key == LogicalKeyboardKey.keyR) {
       _act(run.throwSwitch);
     } else if (key == LogicalKeyboardKey.keyF) {
-      _camera(() => map.focusAt(run.train.$1));
+      _trainView();
     } else if (_sectorKeys.contains(key) &&
         _sectorKeys.indexOf(key) < run.mission.sectors.length) {
       _camera(
-        () => map.focusAt(run.mission.sectors[_sectorKeys.indexOf(key)].$2),
+        () => map.flyToPoint(run.mission.sectors[_sectorKeys.indexOf(key)].$2),
       );
     } else if (key == LogicalKeyboardKey.digit0 ||
         key == LogicalKeyboardKey.home) {
-      _camera(map.overview);
+      _overview();
     } else if (key == LogicalKeyboardKey.equal) {
       _zoom(1.27);
     } else if (key == LogicalKeyboardKey.minus) {
@@ -696,7 +800,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     } else if (key == LogicalKeyboardKey.keyT) {
       _act(() => map.fast = !map.fast);
     } else if (key == LogicalKeyboardKey.keyM) {
-      _act(() => audio.muted = !audio.muted);
+      _act(() => audio.toggleMute(pan: .26));
     } else {
       return KeyEventResult.ignored;
     }
@@ -717,11 +821,15 @@ class _DispatchScreenState extends State<DispatchScreen>
     LogicalKeyboardKey.digit4,
   ];
 
-  void _selectGun(Gun gun) => _act(() {
-    map.buildGun = gun;
-    if (run.priority != null) run.designate(run.priority);
-    _gunPreviewUntil = map.clock + 3.5;
-  });
+  void _selectGun(Gun gun) => _act(
+    () {
+      map.buildGun = gun;
+      if (run.priority != null) run.designate(run.priority);
+      _gunPreviewUntil = map.clock + 3.5;
+    },
+    sound: ConsoleSound.select,
+    pan: -.34 + gun.index * .18,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -735,6 +843,7 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   Widget _view(Size size) {
+    final panelOpen = map.helpOpen || run.paused || run.terminal;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -759,7 +868,9 @@ class _DispatchScreenState extends State<DispatchScreen>
             onPointerSignal: _scroll,
           ),
         ),
-        if (_nativeMobile)
+        if (panelOpen)
+          _overlay()
+        else if (_nativeMobile)
           SafeArea(
             child: LayoutBuilder(
               builder: (context, bounds) => _touchInstruments(bounds.biggest),
@@ -775,203 +886,212 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   Widget _touchInstruments(Size size) {
-    if (map.helpOpen || run.paused || run.terminal) return _overlay();
     final pad = map.selectedPad;
     final tower = run.towers[pad];
     final selected = run.priority;
     final action = run.facilityLabel;
     final land = size.width >= 620;
+    final alert = _tacticalAlert();
+    final showNavigation = alert != null || _beforeAlert != null;
     final showInspection =
         selected != null || tower != null || map.clock < _gunPreviewUntil;
     return Stack(
       fit: StackFit.expand,
       children: [
         Positioned(
-          left: 8,
-          right: 8,
-          top: 2,
-          child: Row(
-            children: [
-              Expanded(
-                child: IgnorePointer(
-                  child: Text(
-                    '${run.trainHull}% train   ·   ${run.integrity}% terminal',
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: white,
-                      fontWeight: FontWeight.w600,
+          left: 0,
+          right: 0,
+          top: 0,
+          child: ChartSurface(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(9, 1, 7, 5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: land ? 83 : 64,
+                        child: _salvageReading(compact: !land),
+                      ),
+                      Expanded(
+                        child: land
+                            ? IgnorePointer(
+                                child: Row(
+                                  children: [
+                                    Expanded(child: _hullReading()),
+                                    const SizedBox(width: 12),
+                                    Expanded(child: _terminalReading()),
+                                  ],
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                      _touchControl('−', () => _zoom(.79), label: 'Zoom out'),
+                      _touchControl('+', () => _zoom(1.27), label: 'Zoom in'),
+                      _touchControl('Map', _overview),
+                      _touchControl('Train', _trainView),
+                      _touchControl(
+                        'Pause',
+                        () => _act(
+                          () => run.paused = true,
+                          sound: ConsoleSound.hold,
+                          pan: .30,
+                        ),
+                      ),
+                    ],
+                  ),
+                  IgnorePointer(
+                    child: Row(
+                      children: [
+                        if (!land) ...[
+                          ConsoleLabel(
+                            '${run.trainHull}% HULL  ${run.integrity}% TERM.',
+                            color: consoleAccent,
+                            size: 9,
+                          ),
+                          const SizedBox(width: 10),
+                        ],
+                        Expanded(
+                          child: Text(
+                            land
+                                ? '${run.mission.name}  /  ${_missionStatus()}'
+                                : _missionStatus(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: run.trainHitFor > 0
+                                  ? consoleDanger
+                                  : consoleMuted,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
+                ],
               ),
-              _touchControl('−', () => _zoom(.79), label: 'Zoom out'),
-              _touchControl('+', () => _zoom(1.27), label: 'Zoom in'),
-              _touchControl('Map', () => _camera(map.overview)),
-              _touchControl(
-                'Train',
-                () => _camera(() => map.focusAt(run.train.$1)),
-              ),
-              _touchControl('Pause', () => _act(() => run.paused = true)),
-            ],
-          ),
-        ),
-        Positioned(
-          left: 9,
-          right: 10,
-          top: 47,
-          child: IgnorePointer(
-            child: Text(
-              _missionStatus(),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13, color: amber),
             ),
           ),
         ),
         if (showInspection)
           Positioned(
-            top: 72,
-            right: 10,
-            child: IgnorePointer(child: _touchInspection(selected)),
+            top: showNavigation && size.width < 480 ? 123 : 78,
+            right: 9,
+            child: IgnorePointer(child: _inspection(compact: true)),
           ),
-        if (_offscreenThreat() case final threat? when map.zoom > 1)
-          _contactBearing(threat.$1, threat.$2, false, size.height * .78),
-        Positioned(
-          left: 6,
-          right: 6,
-          bottom: 2,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (pad != null)
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xb2000000), Color(0xda000000)],
+        if (showNavigation)
+          Positioned(
+            top: 73,
+            left: 9,
+            child: ChartSurface(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (alert != null)
+                    _touchControl(
+                      '${alert.label}  ›',
+                      () => _visitAlert(alert),
+                      label: 'Focus ${alert.label}',
+                      active: true,
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          tower == null
-                              ? 'Pad ${pad + 1} · ${map.buildGun.label}'
-                              : '${tower.kind.label} Mk ${tower.level} · ${tower.hull} hull',
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: amber, fontSize: 13),
-                        ),
-                      ),
-                      if (tower == null)
-                        _touchControl(
-                          'Build · ${map.buildGun.cost}',
-                          () => _act(() => run.place(pad, map.buildGun)),
-                          active: true,
-                        )
-                      else if (tower.assembling || tower.recovering)
-                        Text(
-                          tower.assembling
-                              ? 'Setup ${tower.setupRemaining.ceil()}s'
-                              : 'Recovering ${tower.recoveryRemaining.ceil()}s',
-                          style: const TextStyle(color: dim),
-                        )
-                      else ...[
-                        if (tower.upgradeCost case final cost?)
-                          _touchControl(
-                            'Upgrade · $cost',
-                            () => _act(() => run.upgrade(pad)),
+                  if (_beforeAlert != null)
+                    _touchControl(
+                      'Return',
+                      _returnFromAlert,
+                      label: 'Return to previous view',
+                    ),
+                ],
+              ),
+            ),
+          ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: ChartSurface(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (pad != null)
+                    DecoratedBox(
+                      decoration: const BoxDecoration(color: consoleKeySurface),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              tower == null
+                                  ? 'Pad ${pad + 1} · ${map.buildGun.label}'
+                                  : '${tower.kind.label} Mk ${tower.level} · ${tower.hull} hull',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: consoleText,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
-                        _touchControl(
-                          'Recover +${tower.resale}',
-                          () => _act(() => run.recover(pad)),
-                        ),
-                      ],
-                      _touchControl(
-                        '×',
-                        () => _act(() => map.selectedPad = null),
-                        label: 'Deselect pad',
+                          if (tower == null)
+                            _touchControl(
+                              'Build · ${map.buildGun.cost}',
+                              () => _act(() => run.place(pad, map.buildGun)),
+                              primary: true,
+                            )
+                          else if (tower.assembling || tower.recovering)
+                            Text(
+                              tower.assembling
+                                  ? 'Setup ${tower.setupRemaining.ceil()}s'
+                                  : 'Recovering ${tower.recoveryRemaining.ceil()}s',
+                              style: const TextStyle(color: dim),
+                            )
+                          else ...[
+                            if (tower.upgradeCost case final cost?)
+                              _touchControl(
+                                'Upgrade · $cost',
+                                () => _act(() => run.upgrade(pad)),
+                              ),
+                            _touchControl(
+                              'Recover +${tower.resale}',
+                              () => _act(() => run.recover(pad)),
+                            ),
+                          ],
+                          _touchControl(
+                            '×',
+                            () => _act(
+                              () => map.selectedPad = null,
+                              sound: ConsoleSound.close,
+                              pan: .24,
+                            ),
+                            label: 'Deselect pad',
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              if (land)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(child: _touchGuns()),
-                    const SizedBox(width: 8),
-                    ..._touchOrders(action),
+                    ),
+                  if (land)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(child: _touchGuns()),
+                        const SizedBox(width: 8),
+                        ..._touchOrders(action),
+                      ],
+                    )
+                  else ...[
+                    _touchGuns(),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(children: _touchOrders(action)),
+                    ),
                   ],
-                )
-              else ...[
-                _touchGuns(),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: _touchOrders(action)),
-                ),
-              ],
-            ],
+                ],
+              ),
+            ),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _touchInspection(Bogey? unit) {
-    final gun = map.clock < _gunPreviewUntil
-        ? map.buildGun
-        : run.towers[map.selectedPad]?.kind ?? map.buildGun;
-    final model = unit == null ? _gunModels[gun]! : _contactModels[unit.type]!;
-    final frozen = MediaQuery.disableAnimationsOf(context);
-    return SizedBox(
-      width: 140,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ColoredBox(
-            color: const Color(0xc0000000),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
-              child: Text(
-                unit == null
-                    ? gun.label
-                    : '${unit.type.label} · ${unit.hp.ceil()} hull',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: white, fontSize: 12),
-              ),
-            ),
-          ),
-          RepaintBoundary(
-            child: SizedBox(
-              height: 78,
-              child: CustomPaint(
-                key: const ValueKey('touch-inspection-model'),
-                painter: _InspectionPainter(
-                  model,
-                  yaw: -.52 + (frozen ? 0 : math.sin(map.clock * .68) * .22),
-                  hit: (unit?.flash ?? 0) > 0,
-                  driveOut: unit?.disabled ?? false,
-                  jamOut: (unit?.suppressed ?? 0) > 0,
-                ),
-              ),
-            ),
-          ),
-          if (unit != null)
-            ColoredBox(
-              color: const Color(0xc0000000),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3, horizontal: 6),
-                child: Text(
-                  unit.fieldNote,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: dim, fontSize: 11),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 
@@ -994,10 +1114,10 @@ class _DispatchScreenState extends State<DispatchScreen>
               model: RepaintBoundary(
                 child: CustomPaint(
                   key: ValueKey('touch-weapon-model-${gun.name}'),
-                  size: const Size(59, 37),
-                  painter: _WeaponModel(
-                    _gunModels[gun]!,
-                    map.buildGun == gun ? amber : white,
+                  size: const Size(39, 23),
+                  painter: _GunGlyph(
+                    gun,
+                    map.buildGun == gun ? consoleAccent : consoleMuted,
                   ),
                 ),
               ),
@@ -1008,20 +1128,8 @@ class _DispatchScreenState extends State<DispatchScreen>
   );
 
   List<Widget> _touchOrders(String? facility) => [
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Text(
-        '${run.salvage}',
-        semanticsLabel: '${run.salvage} salvage',
-        style: const TextStyle(
-          color: amber,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
     if (run.phase == Phase.staging)
-      _touchControl('Dispatch', () => _act(run.dispatch), active: true)
+      _touchControl('Dispatch', () => _act(run.dispatch), primary: true)
     else if (!run.docked) ...[
       _touchControl(
         'Drive',
@@ -1039,7 +1147,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (run.towers.values.any((tower) => tower.kind == Gun.lance))
       _touchControl(
         run.railOrder == Order.drive ? 'Aim Drive' : 'Aim Hull',
-        () => _act(_swapAim),
+        () => _act(_swapAim, sound: ConsoleSound.select, pan: .26),
       ),
     if (facility != null && (run.canUseFacility || run.loadingRemaining > 0))
       _touchControl(
@@ -1054,6 +1162,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     String text,
     VoidCallback tap, {
     bool active = false,
+    bool primary = false,
     String? label,
     Widget? model,
   }) {
@@ -1062,149 +1171,214 @@ class _DispatchScreenState extends State<DispatchScreen>
       semanticsLabel: label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-    );
-    return TextButton(
-      onPressed: tap,
-      style: TextButton.styleFrom(
-        foregroundColor: active ? amber : white,
-        minimumSize: const Size(44, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        shape: const RoundedRectangleBorder(),
-        backgroundColor: active
-            ? const Color(0x32ffc56f)
-            : model != null
-            ? const Color(0x60000000)
-            : const Color(0xa6000000),
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        decoration: active ? TextDecoration.underline : null,
       ),
-      child: model == null
-          ? caption
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ExcludeSemantics(child: model),
-                caption,
-              ],
-            ),
+    );
+    return Semantics(
+      selected: active ? true : null,
+      child: TextButton(
+        onPressed: tap,
+        style: TextButton.styleFrom(
+          foregroundColor: primary
+              ? consoleDarkInk
+              : active
+              ? consoleAccent
+              : consoleText,
+          minimumSize: const Size(42, 44),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          shape: const RoundedRectangleBorder(),
+          backgroundColor: primary
+              ? consoleAccent.withValues(alpha: .91)
+              : Colors.transparent,
+          overlayColor: (primary ? consoleDarkInk : consoleAccent).withValues(
+            alpha: .13,
+          ),
+        ),
+        child: model == null
+            ? caption
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExcludeSemantics(child: model),
+                  caption,
+                ],
+              ),
+      ),
     );
   }
 
   Widget _fieldInstruments(Size size) {
-    final panelOpen = map.helpOpen || run.paused || run.terminal;
-    final wide = size.width >= 970;
+    final wide = size.width >= 950;
+    final edge = wide ? 22.0 : 10.0;
+    final showInspection =
+        run.priority != null ||
+        run.towers.containsKey(map.selectedPad) ||
+        map.clock < _gunPreviewUntil;
+
     return SizedBox.fromSize(
       size: size,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const IgnorePointer(child: CustomPaint(painter: _ScopeReticle())),
           Positioned(
-            top: 17,
-            left: wide ? 28 : 10,
-            child: IgnorePointer(child: _waveReadout()),
-          ),
-          if (!panelOpen)
-            Positioned(
-              top: 12,
-              right: wide ? 21 : 8,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _MapTool(
-                    Icons.remove_rounded,
-                    'Zoom out',
-                    map.zoom > 1 ? () => _zoom(.79) : null,
-                  ),
-                  _MapTool(
-                    Icons.add_rounded,
-                    'Zoom in',
-                    map.zoom < map.maxZoom ? () => _zoom(1.27) : null,
-                  ),
-                  _MapText(
-                    map.zoom == 1
-                        ? 'Overview'
-                        : '${map.zoom.toStringAsFixed(1)}×  Overview',
-                    () => _camera(map.overview),
-                  ),
-                  const SizedBox(width: 10),
-                  _Tool(
-                    Icons.pause,
-                    'Field menu',
-                    () => _act(() => run.paused = true),
-                  ),
-                ],
-              ),
-            ),
-          if (wide &&
-              !panelOpen &&
-              (run.priority != null ||
-                  run.phase == Phase.staging ||
-                  map.clock < _gunPreviewUntil))
-            Positioned(
-              right: 27,
-              top: 61,
-              child: IgnorePointer(child: _inspection()),
-            ),
-          if (!panelOpen) ...[
-            Positioned(
-              bottom: 18,
-              left: wide ? 28 : 10,
-              child: _emplacements(wide),
-            ),
-            Positioned(
-              bottom: 18,
-              right: wide ? 28 : 10,
-              child: _trainControls(wide),
-            ),
-          ],
-          if (!panelOpen && map.zoom > 1.06 && wide)
-            Positioned(
-              right: 28,
-              bottom: 130,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: (event) {
-                  final at = event.localPosition;
-                  _camera(
-                    () => map.recenter(
-                      Offset(
-                        map.field.left +
-                            at.dx / _miniSize.width * map.field.width,
-                        map.field.top +
-                            at.dy / _miniSize.height * map.field.height,
+            top: 0,
+            left: 0,
+            right: 0,
+            child: ChartSurface(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(edge, 10, edge, 10),
+                child: Row(
+                  children: [
+                    Expanded(child: IgnorePointer(child: _waveReadout(wide))),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: wide ? 101 : 69,
+                      child: _salvageReading(compact: !wide),
+                    ),
+                    if (wide) ...[
+                      const SizedBox(width: 12),
+                      SizedBox(width: 81, child: _hullReading()),
+                      const SizedBox(width: 17),
+                      SizedBox(width: 81, child: _terminalReading()),
+                      const SizedBox(width: 23),
+                    ],
+                    _MapTool(
+                      Icons.remove_rounded,
+                      'Zoom out',
+                      map.zoom > 1 ? () => _zoom(.79) : null,
+                    ),
+                    _MapTool(
+                      Icons.add_rounded,
+                      'Zoom in',
+                      map.zoom < map.maxZoom ? () => _zoom(1.27) : null,
+                    ),
+                    const SizedBox(width: 5),
+                    _MapText('Overview', _overview),
+                    if (wide) _MapText('Train', _trainView),
+                    const SizedBox(width: 5),
+                    _Tool(
+                      Icons.pause_rounded,
+                      'Field menu',
+                      () => _act(
+                        () => run.paused = true,
+                        sound: ConsoleSound.hold,
+                        pan: .30,
                       ),
                     ),
-                  );
-                },
-                child: CustomPaint(size: _miniSize, painter: _MiniMap(map)),
+                  ],
+                ),
               ),
             ),
-          if (!panelOpen && widget.leg != null) ...[
+          ),
+          if (wide && showInspection)
             Positioned(
-              bottom: wide ? 18 : 116,
-              left: wide ? 260 : 10,
-              right: wide ? 265 : 10,
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                child: _sectorControls(),
+              right: edge,
+              top: 108,
+              child: IgnorePointer(child: _inspection()),
+            ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: ChartSurface(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(edge, 9, edge, 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(flex: wide ? 5 : 6, child: _emplacements(wide)),
+                    SizedBox(width: wide ? 24 : 9),
+                    if (wide) Expanded(flex: 2, child: _sectorControls()),
+                    if (wide) const SizedBox(width: 24),
+                    Expanded(flex: wide ? 3 : 4, child: _trainControls(wide)),
+                  ],
+                ),
               ),
             ),
-            if (_offscreenThreat() case final threat? when map.zoom > 1)
-              _contactBearing(threat.$1, threat.$2, wide, size.height),
-          ],
-          if (panelOpen) _overlay(),
+          ),
+          if (map.zoom > 1.06 && wide)
+            Positioned(
+              right: edge,
+              bottom: 159,
+              child: Semantics(
+                label: 'Tactical overview',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapDown: (event) {
+                    final at = event.localPosition;
+                    _camera(
+                      () => map.flyToPoint(
+                        Offset(
+                          map.field.left +
+                              at.dx / _miniSize.width * map.field.width,
+                          map.field.top +
+                              at.dy / _miniSize.height * map.field.height,
+                        ),
+                        zoom: map.zoom,
+                      ),
+                    );
+                  },
+                  child: CustomPaint(size: _miniSize, painter: _MiniMap(map)),
+                ),
+              ),
+            ),
+          if (_tacticalAlert() case final threat? when map.zoom > 1)
+            _contactBearing(threat, wide, size.height),
         ],
       ),
     );
   }
 
-  Widget _contactBearing(
-    Offset threat,
-    String label,
-    bool wide,
-    double height,
-  ) {
-    final direction = threat - map.cameraCenter;
+  Widget _salvageReading({required bool compact}) => IgnorePointer(
+    child: Semantics(
+      label: 'Salvage ${run.salvage}',
+      excludeSemantics: true,
+      child: Column(
+        key: const ValueKey('salvage-readout'),
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConsoleLabel('SALVAGE', color: consoleAccent, size: compact ? 9 : 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              '${run.salvage}',
+              style: consoleTitle.copyWith(
+                color: consoleAccent,
+                fontSize: compact ? 22 : 27,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _hullReading() => ConsoleReading(
+    'TRAIN HULL',
+    '${run.trainHull}%',
+    compact: true,
+    progress: run.trainHull / maxTrainHull,
+    color: run.trainHull < 45 || run.trainHitFor > 0
+        ? consoleDanger
+        : consoleAccent,
+  );
+
+  Widget _terminalReading() => ConsoleReading(
+    'TERMINAL',
+    '${run.integrity}%',
+    compact: true,
+    progress: run.integrity / maxGate,
+    color: run.integrity < 45 ? consoleDanger : consoleText,
+  );
+
+  Widget _contactBearing(TacticalAlert threat, bool wide, double height) {
+    final direction = threat.at - map.cameraCenter;
     final heading = direction.direction;
     final horizontal = direction.dx.abs() > direction.dy.abs();
     return Positioned(
@@ -1218,71 +1392,55 @@ class _DispatchScreenState extends State<DispatchScreen>
       bottom: !horizontal && direction.dy >= 0 ? 262 : null,
       child: TextButton.icon(
         style: TextButton.styleFrom(
-          foregroundColor: red,
-          backgroundColor: const Color(0xcb000000),
+          foregroundColor: consoleDanger,
+          backgroundColor: consoleKeySurface,
           padding: const EdgeInsets.fromLTRB(5, 6, 8, 6),
           shape: const RoundedRectangleBorder(),
         ),
-        onPressed: () => _camera(() => map.focusAt(threat)),
+        onPressed: () => _visitAlert(threat),
         icon: Transform.rotate(
           angle: heading,
           child: const Icon(Icons.east, size: 14),
         ),
-        label: _Mark(label, color: red, size: 10),
+        label: ConsoleLabel(
+          threat.label.toUpperCase(),
+          color: consoleDanger,
+          size: 10,
+        ),
       ),
     );
   }
 
-  (Offset, String)? _offscreenThreat() {
+  Rect? _touchChartFrame() {
+    final safeArea = MediaQuery.paddingOf(context);
+    final width = map.canvasSize.x - safeArea.horizontal;
+    final dockHeight =
+        (width >= 620 ? 68 : 106) + (map.selectedPad == null ? 0 : 45);
+    final top = safeArea.top + 119;
+    final bottom = map.canvasSize.y - safeArea.bottom - dockHeight;
+    if (width <= 36 || bottom - top <= 36) return null;
+    return Rect.fromLTRB(
+      safeArea.left + 8,
+      top,
+      map.canvasSize.x - safeArea.right - 8,
+      bottom,
+    );
+  }
+
+  TacticalAlert? _tacticalAlert() {
     if (!map.isLoaded) return null;
-    final visible = map.visibleField;
-    for (final unit in run.contacts) {
-      if (unit.demolitionTarget case final target?
-          when unit.alive && !visible.contains(target.at)) {
-        return (target.at, 'GUN TARGETED');
+    final viewport =
+        (_nativeMobile ? _touchChartFrame() : null) ??
+        (Offset.zero & Size(map.canvasSize.x, map.canvasSize.y));
+    TacticalAlert? rear;
+    for (final alert in map.tacticalAlerts) {
+      if (_nativeMobile && map.inOverview) return alert;
+      if (!viewport.contains(map.origin + alert.at * map.magnification)) {
+        return alert;
       }
+      if (_nativeMobile && alert.rear) rear ??= alert;
     }
-    if (run.loadingOpensIn case final time?) {
-      final at = run.loadingEntrance!.at;
-      if (!visible.contains(at)) return (at, 'REAR RAID IN ${time.ceil()}S');
-    }
-    if (run.reserveOpensIn case final time?) {
-      final at = run.reserveEntrance!.at;
-      if (!visible.contains(at)) return (at, 'RESERVE IN ${time.ceil()}S');
-    }
-    RearArrival? nextRear;
-    for (final arrival in run.rearArrivals) {
-      if (visible.contains(arrival.entrance.at)) continue;
-      if (nextRear == null ||
-          arrival.opensIn(run.elapsed) < nextRear.opensIn(run.elapsed)) {
-        nextRear = arrival;
-      }
-    }
-    if (nextRear != null) {
-      final time = nextRear.opensIn(run.elapsed).ceil();
-      return (
-        nextRear.entrance.at,
-        'REAR COLUMN ${nextRear.remaining} · ${time}S',
-      );
-    }
-    for (final unit in run.contacts) {
-      if (unit.alive && !visible.contains(unit.at)) {
-        return (
-          unit.at,
-          run.huntsTrain(unit) ? 'TRAIN HUNTER' : 'TERMINAL ATTACKER',
-        );
-      }
-    }
-    if (run.raidOpensIn case final time? when time > 0) {
-      final index = run.raidIndex!;
-      final lane = run.mission.waves[index]
-          .contactsOn(bypass: run.bypass)
-          .first
-          .$2;
-      final at = run.mission.raidEntrances[index][lane]!.at;
-      if (!visible.contains(at)) return (at, 'RAID IN ${time.ceil()}S');
-    }
-    return null;
+    return rear;
   }
 
   String _missionStatus() {
@@ -1355,521 +1513,581 @@ class _DispatchScreenState extends State<DispatchScreen>
     alignment: WrapAlignment.center,
     spacing: 14,
     children: [
-      _MapText('↖  Train  F', () => _camera(() => map.focusAt(run.train.$1))),
       if (run.canSwitch)
         _MapText('${run.alternateRouteName}  R', () => _act(run.throwSwitch)),
     ],
   );
 
-  Widget _waveReadout() {
+  Widget _waveReadout(bool wide) {
     final staging = run.phase == Phase.staging;
-    final hit = run.trainHitFor > 0;
     final shortfall =
         run.noticeFor > 0 && (run.notice?.startsWith('Need ') ?? false);
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          colors: [Color(0xea000000), Color(0x00000000)],
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConsoleLabel(
+          staging
+              ? (widget.leg == null ? 'TRAINING' : 'LEG ${widget.leg! + 1} / 9')
+              : 'WAVE ${run.wave} / ${run.mission.waves.length}   ${_clock(run.elapsed)}',
+          color: consoleAccent,
+          size: 10,
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(0, 3, 11, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _Mark('IRON MERIDIAN', color: scopeInk, size: 10),
-            const SizedBox(height: 6),
-            Text(
-              run.mission.name.toUpperCase(),
-              style: const TextStyle(
-                color: white,
-                fontFamily: 'Oxanium',
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.4,
-              ),
-            ),
-            const SizedBox(height: 7),
-            _Mark(
-              staging
-                  ? (widget.leg == null
-                        ? 'EVACUATE 48 PASSENGERS'
-                        : 'DELIVER ASTER RELAY CORE')
-                  : 'WAVE ${run.wave} / ${run.mission.waves.length}   ·   ${_clock(run.elapsed)}',
-              color: dim,
-              size: 10,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              shortfall ? run.notice! : _missionStatus(),
-              style: TextStyle(
-                color: hit
-                    ? red
-                    : shortfall
-                    ? amber
-                    : white,
-                fontSize: 13,
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-          ],
+        const SizedBox(height: 3),
+        Text(
+          run.mission.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: consoleTitle.copyWith(fontSize: wide ? 25 : 18),
         ),
-      ),
+        const SizedBox(height: 3),
+        Text(
+          shortfall ? run.notice! : _missionStatus(),
+          maxLines: wide ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: run.trainHitFor > 0
+                ? consoleDanger
+                : shortfall
+                ? consoleWarning
+                : consoleMuted,
+            fontSize: wide ? 14 : 12,
+          ),
+        ),
+      ],
     );
   }
 
   Widget _emplacements(bool wide) {
     final tower = run.towers[map.selectedPad];
     final hasLance = run.towers.values.any((tower) => tower.kind == Gun.lance);
-    return _edgeField(
-      width: wide ? 205 : 150,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Mark('${run.salvage} SALVAGE', size: 10, color: amber),
-          const SizedBox(height: 4),
-          if (run.phase == Phase.staging) ...[
-            _Key(
-              'Dispatch train',
-              hint: '↵',
-              solid: map.suggestedPad == null,
-              tint: amber,
-              selected: map.suggestedPad == null,
-              onTap: () => _act(run.dispatch),
-            ),
-            const SizedBox(height: 11),
-          ],
-          if (tower != null) ...[
-            _Mark(
-              '${tower.kind.label.toUpperCase()} · MK ${tower.level}',
-              size: 9,
-              color: scopeInk,
-            ),
-            if (run.mission.usesSectorRaids)
-              _Mark(
-                tower.assembling
-                    ? 'SETUP ${tower.setupRemaining.ceil()}S'
-                    : tower.recovering
-                    ? 'RECOVERING ${tower.recoveryRemaining.ceil()}S'
-                    : '${tower.hull}/${Tower.maxHull} HULL',
-                size: 10,
-                color: tower.hull < Tower.maxHull ? red : dim,
-              ),
-            if (tower.upgradeCost case final cost?
-                when !tower.assembling && !tower.recovering)
-              _OrderLink(
-                'Upgrade · $cost salvage',
-                'U',
-                onTap: () => _act(() => run.upgrade(tower.pad)),
-              ),
-            if (!tower.assembling && !tower.recovering)
-              _OrderLink(
-                'Recover +${tower.resale}',
-                '',
-                onTap: () => _act(() => run.recover(tower.pad)),
-              ),
-            const SizedBox(height: 4),
-          ],
-          Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (tower != null) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              for (final gun in Gun.values)
-                Expanded(
-                  child: _WeaponSlot(
-                    gun: gun,
-                    selected: map.buildGun == gun,
-                    onTap: () => _selectGun(gun),
-                  ),
+              Padding(
+                padding: const EdgeInsets.only(right: 5),
+                child: ConsoleLabel(
+                  '${tower.kind.label.toUpperCase()}  MK ${tower.level}'
+                  '${tower.assembling
+                      ? '  SETUP ${tower.setupRemaining.ceil()}S'
+                      : tower.recovering
+                      ? '  RECOVER ${tower.recoveryRemaining.ceil()}S'
+                      : '  ${tower.hull} HULL'}',
+                  size: 10,
+                  color: tower.hull < Tower.maxHull
+                      ? consoleWarning
+                      : consoleText,
+                ),
+              ),
+              if (tower.upgradeCost case final cost?
+                  when !tower.assembling && !tower.recovering)
+                _OrderLink(
+                  'Upgrade · $cost',
+                  'U',
+                  onTap: () => _act(() => run.upgrade(tower.pad)),
+                ),
+              if (!tower.assembling && !tower.recovering)
+                _OrderLink(
+                  'Recover +${tower.resale}',
+                  '',
+                  onTap: () => _act(() => run.recover(tower.pad)),
                 ),
             ],
           ),
-          const SizedBox(height: 4),
-          _Mark(map.buildGun.label.toUpperCase(), size: 9, color: scopeInk),
-          if (hasLance)
-            _OrderLink(
-              run.railOrder == Order.drive ? 'Aim at drive' : 'Aim at hull',
-              'X',
-              onTap: () => _act(_swapAim),
-            ),
+          const SizedBox(height: 6),
         ],
-      ),
+        const ConsoleLabel('EMPLACEMENTS', size: 10),
+        const SizedBox(height: 5),
+        Row(
+          children: [
+            for (final gun in Gun.values)
+              Expanded(
+                child: _WeaponSlot(
+                  gun: gun,
+                  selected: map.buildGun == gun,
+                  showName: wide,
+                  onTap: () => _selectGun(gun),
+                ),
+              ),
+          ],
+        ),
+        if (hasLance)
+          _OrderLink(
+            run.railOrder == Order.drive ? 'Aim at drive' : 'Aim at hull',
+            'X',
+            onTap: () => _act(_swapAim, sound: ConsoleSound.select, pan: .26),
+          ),
+      ],
     );
   }
 
-  Widget _trainControls(bool wide) => _edgeField(
-    width: wide ? 192 : 150,
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _TrainReadout(run),
-        if (run.facilityLabel case final label?
-            when run.mission.facility != null)
-          _OrderLink(
+  Widget _trainControls(bool wide) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (!wide) ...[
+        Row(
+          children: [
+            Expanded(child: _hullReading()),
+            const SizedBox(width: 8),
+            Expanded(child: _terminalReading()),
+          ],
+        ),
+      ] else
+        ConsoleLabel(
+          run.docked ? 'TRAIN DOCKED' : 'POWER DISTRIBUTION',
+          size: 10,
+        ),
+      const SizedBox(height: 5),
+      if (run.phase == Phase.staging)
+        _Key(
+          'Dispatch train',
+          hint: 'ENTER',
+          solid: true,
+          selected: true,
+          onTap: () => _act(run.dispatch),
+        )
+      else if (!run.docked)
+        Row(
+          children: [
+            Expanded(
+              child: _OrderLink(
+                'Drive',
+                'D',
+                selected: !run.weaponsOnline,
+                onTap: () => _act(() => run.transfer(Power.drive)),
+              ),
+            ),
+            const SizedBox(width: 5),
+            Expanded(
+              child: _OrderLink(
+                'Weapons',
+                'C',
+                selected: run.weaponsOnline,
+                onTap: () => _act(() => run.transfer(Power.guns)),
+              ),
+            ),
+          ],
+        ),
+      if (run.facilityLabel case final label? when run.mission.facility != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: _OrderLink(
             run.loadingRemaining > 0
                 ? 'Loading ${run.loadingRemaining.ceil()}s'
                 : label,
             'G',
             selected: run.canUseFacility,
-            onTap: () => _act(run.useFacility),
-          ),
-        if (!run.docked)
-          Row(
-            children: [
-              Expanded(
-                child: _OrderLink(
-                  'Drive',
-                  'D',
-                  selected: !run.weaponsOnline,
-                  onTap: () => _act(() => run.transfer(Power.drive)),
-                ),
-              ),
-              Expanded(
-                child: _OrderLink(
-                  'Weapons',
-                  'C',
-                  selected: run.weaponsOnline,
-                  onTap: () => _act(() => run.transfer(Power.guns)),
-                ),
-              ),
-            ],
-          ),
-      ],
-    ),
-  );
-
-  Widget _edgeField({required double width, required Widget child}) =>
-      Container(
-        width: width,
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 1),
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            radius: 1.05,
-            colors: [Color(0xeb000000), Color(0xa1000000), Color(0x00000000)],
+            onTap: run.canUseFacility ? () => _act(run.useFacility) : null,
           ),
         ),
-        child: child,
-      );
+      if (!wide && run.canSwitch)
+        Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: _OrderLink(
+            run.alternateRouteName,
+            'R',
+            onTap: () => _act(run.throwSwitch),
+          ),
+        ),
+    ],
+  );
 
-  Widget _inspection() {
+  Widget _inspection({bool compact = false}) {
     final unit = run.priority;
-    final gun = map.buildGun;
-    final attackingTrain = unit != null && run.huntsTrain(unit);
-    final model = unit == null ? _gunModels[gun]! : _contactModels[unit.type]!;
+    final tower = map.clock < _gunPreviewUntil
+        ? null
+        : run.towers[map.selectedPad];
+    final gun = tower?.kind ?? map.buildGun;
     final label = unit?.type.label ?? gun.label;
-    final tint = unit == null
-        ? amber
-        : unit.windup > 0
-        ? red
-        : white;
-    final frozen = MediaQuery.disableAnimationsOf(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final tint = unit == null ? consoleAccent : consoleDanger;
+    final target = unit == null
+        ? null
+        : run.huntsTrain(unit)
+        ? 'TRAIN'
+        : unit.demolitionTarget != null
+        ? 'GUN ${unit.demolitionTarget!.pad + 1}'
+        : run.mission.to.toUpperCase();
     return SizedBox(
-      width: 223,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: const Color(0xaf000000),
-            padding: const EdgeInsets.fromLTRB(10, 9, 8, 5),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  label.toUpperCase(),
-                  style: TextStyle(
-                    color: tint,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w400,
-                    letterSpacing: 1.7,
+      width: compact ? 148 : 242,
+      child: ChartSurface(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? 7 : 12,
+            compact ? 5 : 10,
+            compact ? 7 : 12,
+            compact ? 7 : 12,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ConsoleLabel(
+                unit != null
+                    ? 'PRIORITY CONTACT'
+                    : tower != null
+                    ? 'MK ${tower.level}'
+                    : '${gun.cost} SALVAGE',
+                color: tint,
+                size: compact ? 8 : 10,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: consoleTitle.copyWith(fontSize: compact ? 14 : 20),
+              ),
+              RepaintBoundary(
+                child: SizedBox(
+                  height: compact ? 62 : 112,
+                  width: double.infinity,
+                  child: CustomPaint(
+                    key: compact
+                        ? const ValueKey('touch-inspection-model')
+                        : null,
+                    painter: unit == null
+                        ? _InspectionPainter(
+                            _gunModels[(gun, tower?.level ?? 1)]!,
+                            yaw:
+                                -.52 +
+                                (reduced ? 0 : math.sin(map.clock * .68) * .22),
+                          )
+                        : _ContactReadout(
+                            unit.type,
+                            unit.disabled
+                                ? amber
+                                : unit.suppressed > 0
+                                ? arcInk
+                                : red,
+                          ),
                   ),
                 ),
-                _Mark(
-                  unit == null ? '${gun.cost} SALVAGE' : 'LOCKED',
-                  color: unit == null ? dim : red,
-                  size: 9,
+              ),
+              if (unit != null) ...[
+                ConsoleLabel(
+                  '${unit.disabled
+                      ? 'DRIVE OUT  '
+                      : unit.suppressed > 0
+                      ? 'JAM OFF  '
+                      : ''}'
+                  '${unit.hp.ceil()} HULL',
+                  size: compact ? 8 : 10,
+                ),
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: (unit.hp / unit.type.hp).clamp(0.0, 1.0),
+                  minHeight: 3,
+                  backgroundColor: consoleTrack,
+                  color: tint,
+                ),
+                if (!compact) ...[
+                  const SizedBox(height: 7),
+                  ConsoleLabel('TARGET  $target', size: 9),
+                ],
+              ],
+              if (!compact || unit != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  unit?.fieldNote ?? gun.description,
+                  maxLines: compact ? 2 : 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: consoleMuted,
+                    fontSize: compact ? 11 : 13,
+                    height: 1.25,
+                  ),
                 ),
               ],
-            ),
+            ],
           ),
-          SizedBox(
-            height: 136,
-            child: CustomPaint(
-              painter: _InspectionPainter(
-                model,
-                yaw: -.52 + (frozen ? 0 : math.sin(map.clock * .68) * .22),
-                hit: unit != null && unit.flash > 0,
-                driveOut: unit?.disabled ?? false,
-                jamOut: (unit?.suppressed ?? 0) > 0,
-              ),
-            ),
-          ),
-          if (unit == null)
-            ColoredBox(
-              color: const Color(0xaf000000),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-                child: Text(
-                  gun.description,
-                  style: const TextStyle(color: dim, fontSize: 11, height: 1.4),
-                ),
-              ),
-            ),
-          if (unit != null)
-            ColoredBox(
-              color: const Color(0xaf000000),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 0, 8, 5),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Mark(
-                      attackingTrain
-                          ? widget.leg == null
-                                ? 'TARGET  EVAC 07'
-                                : 'TARGET  MERIDIAN'
-                          : unit.demolitionTarget != null
-                          ? 'TARGET  GUN ${unit.demolitionTarget!.pad + 1}'
-                          : 'TARGET  ${run.mission.to.toUpperCase()}',
-                      size: 10,
-                      color: dim,
-                    ),
-                    Text(
-                      unit.fieldNote,
-                      style: const TextStyle(
-                        color: dim,
-                        fontSize: 11,
-                        height: 1.35,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    LinearProgressIndicator(
-                      value: unit.hp / unit.type.hp,
-                      minHeight: 2,
-                      backgroundColor: rule,
-                      color: tint,
-                    ),
-                    const SizedBox(height: 5),
-                    _Mark(
-                      unit.disabled
-                          ? 'DRIVE OUT   ·   ${unit.hp.ceil()} HULL'
-                          : unit.suppressed > 0
-                          ? 'JAM OFF   ·   ${unit.hp.ceil()} HULL'
-                          : '${unit.hp.ceil()} HULL',
-                      size: 9,
-                      color: unit.disabled ? amber : dim,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
 
   Widget _overlay() {
-    final won = run.phase == Phase.won;
+    final completed = run.terminal && !map.helpOpen && !abortPrompt;
     final title = abortPrompt
-        ? 'Restart evacuation?'
+        ? 'Restart run?'
         : map.helpOpen
-        ? 'Field orders'
-        : run.paused
-        ? 'Dispatch paused'
-        : won
-        ? widget.leg == null
-              ? 'Evacuation complete.'
-              : run.mission.to == destinationStation
-              ? 'Relay core delivered.'
-              : '${run.mission.to} reached.'
-        : run.trainHull == 0
-        ? 'Train disabled.'
-        : widget.leg == null
-        ? 'Gate overrun.'
-        : 'Terminal overrun.';
-    return ColoredBox(
-      color: const Color(0xb9000000),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(14),
-          child: Container(
-            width: 495,
-            padding: const EdgeInsets.fromLTRB(25, 22, 25, 21),
-            decoration: BoxDecoration(
-              color: voidColor,
-              border: Border(bottom: const BorderSide(color: rule)),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: white,
-                    fontFamily: 'Oxanium',
-                    fontWeight: FontWeight.w700,
-                    fontSize: 28,
-                  ),
+        ? 'Field controls'
+        : completed
+        ? _resultTitle()
+        : 'Dispatch paused';
+    return ConsoleOverlay(
+      label: completed
+          ? run.phase == Phase.won
+                ? 'OPERATION CLEARED'
+                : 'OPERATION FAILED'
+          : run.mission.name.toUpperCase(),
+      title: title,
+      body: abortPrompt
+          ? const Text(
+              'Return to deployment and discard progress in this run.',
+              style: TextStyle(color: consoleMuted, fontSize: 15, height: 1.35),
+            )
+          : map.helpOpen
+          ? _fieldGuide()
+          : completed
+          ? _missionReport()
+          : _pauseOrders(),
+      actions: abortPrompt
+          ? [
+              CommandButton(
+                'Cancel',
+                autofocus: true,
+                primary: true,
+                onPressed: () => _act(
+                  () {
+                    abortPrompt = false;
+                    map.helpOpen = false;
+                  },
+                  sound: ConsoleSound.close,
+                  pan: .26,
                 ),
-                const SizedBox(height: 9),
-                if (abortPrompt)
-                  const Text(
-                    'The current run will end.',
-                    style: TextStyle(color: dim),
-                  ),
-                if (map.helpOpen && !abortPrompt) ...[
-                  const Text(
-                    'Deliver the train with its hull intact and keep the terminal standing. Red roads lead attackers to the terminal. Interceptors leave the road to hunt the train. Marked raid entries show where reinforcements emerge. Rear columns enter along rail the train has already passed and chase it.',
-                    style: TextStyle(color: white, fontSize: 14),
-                  ),
-                  const SizedBox(height: 13),
-                  const _HelpRow(
-                    '1–4',
-                    'Repeater, Rail Lance, Mortar, Arc. Click a + on the map to build the selected gun.',
-                  ),
-                  const _HelpRow(
-                    'D / C',
-                    'Drive moves the train faster. Weapons brings lances, arc projectors and the floodgate online.',
-                  ),
-                  if (widget.leg == null)
-                    const _HelpRow(
-                      'G',
-                      'Open the floodgate to slow contacts and suppress jammers.',
-                    )
-                  else
-                    const _HelpRow(
-                      'R',
-                      'Throw the track switch before the train reaches it.',
-                    ),
-                  const _HelpRow(
-                    'X',
-                    'Switch rail lances between hull damage and slowing a target. Click a contact to prioritize it.',
-                  ),
-                  const _HelpRow(
-                    'TRACKPAD',
-                    'Pinch to zoom. Slide two fingers to pan. With a mouse, scroll to zoom and drag to pan.',
-                  ),
-                  const _HelpRow(
-                    '0 / F',
-                    'Full chart / return to the train. Click numbered sector markers in overview.',
-                  ),
-                  const _HelpRow(
-                    'U',
-                    'Upgrade the selected gun for more range and damage.',
-                  ),
-                  const _HelpRow('T / ESC', 'Double speed / pause.'),
-                ] else if (run.terminal && !map.helpOpen) ...[
-                  Text(
-                    won
-                        ? widget.leg == null
-                              ? '$passengers passengers made it out.'
-                              : run.mission.to == destinationStation
-                              ? 'The replacement relay core reached Aster Station.'
-                              : '${run.mission.to} secured with ${run.trainHull}% train hull.'
-                        : run.trainHull == 0
-                        ? 'Interceptors destroyed the train.'
-                        : 'Hostile units breached ${run.mission.to}.',
-                    style: const TextStyle(color: dim),
-                  ),
-                  const SizedBox(height: 12),
-                  _HelpRow(_clock(run.elapsed), 'Run time'),
-                  _HelpRow('${run.destroyed}', 'Contacts intercepted'),
-                  _HelpRow('${run.drivesDisabled}', 'Drives disabled'),
-                  _HelpRow('${run.integrity}%', 'Gate integrity'),
-                  _HelpRow('${run.trainHull}%', 'Train hull'),
-                  if (widget.saveWarning case final warning?)
-                    Text(warning, style: const TextStyle(color: amber)),
-                ],
-                const SizedBox(height: 13),
-                if (abortPrompt)
-                  Row(
-                    children: [
-                      _Key(
-                        'Cancel',
-                        onTap: () => _act(() {
-                          abortPrompt = false;
-                          map.helpOpen = false;
-                        }),
-                      ),
-                      const SizedBox(width: 7),
-                      _Key(
-                        'Restart run',
-                        solid: true,
-                        selected: true,
-                        tint: amber,
-                        onTap: () => _act(_reset),
-                      ),
-                    ],
-                  )
-                else
-                  _Key(
-                    map.helpOpen
-                        ? 'Back to map'
-                        : run.paused
-                        ? 'Resume'
-                        : won && widget.onContinue != null
-                        ? 'Campaign map'
-                        : won && widget.leg != null
-                        ? 'Campaign map'
-                        : 'Run again',
-                    selected: true,
-                    onTap: () => _act(() {
-                      if (map.helpOpen) {
-                        map.helpOpen = false;
-                      } else if (run.paused) {
-                        run.paused = false;
-                      } else if (won && widget.onContinue != null) {
-                        widget.onContinue!();
-                      } else if (won && widget.leg != null) {
-                        widget.onMenu();
-                      } else {
-                        _reset();
-                      }
-                    }),
-                  ),
-                if (run.paused && !map.helpOpen && !abortPrompt) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _Key(
-                        'Controls',
-                        onTap: () => _act(() => map.helpOpen = true),
-                      ),
-                      _Key(
-                        map.fast ? 'Set speed 1×' : 'Set speed 2×',
-                        onTap: () => _act(() => map.fast = !map.fast),
-                      ),
-                      _Key(
-                        audio.muted ? 'Unmute' : 'Mute',
-                        onTap: () => _act(() => audio.muted = !audio.muted),
-                      ),
-                      _Key(
-                        'Restart',
-                        onTap: () => _act(() {
-                          abortPrompt = true;
-                          map.helpOpen = true;
-                        }),
-                      ),
-                    ],
-                  ),
-                ],
-                if (!abortPrompt &&
-                    !map.helpOpen &&
-                    (run.paused || run.terminal) &&
-                    !(won &&
-                        widget.leg != null &&
-                        widget.onContinue == null)) ...[
-                  const SizedBox(height: 9),
-                  _Key('Return to main menu', onTap: widget.onMenu),
-                ],
-              ],
-            ),
-          ),
+              ),
+              CommandButton(
+                'Restart run',
+                quiet: true,
+                onPressed: () =>
+                    _act(_reset, sound: ConsoleSound.close, pan: .26),
+              ),
+            ]
+          : map.helpOpen
+          ? [
+              CommandButton(
+                'Back to pause',
+                primary: true,
+                onPressed: () =>
+                    _act(() => map.helpOpen = false, sound: ConsoleSound.close),
+              ),
+            ]
+          : completed
+          ? _missionReportActions()
+          : const [],
+    );
+  }
+
+  String _resultTitle() => run.phase == Phase.won
+      ? widget.leg == null
+            ? 'Evacuation complete'
+            : run.mission.to == destinationStation
+            ? 'Relay core delivered'
+            : '${run.mission.to} reached'
+      : run.trainHull == 0
+      ? 'Train disabled'
+      : 'Terminal overrun';
+
+  Widget _pauseOrders() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        '${_clock(run.elapsed)} elapsed  ·  ${run.trainHull}% train hull',
+        style: const TextStyle(color: consoleMuted, fontSize: 15),
+      ),
+      const SizedBox(height: 16),
+      CommandButton(
+        'Resume',
+        icon: Icons.play_arrow_rounded,
+        hint: _nativeMobile ? '' : 'ESC',
+        primary: true,
+        onPressed: () => _act(
+          () => run.paused = false,
+          sound: ConsoleSound.resume,
+          pan: .26,
         ),
       ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 7,
+        runSpacing: 7,
+        children: [
+          CommandButton(
+            'Controls',
+            onPressed: () =>
+                _act(() => map.helpOpen = true, sound: ConsoleSound.open),
+          ),
+          CommandButton(
+            map.fast ? 'Set speed 1×' : 'Set speed 2×',
+            onPressed: () => _act(
+              () => map.fast = !map.fast,
+              sound: ConsoleSound.select,
+              pan: .26,
+            ),
+          ),
+          CommandButton(
+            audio.muted ? 'Unmute' : 'Mute',
+            icon: audio.muted
+                ? Icons.volume_off_outlined
+                : Icons.volume_up_outlined,
+            onPressed: () => _act(() => audio.toggleMute(pan: .26)),
+          ),
+          CommandButton(
+            'Restart',
+            onPressed: () => _act(
+              () {
+                abortPrompt = true;
+                map.helpOpen = true;
+              },
+              sound: ConsoleSound.hold,
+              pan: .26,
+            ),
+          ),
+          CommandButton(
+            'Return to main menu',
+            onPressed: widget.onMenu,
+            quiet: true,
+          ),
+        ],
+      ),
+    ],
+  );
+
+  Widget _fieldGuide() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Keep the train and terminal intact. Interceptors hunt the train. Lit raid markers show where the next column enters.',
+        style: const TextStyle(color: consoleMuted, fontSize: 15, height: 1.28),
+      ),
+      const SizedBox(height: 14),
+      const ConsoleLabel('GUNS & POWER', color: consoleAccent),
+      const SizedBox(height: 5),
+      _HelpRow(
+        _nativeMobile ? 'Build' : '1–4',
+        _nativeMobile
+            ? 'Choose a gun, select a pad, then tap Build.'
+            : 'Choose a gun, then click an empty pad to build.',
+      ),
+      _HelpRow(
+        _nativeMobile ? 'Aim' : 'X / U',
+        _nativeMobile
+            ? 'Tap a contact to prioritize it. Select a gun to upgrade or recover it.'
+            : 'Switch rail lance aim or upgrade the selected gun. Click a contact to prioritize it.',
+      ),
+      _HelpRow(
+        _nativeMobile ? 'Power' : 'D / C',
+        'Drive moves the train faster. Weapons brings lances and arc projectors online.',
+      ),
+      if (run.mission.facility != null || widget.leg == null)
+        _HelpRow(
+          _nativeMobile ? 'Facility' : 'G',
+          'Use the marked facility when its action becomes available.',
+        ),
+      if (run.mission.bypass != null)
+        _HelpRow(
+          _nativeMobile ? 'Route' : 'R',
+          'Change tracks before the train reaches the switch.',
+        ),
+      const SizedBox(height: 9),
+      const ConsoleLabel('CHART & TIME', color: consoleAccent),
+      const SizedBox(height: 5),
+      _HelpRow(
+        _nativeMobile ? 'Map' : '0 / F',
+        'Fit the full chart or return to the train.',
+      ),
+      _HelpRow(
+        _nativeMobile ? 'Pan' : 'Pan / Zoom',
+        _nativeMobile ? 'Drag to pan. Pinch to zoom.' : 'Trackpad: slide to pan and pinch to zoom. Mouse: drag and scroll.',
+      ),
+      if (_nativeMobile)
+        const _HelpRow(
+          'Raid alerts',
+          'Tap to fly to the fight. Return restores your previous view.',
+        )
+      else
+        const _HelpRow('T / ESC', 'Change speed or pause.'),
+    ],
+  );
+
+  Widget _missionReport() {
+    final won = run.phase == Phase.won;
+    final summary = won
+        ? widget.leg == null
+              ? '$passengers passengers reached safety.'
+              : run.mission.to == destinationStation
+              ? 'The replacement relay core reached Aster Station.'
+              : 'The train secured ${run.mission.to}.'
+        : run.trainHull == 0
+        ? 'The train lost its remaining hull.'
+        : 'Hostile units breached ${run.mission.to}.';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          summary,
+          style: const TextStyle(color: consoleMuted, fontSize: 16),
+        ),
+        const SizedBox(height: 18),
+        Row(
+          children: [
+            Expanded(
+              child: ConsoleReading(
+                'TRAIN HULL',
+                '${run.trainHull}%',
+                progress: run.trainHull / maxTrainHull,
+                color: run.trainHull == 0 ? consoleDanger : consoleAccent,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: ConsoleReading(
+                'TERMINAL',
+                '${run.integrity}%',
+                progress: run.integrity / maxGate,
+                color: run.integrity == 0 ? consoleDanger : consoleText,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: ConsoleReading('ELAPSED', _clock(run.elapsed))),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '${run.destroyed} contacts intercepted  ·  ${run.drivesDisabled} drives disabled',
+          style: const TextStyle(color: consoleMuted, fontSize: 13),
+        ),
+        if (widget.saveWarning case final warning?) ...[
+          const SizedBox(height: 6),
+          Text(warning, style: const TextStyle(color: consoleWarning)),
+        ],
+      ],
     );
+  }
+
+  List<Widget> _missionReportActions() {
+    final continuing = run.phase == Phase.won && widget.leg != null;
+    return [
+      if (continuing)
+        CommandButton(
+          'Campaign',
+          icon: Icons.east_rounded,
+          primary: true,
+          onPressed: widget.onContinue ?? widget.onMenu,
+        )
+      else
+        CommandButton(
+          'Run again',
+          icon: Icons.replay_rounded,
+          primary: true,
+          onPressed: () => _act(_reset, sound: ConsoleSound.close, pan: .26),
+        ),
+      if (!continuing || widget.onContinue != null)
+        CommandButton(
+          'Return to main menu',
+          onPressed: widget.onMenu,
+          quiet: true,
+        ),
+    ];
   }
 }
 
@@ -1880,101 +2098,27 @@ String _clock(double seconds) {
   return '${(whole ~/ 60).toString().padLeft(2, '0')}:${(whole % 60).toString().padLeft(2, '0')}';
 }
 
-class _Mark extends StatelessWidget {
-  const _Mark(this.value, {this.color = dim, this.size = 11});
-  final String value;
-  final Color color;
-  final double size;
-  @override
-  Widget build(BuildContext context) => Text(
-    value,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(
-      color: color,
-      fontFamily: 'Oxanium',
-      fontWeight: FontWeight.bold,
-      fontSize: size,
-      letterSpacing: size >= 13 ? .82 : 1.05,
-    ),
-  );
-}
-
 class _Key extends StatelessWidget {
   const _Key(
     this.label, {
     this.hint = '',
     this.selected = false,
     this.solid = false,
-    this.tint = white,
     required this.onTap,
   });
   final String label, hint;
   final bool selected, solid;
-  final Color tint;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) {
-    final fill = solid && onTap != null
-        ? tint
-        : selected
-        ? const Color(0xff1b1b1d)
-        : Colors.transparent;
-    final ink = solid && onTap != null
-        ? voidColor
-        : onTap == null
-        ? const Color(0xff939399)
-        : selected
-        ? tint
-        : white;
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        color: fill,
-        shape: Border(
-          bottom: BorderSide(
-            width: selected ? 2 : 1,
-            color: selected ? tint : const Color(0xff48484c),
-          ),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(9, 7, 8, 7),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ),
-                    if (hint.isNotEmpty) ...[
-                      const SizedBox(width: 9),
-                      _Mark(hint, size: 10, color: solid ? voidColor : dim),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => CommandButton(
+    label,
+    onPressed: onTap,
+    hint: hint,
+    selected: selected,
+    primary: solid,
+    height: 41,
+  );
 }
 
 class _OrderLink extends StatelessWidget {
@@ -1987,120 +2131,76 @@ class _OrderLink extends StatelessWidget {
 
   final String title, shortcut;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => CommandButton(
+    title,
+    hint: shortcut,
     selected: selected,
-    button: true,
-    child: InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(4, 8, 3, 6),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: selected ? amber : rule)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: selected ? white : dim, fontSize: 11),
-              ),
-            ),
-            if (shortcut.isNotEmpty) ...[
-              const SizedBox(width: 5),
-              _Mark(shortcut, color: selected ? amber : dim, size: 9),
-            ],
-          ],
-        ),
-      ),
-    ),
+    onPressed: onTap,
+    height: 36,
   );
-}
-
-class _ScopeReticle extends CustomPainter {
-  const _ScopeReticle();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final ink = Paint()
-      ..color = scopeInk.withValues(alpha: .44)
-      ..strokeWidth = .8;
-    final center = Offset(size.width / 2, 24);
-    if (size.width >= 900) {
-      for (var step = -14; step <= 14; step++) {
-        final pin = center + Offset(step * 8, 0);
-        canvas.drawLine(pin, pin + Offset(0, step % 7 == 0 ? 7 : 3), ink);
-      }
-      final north = TextPainter(
-        text: const TextSpan(
-          text: 'N',
-          style: TextStyle(color: scopeInk, fontSize: 10),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      north.paint(canvas, center - Offset(north.width / 2, 14));
-      north.dispose();
-    }
-    for (final (corner, dx, dy) in [
-      (const Offset(13, 13), 1.0, 1.0),
-      (Offset(size.width - 13, 13), -1.0, 1.0),
-      (Offset(13, size.height - 13), 1.0, -1.0),
-      (Offset(size.width - 13, size.height - 13), -1.0, -1.0),
-    ]) {
-      canvas.drawLine(corner, corner + Offset(13 * dx, 0), ink);
-      canvas.drawLine(corner, corner + Offset(0, 13 * dy), ink);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ScopeReticle oldDelegate) => false;
 }
 
 class _WeaponSlot extends StatelessWidget {
   const _WeaponSlot({
     required this.gun,
     required this.selected,
+    required this.showName,
     required this.onTap,
   });
   final Gun gun;
-  final bool selected;
+  final bool selected, showName;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final tint = selected ? amber : scopeInk;
-    return Tooltip(
-      message: '${gun.label} · ${gun.cost} salvage',
-      child: Semantics(
-        selected: selected,
-        button: true,
-        label: gun.label,
-        child: InkWell(
-          onTap: onTap,
-          child: Container(
-            margin: const EdgeInsets.only(right: 3),
-            height: 43,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected
-                  ? const Color(0x2fffbd5b)
-                  : const Color(0xc3000000),
-              border: Border(bottom: BorderSide(color: selected ? tint : rule)),
+    final tint = selected ? consoleAccent : consoleMuted;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Tooltip(
+        message: '${gun.label} · ${gun.cost} salvage',
+        child: Semantics(
+          selected: selected,
+          label: gun.label,
+          child: TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: tint,
+              backgroundColor: Colors.transparent,
+              overlayColor: consoleAccent.withValues(alpha: .13),
+              shape: const RoundedRectangleBorder(),
+              minimumSize: const Size(0, 44),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             ),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                CustomPaint(
-                  size: const Size(25, 12),
-                  painter: _GunGlyph(gun, tint),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    CustomPaint(
+                      size: const Size(25, 14),
+                      painter: _GunGlyph(gun, tint),
+                    ),
+                    const SizedBox(width: 4),
+                    ConsoleLabel('${gun.index + 1}', color: tint, size: 9),
+                  ],
                 ),
-                const SizedBox(height: 3),
-                _Mark('${gun.index + 1}', color: tint, size: 8),
+                if (showName) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    gun.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: tint,
+                      fontSize: 11,
+                      decoration: selected ? TextDecoration.underline : null,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -2134,14 +2234,17 @@ class _Tool extends StatelessWidget {
   final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => IconButton(
-    icon: Icon(icon, size: 16),
+    icon: Icon(icon, size: 18, semanticLabel: label),
     tooltip: label,
     onPressed: onTap,
-    color: dim,
+    color: consoleText,
     style: IconButton.styleFrom(
       padding: EdgeInsets.zero,
       minimumSize: const Size(32, 33),
-      fixedSize: const Size(32, 33),
+      fixedSize: const Size(36, 38),
+      backgroundColor: Colors.transparent,
+      disabledBackgroundColor: Colors.transparent,
+      overlayColor: consoleAccent.withValues(alpha: .13),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: const RoundedRectangleBorder(),
     ),
@@ -2154,11 +2257,7 @@ class _MapTool extends StatelessWidget {
   final String label;
   final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Material(
-    color: voidColor,
-    shape: const Border(bottom: BorderSide(color: rule)),
-    child: _Tool(icon, label, onTap),
-  );
+  Widget build(BuildContext context) => _Tool(icon, label, onTap);
 }
 
 class _MapText extends StatelessWidget {
@@ -2166,220 +2265,70 @@ class _MapText extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Material(
-    color: voidColor,
-    shape: const Border(bottom: BorderSide(color: rule)),
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-        child: _Mark(label, color: white, size: 10),
-      ),
-    ),
-  );
-}
-
-class _WeaponModel extends CustomPainter {
-  const _WeaponModel(this.model, this.tint);
-
-  final MachineProjection model;
-  final Color tint;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    model.render(
-      canvas,
-      size,
-      yaw: -.52,
-      driveOut: false,
-      hit: false,
-      jamOut: false,
-      tint: tint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_WeaponModel oldDelegate) =>
-      oldDelegate.model != model || oldDelegate.tint != tint;
+  Widget build(BuildContext context) =>
+      CommandButton(label, onPressed: onTap, quiet: true, height: 37);
 }
 
 class _InspectionPainter extends CustomPainter {
-  const _InspectionPainter(
-    this.model, {
-    required this.yaw,
-    required this.hit,
-    required this.driveOut,
-    required this.jamOut,
-  });
+  const _InspectionPainter(this.model, {required this.yaw});
 
   final MachineProjection model;
   final double yaw;
-  final bool hit, driveOut, jamOut;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final center = size.center(Offset.zero);
-    final space = Rect.fromCenter(
-      center: center,
-      width: size.width,
-      height: size.height * 1.8,
-    );
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xfe000000), Color(0xd4000000), Color(0x05000000)],
-          stops: [0, .59, 1],
-        ).createShader(space),
-    );
-    final mark = Paint()
-      ..color = scopeInk.withValues(alpha: .6)
-      ..strokeWidth = .8;
-    for (final x in [12.0, size.width - 12]) {
-      for (final y in [9.0, size.height - 10]) {
-        final edge = Offset(x, y);
-        canvas.drawLine(edge, edge + Offset(x < center.dx ? 12 : -12, 0), mark);
-        canvas.drawLine(edge, edge + Offset(0, y < center.dy ? 9 : -9), mark);
-      }
-    }
     model.render(
       canvas,
       size,
       yaw: yaw,
-      driveOut: driveOut,
-      hit: hit,
-      jamOut: jamOut,
+      driveOut: false,
+      hit: false,
+      jamOut: false,
     );
   }
 
   @override
   bool shouldRepaint(_InspectionPainter old) =>
-      old.model != model ||
-      old.yaw != yaw ||
-      old.hit != hit ||
-      old.driveOut != driveOut ||
-      old.jamOut != jamOut;
+      old.model != model || old.yaw != yaw;
 }
 
-class _TrainReadout extends StatelessWidget {
-  const _TrainReadout(this.run);
-  final Operation run;
+class _ContactReadout extends CustomPainter {
+  const _ContactReadout(this.type, this.ink);
 
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: 174,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: _Mark(
-                run.mission == saltland ? 'EVAC 07' : 'MERIDIAN',
-                size: 9,
-              ),
-            ),
-            const SizedBox(width: 4),
-            Flexible(
-              child: _Mark(
-                run.docked ? 'DOCKED' : '${run.trainHull}% HULL',
-                size: 9,
-                color: run.trainHull < 55 || run.trainHitFor > 0 ? red : dim,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 2),
-        CustomPaint(
-          size: const Size(174, 27),
-          painter: _TrainProfile(
-            run.trainHull,
-            run.weaponsOnline,
-            run.trainHitFor > .24,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _TrainProfile extends CustomPainter {
-  _TrainProfile(this.hull, this.powered, this.impact);
-
-  final int hull;
-  final bool powered;
-  final bool impact;
+  final Contact type;
+  final Color ink;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.save();
-    canvas.scale(size.width / 174, size.height / 27);
-    final outline = Paint()
-      ..color = const Color(0xff999ba0)
+    final center = size.center(Offset.zero);
+    final width = math.min(size.width * .68, size.height);
+    final field = Rect.fromCenter(
+      center: center,
+      width: width,
+      height: width * .76,
+    );
+    final trace = Paint()
+      ..color = consoleTrack
       ..style = PaintingStyle.stroke
-      ..strokeWidth = .85;
-    for (final x in [1.0, 54.0]) {
-      canvas.drawPath(
-        Path()..addPolygon([
-          Offset(x, 9),
-          Offset(x + 5, 5),
-          Offset(x + 45, 5),
-          Offset(x + 49, 9),
-          Offset(x + 49, 17),
-          Offset(x, 17),
-        ], true),
-        outline,
-      );
-      for (var window = x + 9; window <= x + 40; window += 7) {
-        canvas.drawRect(Rect.fromLTWH(window, 9, 3, 3), outline);
-      }
-    }
-    canvas.drawPath(
-      Path()..addPolygon(const [
-        Offset(108, 17),
-        Offset(108, 7),
-        Offset(128, 7),
-        Offset(134, 3),
-        Offset(151, 3),
-        Offset(172, 14),
-        Offset(172, 17),
-      ], true),
-      outline,
+      ..strokeWidth = 1;
+    canvas.drawOval(field, trace);
+    canvas.drawLine(
+      field.centerLeft - const Offset(9, 0),
+      field.centerLeft,
+      trace,
     );
-    canvas.drawPath(
-      Path()..addPolygon(const [
-        Offset(140, 7),
-        Offset(150, 7),
-        Offset(158, 11),
-        Offset(140, 11),
-      ], true),
-      outline,
+    canvas.drawLine(
+      field.centerRight,
+      field.centerRight + const Offset(9, 0),
+      trace,
     );
-    for (final x in [10.0, 41.0, 63.0, 94.0, 121.0, 157.0]) {
-      canvas.drawCircle(Offset(x, 19), 2, outline);
-    }
-    final track = Paint()..color = rule;
-    final active = Paint()
-      ..color = impact || hull < 45
-          ? red
-          : powered
-          ? amber
-          : white;
-    for (var i = 0; i < 20; i++) {
-      canvas.drawRect(
-        Rect.fromLTWH(i * 8.7, 24, 6.8, 1.7),
-        i * 5 < hull ? active : track,
-      );
-    }
-    canvas.restore();
+    canvas.translate(center.dx, center.dy);
+    canvas.scale(width / 42);
+    drawRadarContact(canvas, type, ink);
   }
 
   @override
-  bool shouldRepaint(_TrainProfile oldDelegate) =>
-      oldDelegate.hull != hull ||
-      oldDelegate.powered != powered ||
-      oldDelegate.impact != impact;
+  bool shouldRepaint(_ContactReadout old) => old.type != type || old.ink != ink;
 }
 
 class _MiniMap extends CustomPainter {
@@ -2388,7 +2337,7 @@ class _MiniMap extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final area = Offset.zero & size;
-    canvas.drawRect(area, Paint()..color = voidColor);
+    canvas.drawRect(area, Paint()..color = const Color(0x9e000000));
     canvas.save();
     canvas.clipRect(area);
     canvas.scale(size.width / map.field.width, size.height / map.field.height);
@@ -2421,12 +2370,6 @@ class _MiniMap extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
     canvas.restore();
-    canvas.drawRect(
-      area.deflate(.5),
-      Paint()
-        ..color = rule
-        ..style = PaintingStyle.stroke,
-    );
   }
 
   @override
@@ -2442,11 +2385,23 @@ class _HelpRow extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 75, child: _Mark(keyName, color: amber, size: 10)),
+        SizedBox(
+          width: 78,
+          child: ConsoleLabel(
+            keyName,
+            color: consoleAccent,
+            size: 10,
+            maxLines: 2,
+          ),
+        ),
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(color: white, fontSize: 12, height: 1.37),
+            style: const TextStyle(
+              color: consoleText,
+              fontSize: 13,
+              height: 1.28,
+            ),
           ),
         ),
       ],

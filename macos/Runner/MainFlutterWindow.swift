@@ -2,7 +2,9 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private let railAudio = RailAudio()
   override func awakeFromNib() {
+    backgroundColor = .black
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
@@ -14,6 +16,7 @@ class MainFlutterWindow: NSWindow {
     self.title = "Iron Meridian"
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    railAudio.register(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

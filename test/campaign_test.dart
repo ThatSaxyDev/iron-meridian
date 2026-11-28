@@ -1,5 +1,7 @@
 import 'package:iron_meridian/campaign_front.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import 'dart:math' as math;
 
@@ -10,6 +12,111 @@ import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('main menu keeps the installed version at the bottom right', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetPhysicalSize);
+    final release = Future.value(
+      PackageInfo(
+        appName: 'Iron Meridian',
+        packageName: 'dev.ironmeridian.blockSection',
+        version: '0.2.4',
+        buildNumber: '29',
+      ),
+    );
+    final footer = find.byKey(const ValueKey('main-menu-build'));
+    double? phoneSize;
+    for (final (screen, padding) in [
+      (const Size(320, 568), const FakeViewPadding()),
+      (
+        const Size(844, 390),
+        const FakeViewPadding(left: 47, right: 47, bottom: 21),
+      ),
+      (const Size(1920, 1080), const FakeViewPadding()),
+    ]) {
+      tester.view.physicalSize = screen;
+      tester.view.padding = padding;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CampaignFront(
+            release: release,
+            muted: false,
+            onPlan: () {},
+            onTraining: () {},
+            onToggleMute: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(footer, findsOneWidget);
+      expect(find.bySemanticsLabel('Version 0.2.4, build 29'), findsOneWidget);
+      final bounds = tester.getRect(footer);
+      expect(bounds.left, greaterThanOrEqualTo(padding.left));
+      expect(bounds.right, lessThan(screen.width - padding.right));
+      expect(bounds.right, greaterThan(screen.width - padding.right - 95));
+      expect(
+        bounds.bottom,
+        closeTo(
+          screen.height - padding.bottom - (screen.height < 450 ? 12 : 18),
+          .1,
+        ),
+      );
+      expect(
+        tester.getRect(find.text('Campaign')).bottom,
+        lessThan(bounds.top),
+      );
+      final size = tester.widget<Text>(footer).style!.fontSize!;
+      phoneSize ??= size;
+      if (screen.width >= 1920) expect(size, greaterThan(phoneSize));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('campaign chart fills the phone and keeps deployment reachable', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(
+      left: 47,
+      right: 47,
+      bottom: 21,
+    );
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    Mission? entered;
+    final checkpoint = initialCampaign.finish(
+      initialCampaign.open()..phase = Phase.won,
+    );
+    final branch = checkpoint.finish(checkpoint.open()..phase = Phase.won);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CampaignAtlas(
+          progress: branch,
+          onDeploy: (mission) => entered = mission,
+          onReplay: (_) {},
+          onRepair: () {},
+          onRestart: () {},
+          onBack: () {},
+        ),
+      ),
+    );
+
+    final chart = find.byKey(const ValueKey('full-screen-campaign-chart'));
+    expect(tester.getRect(chart), const Rect.fromLTWH(0, 0, 844, 390));
+    await tester.tap(find.byTooltip('Freight Belt'));
+    await tester.pump();
+    final deploy = find.text('Enter operation');
+    expect(tester.getRect(deploy).bottom, lessThan(369));
+    await tester.tap(deploy);
+    expect(entered?.id, 'freight-belt');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('restart is available mid-campaign and requires confirmation', (
     tester,
   ) async {
@@ -35,8 +142,20 @@ void main() {
     expect(restart, findsOneWidget);
     await tester.tap(restart);
     await tester.pumpAndSettle();
+    final drawer = find.byKey(const ValueKey('console-overlay-panel'));
+    final chart = find.byKey(const ValueKey('full-screen-campaign-chart'));
+    expect(find.byType(Dialog), findsNothing);
+    expect(tester.getRect(drawer).right, tester.getRect(chart).right);
+    expect(find.text('1 OF 9 LEGS CLEARED'), findsOneWidget);
     await tester.tap(find.text('Keep journey'));
     await tester.pumpAndSettle();
+    expect(current, same(progress));
+
+    await tester.tap(restart);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(drawer, findsNothing);
     expect(current, same(progress));
 
     await tester.tap(restart);
@@ -44,7 +163,8 @@ void main() {
     await tester.tap(find.text('Start over'));
     await tester.pumpAndSettle();
     expect(current, same(initialCampaign));
-    expect(find.textContaining('Port Kestrel  ·  0/9'), findsOneWidget);
+    expect(find.text('PORT KESTREL'), findsOneWidget);
+    expect(find.text('0/9'), findsOneWidget);
   });
 
   test(

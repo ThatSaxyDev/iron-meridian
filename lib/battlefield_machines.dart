@@ -1,0 +1,333 @@
+part of 'console_map.dart';
+
+// Deployed gun hardware uses steel tones. Train and contact symbols use
+// a single overhead outline and spare interior markings.
+const _shadowSteel = Color(0xff111418);
+const _darkSteel = Color(0xff272c31);
+const _sideSteel = Color(0xff464d56);
+const _roofSteel = Color(0xff858e98);
+const _edgeSteel = Color(0xffd2d8df);
+
+void _plate(Canvas canvas, Color color, List<(double, double)> vertices) {
+  final path = Path()
+    ..addPolygon([for (final (x, y) in vertices) Offset(x, y)], true);
+  canvas.drawPath(path, Paint()..color = color);
+}
+
+void _steelRect(
+  Canvas canvas,
+  Color color,
+  double x,
+  double y,
+  double width,
+  double height,
+) {
+  canvas.drawRect(Rect.fromLTWH(x, y, width, height), Paint()..color = color);
+}
+
+ui.Picture _machinePicture(void Function(Canvas) draw) {
+  final recorder = ui.PictureRecorder();
+  draw(Canvas(recorder));
+  return recorder.endRecording();
+}
+
+Path _symbolPath(List<(double, double)> points) =>
+    Path()..addPolygon([for (final (x, y) in points) Offset(x, y)], true);
+
+void _radarOutline(Canvas canvas, Path path, Color ink, double width) {
+  canvas.drawPath(path, Paint()..color = const Color(0xff090b0d));
+  canvas.drawPath(
+    path,
+    Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.bevel
+      ..strokeWidth = width,
+  );
+}
+
+final _locomotivePlan = _machinePicture((canvas) {
+  final perimeter = _symbolPath([
+    (-13, -7.5),
+    (11, -7.5),
+    (20, -3.4),
+    (20, 3.4),
+    (11, 7.5),
+    (-13, 7.5),
+  ]);
+  _radarOutline(canvas, perimeter, white, 1.8);
+  // The white wedge identifies the direction of travel at small scales.
+  _plate(canvas, white, [(10, -6.7), (19.5, -3), (19.5, 3), (10, 6.7)]);
+  final etched = Paint()
+    ..color = friendly
+    ..strokeWidth = 1.15;
+  canvas.drawLine(const Offset(-7, -7), const Offset(-7, 7), etched);
+  canvas.drawLine(const Offset(-3, 0), const Offset(6, 0), etched);
+});
+
+const _coachBounds = Rect.fromLTRB(-10.5, -6.1, 10.5, 6.1);
+
+final _coachPlans = [
+  for (final rear in [false, true])
+    _machinePicture((canvas) {
+      final perimeter = _symbolPath([
+        (-10.5, -6.1),
+        (8.2, -6.1),
+        (10.5, -4),
+        (10.5, 4),
+        (8.2, 6.1),
+        (-10.5, 6.1),
+      ]);
+      _radarOutline(canvas, perimeter, white, 1.45);
+      final interior = Paint()
+        ..color = friendly
+        ..strokeWidth = 1.35;
+      if (rear) {
+        canvas.drawLine(const Offset(-5, -2), const Offset(5, -2), interior);
+        canvas.drawLine(const Offset(-5, 2), const Offset(5, 2), interior);
+      } else {
+        for (final x in [-4.0, 0.0, 4.0]) {
+          canvas.drawLine(Offset(x, -2), Offset(x, 2), interior);
+        }
+      }
+    }),
+];
+
+final _contactSymbols = {
+  for (final type in Contact.values) type: _contactOutline(type),
+};
+
+Path _contactOutline(Contact type) {
+  final hull = switch (type) {
+    Contact.scout => <(double, double)>[
+      (-8, -4),
+      (-2, -5.4),
+      (10, 0),
+      (-2, 5.4),
+      (-8, 4),
+      (-5, 0),
+    ],
+    Contact.interceptor => <(double, double)>[
+      (-10, -8),
+      (-5, -8),
+      (1, -4),
+      (8, -2.6),
+      (13, 0),
+      (8, 2.6),
+      (1, 4),
+      (-5, 8),
+      (-10, 8),
+      (-7, 3),
+      (-9, 0),
+      (-7, -3),
+    ],
+    Contact.jammer => <(double, double)>[
+      (-9, -9),
+      (3, -9),
+      (2, -4),
+      (10, -2.8),
+      (10, 2.8),
+      (2, 4),
+      (3, 9),
+      (-9, 9),
+      (-7, 3),
+      (-7, -3),
+    ],
+    Contact.armor => <(double, double)>[
+      (-14, -7),
+      (-10, -10.5),
+      (9, -10.5),
+      (15, -5),
+      (15, 5),
+      (9, 10.5),
+      (-10, 10.5),
+      (-14, 7),
+    ],
+    Contact.demolition => <(double, double)>[
+      (-12, -8.5),
+      (0, -8.5),
+      (4, -4),
+      (10, -4),
+      (12, -6),
+      (15, -6),
+      (15, 6),
+      (12, 6),
+      (10, 4),
+      (4, 4),
+      (0, 8.5),
+      (-12, 8.5),
+    ],
+  };
+  return _symbolPath(hull);
+}
+
+// The same contact symbol is used on the chart, in inspection and on wrecks.
+void drawRadarContact(Canvas canvas, Contact type, Color ink) {
+  _radarOutline(canvas, _contactSymbols[type]!, ink, 1.55);
+  final line = Paint()
+    ..color = ink.withValues(alpha: ink.a * .72)
+    ..strokeWidth = 1.05
+    ..strokeCap = StrokeCap.square;
+  switch (type) {
+    case Contact.scout:
+      canvas.drawLine(const Offset(-3, 0), const Offset(4, 0), line);
+    case Contact.interceptor:
+      for (final side in [-1, 1]) {
+        canvas.drawLine(Offset(-6, side * 4), Offset(1, side * 1.5), line);
+      }
+    case Contact.jammer:
+      for (final side in [-1, 1]) {
+        final y = side * 5.2;
+        canvas.drawLine(Offset(-6, y), Offset(-1, y), line);
+        canvas.drawLine(Offset(-3.5, y - 2), Offset(-3.5, y + 2), line);
+      }
+    case Contact.armor:
+      for (final y in [-6.0, 6.0]) {
+        canvas.drawLine(Offset(-10, y), Offset(9, y), line);
+      }
+      canvas.drawLine(const Offset(-1, 0), const Offset(10, 0), line);
+    case Contact.demolition:
+      canvas.drawLine(const Offset(12, -5), const Offset(12, 5), line);
+      canvas.drawLine(const Offset(-5, 0), const Offset(9, 0), line);
+  }
+}
+
+void _contactLamp(Canvas canvas, Bogey unit, Color tint, bool reducedMotion) {
+  if (unit.disabled) {
+    final line = Paint()
+      ..color = tint
+      ..strokeWidth = 1.3;
+    canvas.drawLine(const Offset(-4, -3), const Offset(2, 3), line);
+    canvas.drawLine(const Offset(-4, 3), const Offset(2, -3), line);
+    return;
+  }
+  if (unit.windup > 0) {
+    final duration = unit.type == Contact.demolition
+        ? Operation.demolitionWindup
+        : prefire;
+    final load = (unit.windup / duration).clamp(0.0, 1.0);
+    _steelRect(canvas, red, 3, -1.2, 2 + load * 6, 2.4);
+  }
+  if (!reducedMotion && unit.flash > 0) {
+    _steelRect(canvas, white.withValues(alpha: unit.flash * 3), -3, -3, 6, 6);
+  }
+}
+
+double _gunRecoil(Gun gun, double kick) => kick * (gun == Gun.mortar ? 21 : 27);
+
+double _gunMuzzle(Gun gun, int level) => switch (gun) {
+  Gun.repeater => 19 + (level - 1) * 1.0,
+  Gun.lance => 23 + (level - 1) * 1.5,
+  Gun.mortar => 2,
+  Gun.arc => 19 + (level - 1) * 1.5,
+};
+
+void drawGunMark(
+  Canvas canvas,
+  Gun gun,
+  Color color, {
+  double recoil = 0,
+  double charge = 0,
+  int level = 1,
+}) {
+  final alpha = color.a;
+  Color steel(Color ink) => ink.withValues(alpha: alpha);
+  final base = steel(_darkSteel);
+  final body = steel(_sideSteel);
+  final face = steel(_roofSteel);
+  final edge = steel(_edgeSteel);
+  final recess = steel(_shadowSteel);
+  final step = (level - 1).toDouble();
+  final muzzle = _gunMuzzle(gun, level);
+  final load = color.withValues(alpha: alpha * (.55 + charge * .45));
+
+  // Anchored saddle. Only the working parts move under recoil.
+  _plate(canvas, base, [
+    (-11 - step, -5 - step),
+    (1, -9 - step),
+    (8, -5),
+    (8, 5),
+    (1, 9 + step),
+    (-11 - step, 5 + step),
+  ]);
+  if (level >= 2) {
+    for (final y in [-8.0, 5.0]) {
+      _steelRect(canvas, edge, -12 - step, y, 4 + step * 2, 3);
+    }
+  }
+  canvas.save();
+  canvas.translate(-recoil, 0);
+  switch (gun) {
+    case Gun.repeater:
+      _plate(canvas, face, [
+        (-9 - step, -5),
+        (-2, -7 - step),
+        (7, -4),
+        (7, 4),
+        (-2, 7 + step),
+        (-9 - step, 5),
+      ]);
+      _steelRect(canvas, edge, 4, -1.7, muzzle - 4, 3.4);
+      _steelRect(canvas, body, muzzle - 4, -2.3, 4, 4.6);
+      _steelRect(canvas, recess, -7 - step, -2.3, 9 + step, 4.6);
+      _steelRect(canvas, color, -5 - step, -1.15, 4, 2.3);
+      if (level == 3) _steelRect(canvas, face, -10, 4, 9, 4.5);
+    case Gun.lance:
+      _plate(canvas, face, [
+        (-12 - step, -6 - step),
+        (2, -6 - step),
+        (8, -4),
+        (8, 4),
+        (2, 6 + step),
+        (-12 - step, 6 + step),
+      ]);
+      _steelRect(canvas, recess, -9 - step, -3, 17, 6);
+      for (final side in [-1, 1]) {
+        final y = side * (4 + step * .55);
+        _steelRect(canvas, edge, 4, y - 1, muzzle - 4, 2 + step * .35);
+        _steelRect(canvas, face, muzzle - 4, y - 1.8, 4, 3.6);
+      }
+      _steelRect(canvas, load, -7 - step, -1.1, 6 + charge * 10, 2.2);
+      if (level == 3) _steelRect(canvas, load, -11, -5.7, 8, 1.6);
+    case Gun.mortar:
+      for (final y in [-7.5 - step, 4.8 + step]) {
+        _steelRect(canvas, face, -9 - step, y, 13 + step, 2.7);
+      }
+      final center = Offset(2, 0);
+      final tube = Paint()..color = edge;
+      canvas.drawCircle(center, 6 + step * .85, tube);
+      canvas.drawCircle(center, 4.1 + step * .65, tube..color = recess);
+      canvas.drawCircle(center, 1.5, tube..color = load);
+      if (level == 3) _steelRect(canvas, face, -10, -5, 4, 10);
+    case Gun.arc:
+      _plate(canvas, face, [
+        (-11 - step, -6),
+        (2, -6),
+        (8, 0),
+        (2, 6),
+        (-11 - step, 6),
+      ]);
+      _steelRect(canvas, recess, -8 - step, -3.1, 10, 6.2);
+      _steelRect(canvas, load, -7 - step, -1.2, 7 + charge * 5, 2.4);
+      for (final side in [-1, 1]) {
+        final arm = _path([
+          Offset(1, side * 4),
+          Offset(8, side * (7 + step)),
+          Offset(muzzle - 4, side * (7 + step)),
+          Offset(muzzle, side * 3),
+        ]);
+        canvas.drawPath(
+          arm,
+          Paint()
+            ..color = edge
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.1 + step * .5,
+        );
+        _steelRect(canvas, load, muzzle - 4, side * (6 + step) - 1, 3.5, 2);
+        if (level == 3) {
+          _steelRect(canvas, face, -9, side * 6 - 1.8, 8, 3.6);
+        }
+      }
+  }
+  canvas.restore();
+}

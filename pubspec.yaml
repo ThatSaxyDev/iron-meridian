@@ -1,14 +1,16 @@
 name: iron_meridian
 description: Iron Meridian, a continental rail defense game.
 publish_to: none
-version: 0.2.4+11
+version: 0.2.4+31
 environment:
   sdk: ^3.13.0
 dependencies:
   flutter:
     sdk: flutter
   flame: 1.37.0
+  flame_splash_screen: 0.3.1+3
   audioplayers: ^6.8.1
+  package_info_plus: 10.2.2
   shared_preferences: 2.5.5
 dependency_overrides:
   # Keep the Android platform-channel implementations on Flutter 3.47.
@@ -22,7 +24,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/audio/
+    - assets/rail_audio/
+    - assets/branding/godkiishi_wordmark_v1.png
     - assets/fonts/Oxanium-OFL.txt
     - assets/fonts/Barlow-OFL.txt
   fonts:

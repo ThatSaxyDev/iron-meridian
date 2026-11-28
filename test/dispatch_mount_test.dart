@@ -1,6 +1,8 @@
 import 'package:iron_meridian/campaign_progress.dart';
 import 'package:iron_meridian/console_map.dart';
+import 'package:iron_meridian/dispatch_audio.dart';
 import 'package:iron_meridian/main.dart';
+import 'package:iron_meridian/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +32,23 @@ void mockAudio(WidgetTester tester) {
   });
 }
 
+class _ConsoleTrace extends DispatchAudio {
+  _ConsoleTrace() : super(waitForGesture: true);
+  final buttons = <ConsoleSound>[];
+
+  @override
+  void console(ConsoleSound sound, {double pan = 0}) => buttons.add(sound);
+
+  @override
+  void userGesture() {}
+
+  @override
+  Future<void> prepare() async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
 void main() {
   testWidgets(
     'trackpad pinches stay anchored and a quick pan glides until touched',
@@ -49,7 +68,13 @@ void main() {
       });
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pump(const Duration(milliseconds: 100));
-      expect(find.text('IRON MERIDIAN'), findsOneWidget);
+      expect(find.text('Switchyard'), findsOneWidget);
+      final salvage = find.byKey(const ValueKey('salvage-readout'));
+      expect(
+        find.descendant(of: salvage, matching: find.text('95')),
+        findsOneWidget,
+      );
+      expect(tester.getBottomLeft(salvage).dy, lessThan(90));
       expect(tester.takeException(), isNull);
       final game = tester
           .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
@@ -128,10 +153,13 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       mockAudio(tester);
+      final audio = _ConsoleTrace();
+      addTearDown(audio.dispose);
       await tester.pumpWidget(
         MaterialApp(
           home: DispatchScreen(
             createRun: initialCampaign.open,
+            audio: audio,
             onMenu: () {},
             leg: 0,
           ),
@@ -155,6 +183,13 @@ void main() {
         );
       }
       expect(tester.getRect(find.text('Pause')).right, lessThan(844 - 47));
+      final salvage = find.byKey(const ValueKey('salvage-readout'));
+      final salvagePosition = tester.getTopLeft(salvage);
+      expect(salvagePosition.dy, lessThan(24));
+      expect(
+        find.descendant(of: salvage, matching: find.text('95')),
+        findsOneWidget,
+      );
 
       final center = tester.getCenter(widget);
       final anchor = game.toWorld(center);
@@ -188,15 +223,155 @@ void main() {
       expect(game.selectedPad, 0);
       expect(game.run.towers, isEmpty);
       expect(game.run.salvage, 95);
+      expect(audio.buttons.last, ConsoleSound.select);
+      final beforeBuild = audio.buttons.length;
       await tester.tap(find.text('Build · 35'));
+      expect(audio.buttons, hasLength(beforeBuild));
       await tester.pump();
       expect(game.run.towers.keys, [0]);
       expect(game.run.salvage, 60);
+      expect(
+        find.descendant(of: salvage, matching: find.text('60')),
+        findsOneWidget,
+      );
+      expect(tester.getTopLeft(salvage), salvagePosition);
       expect(
         find.byKey(const ValueKey('touch-inspection-model')),
         findsOneWidget,
       );
 
+      final beforePause = audio.buttons.length;
+      final panel = find.byKey(const ValueKey('console-overlay-panel'));
+      await tester.tap(find.text('Pause'));
+      await tester.pump();
+      expect(game.run.paused, isTrue);
+      expect(tester.getRect(panel).right, 844 - 47);
+      await tester.tap(find.text('Controls'));
+      await tester.pump();
+      expect(find.text('Field controls'), findsOneWidget);
+      await tester.tap(find.text('Back to pause'));
+      await tester.pump();
+      await tester.tap(find.text('Restart'));
+      await tester.pump();
+      expect(find.text('Restart run?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      expect(game.run.towers.keys, [0]);
+      expect(game.run.paused, isTrue);
+      await tester.tap(find.text('Resume'));
+      await tester.pump();
+      expect(panel, findsNothing);
+      expect(game.run.paused, isFalse);
+      expect(audio.buttons.skip(beforePause), [
+        ConsoleSound.hold,
+        ConsoleSound.open,
+        ConsoleSound.close,
+        ConsoleSound.hold,
+        ConsoleSound.close,
+        ConsoleSound.resume,
+      ]);
+      await tester.tap(find.bySemanticsLabel('Zoom in'));
+      expect(audio.buttons.last, ConsoleSound.select);
+
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
+  testWidgets(
+    'a mobile rear alert flies to the battery and returns without pinching',
+    (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(
+        left: 47,
+        right: 47,
+        bottom: 21,
+      );
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      mockAudio(tester);
+      final run = initialCampaign.open()
+        ..place(0, Gun.repeater)
+        ..dispatch();
+      run.distance = run.track.total * .62;
+      final battery = run.towers[0]!.at;
+      final approach = RailPath([
+        battery + const Offset(-56, -70),
+        battery + const Offset(80, -96),
+      ]);
+      run.contacts.add(
+        Bogey(
+          10000,
+          Lane.upper,
+          Contact.interceptor,
+          path: approach,
+          rearRailDistance: 70,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(createRun: () => run, onMenu: () {}, leg: 0),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final gameWidget = find.byType(GameWidget<ConsoleMap>);
+      final game = tester.widget<GameWidget<ConsoleMap>>(gameWidget).game!;
+      game.focusAt(run.train.$1);
+      game.update(.1);
+      await tester.pump();
+      final origin = game.cameraView;
+      final alert = find.bySemanticsLabel('Focus Rear pursuit');
+      expect(alert, findsOneWidget);
+      await tester.tap(alert);
+      expect(game.cameraView, origin);
+      game.update(.2);
+      expect((game.cameraCenter - origin.center).distance, greaterThan(100));
+      expect(game.zoom, lessThan(origin.zoom));
+      game.update(.5);
+      await tester.pump();
+      expect(game.visibleField.contains(battery), isTrue);
+      expect(game.visibleField.contains(run.contacts.first.at), isTrue);
+
+      await tester.tapAt(game.origin + battery * game.magnification);
+      await tester.pump();
+      expect(game.selectedPad, 0);
+      await tester.tap(find.text('Upgrade · 28'));
+      await tester.pump();
+      expect(run.towers[0]!.level, 2);
+      await tester.tap(find.text('Return'));
+      expect(game.cameraCenter, isNot(origin.center));
+      game.update(.7);
+      await tester.pump();
+      expect(game.cameraView, origin);
+      expect(find.text('Return'), findsNothing);
+
+      await tester.tap(find.text('Map'));
+      game.update(.7);
+      await tester.pump();
+      expect(game.zoom, 1);
+      final raider = run.contacts.first;
+      await tester.tapAt(game.origin + raider.at * game.magnification);
+      game.update(.16);
+      expect(game.zoom, greaterThan(1));
+      final gesture = await tester.startGesture(const Offset(400, 190));
+      final pressed = game.cameraView;
+      game.update(.6);
+      expect(game.cameraView, pressed);
+      await gesture.moveBy(const Offset(-35, 0));
+      expect(game.cameraCenter.dx, greaterThan(pressed.center.dx));
+      await gesture.up();
+
+      await tester.tap(find.text('Train'));
+      game.update(.65);
+      await tester.pump();
+      expect((game.cameraCenter - run.train.$1).distance, lessThan(8));
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

@@ -8,6 +8,9 @@ import 'display_scale.dart';
 import 'operation.dart';
 
 part 'map_terrain.dart';
+part 'battlefield_machines.dart';
+part 'battlefield_effects.dart';
+part 'tactical_camera.dart';
 
 const voidColor = Color(0xff000000);
 const inset = Color(0xff0b0b0c);
@@ -25,11 +28,12 @@ class ConsoleMap extends FlameGame {
     this.onFrame, {
     Operation Function()? createRun,
     this.compact = false,
+    this.onAudioFrame,
   }) : createRun = createRun ?? Operation.new {
     run = this.createRun();
     if (mission != saltland) {
-      zoom = 5.2;
-      cameraCenter = run.train.$1 + const Offset(95, -30);
+      zoom = _departureZoom;
+      cameraCenter = _departureCenter;
     } else {
       cameraCenter = field.center;
     }
@@ -43,6 +47,7 @@ class ConsoleMap extends FlameGame {
   List<RailPath> get approaches => mission.approaches;
   double get maxZoom => mission == saltland ? 3.6 : 7.2;
   final VoidCallback onFrame;
+  final VoidCallback? onAudioFrame;
   final bool compact;
   List<Path>? _contours;
   int? selectedPad;
@@ -51,26 +56,6 @@ class ConsoleMap extends FlameGame {
   bool helpOpen = false;
   bool fast = false;
   bool reducedMotion = false;
-
-  double get nearbySwivel {
-    if (!isLoaded || magnification <= 0) return 0;
-    final viewport = visibleField;
-    var loudest = 0.0;
-    for (final tower in run.towers.values) {
-      if (!viewport.contains(tower.at) ||
-          tower.assembling ||
-          tower.recovering) {
-        continue;
-      }
-      final angular = tower.swivelSpeed.abs() / tower.maxSwivelSpeed;
-      // Favor nearby visible emplacements. Overview retains a distant hint.
-      final distance = (tower.at - cameraCenter).distance * magnification;
-      final proximity = (1 - distance / (canvasSize.x * .68)).clamp(.12, 1.0);
-      final scale = (magnification / 1.45).clamp(.36, 1.0);
-      loudest = math.max(loudest, angular * proximity * scale);
-    }
-    return loudest;
-  }
 
   ui.Picture? _mapPlate;
   late final _approachInk = [
@@ -86,6 +71,10 @@ class ConsoleMap extends FlameGame {
   double zoom = 1;
   Offset _panVelocity = Offset.zero;
   late Offset cameraCenter;
+  _CameraMove? _cameraMove;
+  // Keep both opening pads between the touch header and command strip.
+  Offset get _departureCenter => run.train.$1 + Offset(95, compact ? -10 : -30);
+  double get _departureZoom => compact ? 4.8 : 5.2;
 
   int? get suggestedPad {
     if (run.phase != Phase.staging) return null;
@@ -96,6 +85,7 @@ class ConsoleMap extends FlameGame {
   }
 
   double _hud = 0;
+  double _audioFrame = 0;
   double _pending = 0;
 
   @override
@@ -112,14 +102,122 @@ class ConsoleMap extends FlameGame {
     toWorld(viewportCenter * 2),
   ).intersect(field);
 
-  void overview() {
+  CameraView get cameraView => (center: cameraCenter, zoom: zoom);
+  bool get inOverview => zoom <= 1.15;
+  bool get _smallOverview => compact && inOverview && canvasSize.x < 620;
+  double get focusZoom {
+    final preferred = mission == saltland ? 2.5 : 5.2;
+    if (!compact || _fit <= 0) return preferred;
+    return math.max(preferred, (.92 / _fit).clamp(1.0, maxZoom));
+  }
+
+  void flyToView(CameraView view) => _fly(() => view);
+
+  void flyToOverview() => flyToView((center: field.center, zoom: 1));
+
+  void flyZoom(double ratio) {
+    final next = ((_cameraMove?.destination().zoom ?? zoom) * ratio).clamp(
+      1.0,
+      maxZoom,
+    );
+    if (next == 1) {
+      flyToOverview();
+    } else {
+      flyToPoint(cameraCenter, zoom: next);
+    }
+  }
+
+  void flyToTrain() => _fly(() => (center: run.train.$1, zoom: focusZoom));
+
+  void flyToPoint(Offset at, {double? zoom}) =>
+      flyToView((center: at, zoom: zoom ?? focusZoom));
+
+  void flyToAlert(TacticalAlert alert, {Rect? frame}) {
+    final zoom = focusZoom;
+    final mag = _fit * zoom;
+    final available =
+        frame ??
+        Rect.fromCenter(
+          center: viewportCenter,
+          width: canvasSize.x * .84,
+          height: canvasSize.y * .52,
+        );
+    final maxWidth = available.width * .82 / mag;
+    final maxHeight = available.height * .82 / mag;
+    Offset? battery;
+    var best = double.infinity;
+    for (final (id, pad) in hardpoints.indexed) {
+      final delta = pad - alert.at;
+      if (delta.dx.abs() > maxWidth || delta.dy.abs() > maxHeight) continue;
+      final path = alert.approach;
+      final coverage = path == null
+          ? delta.distance
+          : (pad - path.nearestPose(pad).$1).distance;
+      final score =
+          delta.distance * .65 + coverage - (run.towers[id] != null ? 45 : 0);
+      if (score >= best) continue;
+      best = score;
+      battery = pad;
+    }
+    final focus = battery == null ? alert.at : (alert.at + battery) / 2;
+    final correction = (available.center - viewportCenter) / mag;
+    flyToPoint(focus - correction, zoom: zoom);
+  }
+
+  void _fly(CameraView Function() destination) {
+    cancelCameraMotion();
+    if (magnification <= 0) return;
+    final end = destination();
+    if (reducedMotion) {
+      _applyView(end);
+      return;
+    }
+    final travel = (end.center - cameraCenter).distance * magnification;
+    final distance = (travel / math.min(canvasSize.x, canvasSize.y) - .35)
+        .clamp(0.0, 1.0);
+    final pullBack =
+        math.max(0.0, math.min(zoom, end.zoom) - 1.2) * distance * .68;
+    _cameraMove = _CameraMove(
+      cameraView,
+      destination,
+      .29 + .31 * distance,
+      pullBack,
+    );
+  }
+
+  void _applyView(CameraView view) {
+    zoom = view.zoom.clamp(1.0, maxZoom);
+    recenter(view.center);
+  }
+
+  void cancelCameraMotion() {
+    _cameraMove = null;
     stopPanGlide();
+  }
+
+  void _advanceCamera(double dt) {
+    final move = _cameraMove;
+    if (move == null) {
+      _advancePanGlide(dt);
+      return;
+    }
+    move.elapsed += dt;
+    _applyView(
+      reducedMotion || move.elapsed >= move.duration
+          ? move.destination()
+          : move.view,
+    );
+    if (reducedMotion || move.elapsed >= move.duration) _cameraMove = null;
+  }
+
+  void overview() {
+    cancelCameraMotion();
     zoom = 1;
     cameraCenter = field.center;
   }
 
   void focusAt(Offset at) {
-    stopPanGlide();
+    cancelCameraMotion();
     zoom = mission == saltland ? 2.5 : 5.2;
     if (mission == saltland) {
       recenter(at);
@@ -134,6 +232,7 @@ class ConsoleMap extends FlameGame {
 
   void moveCamera(Offset at, {double scale = 1, Offset travel = Offset.zero}) {
     if (magnification <= 0) return;
+    _cameraMove = null;
     final nextZoom = (zoom * scale).clamp(1.0, maxZoom);
     if (nextZoom == 1) {
       overview();
@@ -175,7 +274,7 @@ class ConsoleMap extends FlameGame {
         .where((sector) => ((sector.$2 - at) * magnification).distance < 34)
         .firstOrNull;
     if (selected == null) return false;
-    focusAt(selected.$2);
+    flyToPoint(selected.$2);
     return true;
   }
 
@@ -202,13 +301,13 @@ class ConsoleMap extends FlameGame {
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    stopPanGlide();
+    cancelCameraMotion();
     recenter(cameraCenter);
   }
 
   int? padAt(Offset at, {bool touch = false}) {
     int? closest;
-    final radius = touch ? math.max(29.0, 22 / magnification) : 29.0;
+    final radius = touch ? math.max(29.0, 24 / magnification) : 29.0;
     var best = radius * radius;
     for (var i = 0; i < hardpoints.length; i++) {
       final distance = (hardpoints[i] - at).distanceSquared;
@@ -226,7 +325,8 @@ class ConsoleMap extends FlameGame {
     if (mission == saltland) {
       overview();
     } else {
-      focusAt(run.train.$1 + const Offset(95, -30));
+      focusAt(_departureCenter);
+      zoom = _departureZoom;
     }
     buildGun = Gun.repeater;
     _pending = 0;
@@ -238,9 +338,9 @@ class ConsoleMap extends FlameGame {
   void update(double dt) {
     super.update(dt);
     if (run.paused || run.terminal || helpOpen) {
-      stopPanGlide();
+      cancelCameraMotion();
     } else {
-      _advancePanGlide(dt);
+      _advanceCamera(dt);
     }
     if (!run.paused && !helpOpen) {
       clock += dt;
@@ -250,6 +350,11 @@ class ConsoleMap extends FlameGame {
         run.tick(step);
         _pending -= step;
       }
+    }
+    _audioFrame += dt;
+    if (_audioFrame >= 1 / 30) {
+      _audioFrame %= 1 / 30;
+      onAudioFrame?.call();
     }
     _hud += dt;
     if (_hud >= (compact ? .10 : .07)) {
@@ -268,7 +373,6 @@ class ConsoleMap extends FlameGame {
     canvas.scale(magnification);
     _drawGrid(canvas);
     canvas.drawPicture(_mapPlate ??= _recordMap());
-    _scopeRings(canvas);
     if (mission.sluice != null) {
       if (mission == saltland) {
         _floodway(canvas);
@@ -278,7 +382,7 @@ class ConsoleMap extends FlameGame {
     }
     if (mission.facilityPoint case final point? when mission.facility != null) {
       final ink = run.canUseFacility ? amber : scopeInk;
-      _brace(canvas, point, 22, ink);
+      _signalRing(canvas, point, 22, ink);
       _label(
         canvas,
         '${run.facilityLabel!.toUpperCase()} [G]',
@@ -320,7 +424,13 @@ class ConsoleMap extends FlameGame {
     for (final contact in run.contacts) {
       if (detail.contains(contact.at)) _contact(canvas, contact);
     }
-    if (detail.contains(run.train.$1)) _train(canvas);
+    if (detail.contains(run.train.$1) ||
+        Operation.coachOffsets.asMap().keys.any(
+          (i) => detail.contains(run.coachPose(i).$1),
+        )) {
+      _train(canvas);
+    }
+    if (compact && inOverview) _tacticalMarkers(canvas);
     for (final shot in run.rounds) {
       if (detail.overlaps(
         Rect.fromPoints(shot.endpoint, shot.origin).inflate(44),
@@ -337,26 +447,33 @@ class ConsoleMap extends FlameGame {
     canvas.restore();
   }
 
-  void _scopeRings(Canvas canvas) {
-    final center = run.train.$1;
-    final scale = magnification;
-    final stroke = Paint()
-      ..color = scopeInk.withValues(alpha: .25)
-      ..strokeWidth = .75 / scale
-      ..style = PaintingStyle.stroke;
-    for (final baseRadius in [100.0, 200.0, 400.0]) {
-      if (baseRadius * scale < 48) continue;
-      final ring = Rect.fromCircle(center: center, radius: baseRadius);
-      for (var segment = 0; segment < 4; segment++) {
-        canvas.drawArc(ring, segment * math.pi / 2 + .12, 1.31, false, stroke);
-        final axis = Offset.fromDirection(segment * math.pi / 2);
-        canvas.drawLine(
-          center + axis * (baseRadius - 4 / scale),
-          center + axis * (baseRadius + 4 / scale),
-          stroke,
-        );
+  void _tacticalMarkers(Canvas canvas) {
+    final scale = 1 / magnification;
+    final paint = Paint();
+    final marked = <Offset>[];
+    for (final unit in run.contacts) {
+      if (!unit.alive ||
+          marked.any(
+            (at) => (at - unit.at).distanceSquared < 100 * scale * scale,
+          )) {
+        continue;
       }
+      marked.add(unit.at);
+      canvas.drawCircle(unit.at, 5.8 * scale, paint..color = voidColor);
+      canvas.drawCircle(
+        unit.at,
+        3.1 * scale,
+        paint..color = unit.rearPursuit ? amber : red,
+      );
     }
+    final (at, heading) = run.train;
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(heading);
+    canvas.scale(scale);
+    _plate(canvas, voidColor, [(-10, -5), (5, -5), (11, 0), (5, 5), (-10, 5)]);
+    _plate(canvas, white, [(-8, -3), (5, -3), (9, 0), (5, 3), (-8, 3)]);
+    canvas.restore();
   }
 
   ui.Picture _recordMap() {
@@ -601,6 +718,7 @@ class ConsoleMap extends FlameGame {
     double size = 12,
     bool center = false,
   }) {
+    if (_smallOverview) return;
     final mag = magnification;
     final scale = desktopInterfaceScale(Size(canvasSize.x, canvasSize.y));
     canvas.save();
@@ -623,7 +741,7 @@ class ConsoleMap extends FlameGame {
     final scale = desktopInterfaceScale(Size(canvasSize.x, canvasSize.y));
     for (final (index, (name, at)) in mission.sectors.indexed) {
       final pin = at - Offset(0, 13 * scale / mag);
-      final radius = 11 * scale / mag;
+      final radius = (_smallOverview ? 4 : 11) * scale / mag;
       final tint = friendly.withValues(alpha: .92);
       canvas.drawCircle(pin, radius, Paint()..color = voidColor);
       canvas.drawCircle(
@@ -656,7 +774,7 @@ class ConsoleMap extends FlameGame {
   void _routeControl(Canvas canvas) {
     final point = mission.switchPoint!;
     final route = run.track;
-    final color = run.switchCommitted ? friendly : amber;
+    final color = run.switchCommitted ? friendly : white;
     canvas.drawPath(
       route.alignment(from: mission.switchDistance),
       Paint()
@@ -665,7 +783,8 @@ class ConsoleMap extends FlameGame {
         ..style = PaintingStyle.stroke,
     );
     final radius = math.max(20.0, 9.0 / magnification);
-    _brace(canvas, point, radius, color);
+    _signalRing(canvas, point, radius, color);
+    if (_smallOverview) return;
     _label(
       canvas,
       run.switchCommitted
@@ -922,7 +1041,7 @@ class ConsoleMap extends FlameGame {
     );
     final box = Rect.fromCenter(center: sluice, width: 27, height: 25);
     canvas.drawRect(box, Paint()..color = voidColor);
-    _brace(canvas, sluice, 15, water);
+    _signalRing(canvas, sluice, 15, water);
     final icon = Paint()
       ..color = water
       ..strokeWidth = 1.8;
@@ -1023,11 +1142,7 @@ class ConsoleMap extends FlameGame {
 
   void _range(Canvas canvas, int index, {required bool suggested}) {
     final gun = run.towers[index]?.kind ?? buildGun;
-    final color = gun == Gun.arc
-        ? arcInk
-        : gun.needsWeapons || suggested
-        ? amber
-        : white;
+    const color = white;
     final rect = Rect.fromCircle(
       center: hardpoints[index],
       radius: run.towers[index]?.range ?? gun.range,
@@ -1060,8 +1175,9 @@ class ConsoleMap extends FlameGame {
 
   void _placementCue(Canvas canvas, int index) {
     final at = hardpoints[index];
-    final color = amber.withValues(alpha: .82 + .16 * math.sin(clock * 3));
-    _brace(canvas, at, 23, color);
+    final color = white.withValues(
+      alpha: reducedMotion ? 1 : .82 + .16 * math.sin(clock * 3),
+    );
     final leader = Path()
       ..moveTo(at.dx + 28, at.dy - 2)
       ..lineTo(at.dx + 45, at.dy - 15)
@@ -1088,11 +1204,7 @@ class ConsoleMap extends FlameGame {
     final tower = run.towers[index];
     final active = selectedPad == index || hoverPad == index;
     final tint = tower == null
-        ? (suggestedPad == index
-              ? amber
-              : active
-              ? white
-              : const Color(0xff8a8a8e))
+        ? (suggestedPad == index || active ? white : const Color(0xff8a8a8e))
         : tower.kind == Gun.arc
         ? (run.weaponsOnline ? arcInk : const Color(0xff8d8daf))
         : tower.kind.needsWeapons
@@ -1138,7 +1250,9 @@ class ConsoleMap extends FlameGame {
       canvas,
       tower.kind,
       tower.assembling || tower.recovering ? tint.withValues(alpha: .38) : tint,
-      recoil: reducedMotion ? 0 : tower.kick * 26,
+      recoil: reducedMotion ? 0 : _gunRecoil(tower.kind, tower.kick),
+      charge: run.weaponsOnline || !tower.kind.needsWeapons ? tower.charge : 0,
+      level: tower.level,
     );
     canvas.restore();
     if (tower.assembling || tower.recovering || tower.hull < Tower.maxHull) {
@@ -1197,50 +1311,47 @@ class ConsoleMap extends FlameGame {
   void _train(Canvas canvas) {
     final (at, yaw) = run.train;
     final tint = run.weaponsOnline ? amber : friendly;
-    final impact = run.trainHitFor > .32;
-    canvas.save();
-    canvas.translate(at.dx, at.dy);
-    canvas.rotate(yaw);
-    final engine = Path()
-      ..moveTo(-12, -7)
-      ..lineTo(13, -7)
-      ..lineTo(20, -3.5)
-      ..lineTo(20, 3.5)
-      ..lineTo(13, 7)
-      ..lineTo(-12, 7)
-      ..close();
-    canvas.drawPath(engine, Paint()..color = impact ? red : tint);
-    canvas.drawRect(
-      const Rect.fromLTWH(11, -4.5, 3, 9),
-      Paint()..color = const Color(0xff323235),
-    );
-    canvas.restore();
     Offset end(Offset center, double angle, double along) =>
         center + Offset(math.cos(angle), math.sin(angle)) * along;
 
+    final coaches = [
+      for (var i = 0; i < Operation.coachOffsets.length; i++) run.coachPose(i),
+    ];
     var coupling = end(at, yaw, -12);
-    for (var i = 0; i < Operation.coachOffsets.length; i++) {
-      final (coach, heading) = run.coachPose(i);
-      final ink = Paint()..color = tint;
-      canvas.drawLine(coupling, end(coach, heading, 9.5), ink..strokeWidth = 2);
+    final steel = Paint()
+      ..color = _edgeSteel
+      ..strokeWidth = 2;
+    for (final (coach, heading) in coaches) {
+      canvas.drawLine(coupling, end(coach, heading, 9.5), steel);
       coupling = end(coach, heading, -9.5);
+    }
+
+    canvas.save();
+    canvas.translate(at.dx, at.dy);
+    canvas.rotate(yaw);
+    canvas.drawPicture(_locomotivePlan);
+    if (run.weaponsOnline) {
+      _steelRect(canvas, amber, -10, -2, 2, 4);
+    }
+    canvas.restore();
+
+    for (final (i, (coach, heading)) in coaches.indexed) {
       canvas.save();
       canvas.translate(coach.dx, coach.dy);
       canvas.rotate(heading);
-      final body = RRect.fromRectAndRadius(
-        const Rect.fromLTWH(-9.5, -6, 19, 12),
-        const Radius.circular(2),
-      );
-      canvas.drawRRect(body, Paint()..color = const Color(0xff131315));
-      canvas.drawRRect(
-        body,
-        ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.7,
-      );
-      ink.style = PaintingStyle.fill;
-      for (var j = 0; j < 3; j++) {
-        canvas.drawRect(Rect.fromLTWH(-5.5 + j * 4, -2, 2, 4), ink);
+      canvas.drawPicture(_coachPlans[i]);
+      if (run.weaponsOnline) _steelRect(canvas, amber, -7.5, -2, 1.2, 4);
+      for (final hit in run.effects.reversed) {
+        if (hit.coachIndex != i) continue;
+        final alpha = (.78 * (1 - hit.age / .42)).clamp(0.0, 1.0);
+        canvas.drawRect(
+          _coachBounds,
+          Paint()
+            ..color = red.withValues(alpha: alpha)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+        break;
       }
       canvas.restore();
     }
@@ -1280,7 +1391,7 @@ class ConsoleMap extends FlameGame {
       );
     }
     if (unit.windup > 0) {
-      _brace(canvas, target, 24 - charge * 10, red);
+      _signalRing(canvas, target, 24 - charge * 10, red);
     }
   }
 
@@ -1294,7 +1405,7 @@ class ConsoleMap extends FlameGame {
     final chosen = identical(run.priority, unit);
     if (unit.demolitionTarget case final target?
         when identical(run.towers[target.pad], target)) {
-      _brace(canvas, target.at, 23, red);
+      _signalRing(canvas, target.at, 23, red);
       canvas.drawLine(
         at,
         target.at,
@@ -1324,76 +1435,8 @@ class ConsoleMap extends FlameGame {
     canvas.rotate(yaw);
     canvas.scale(math.max(1, .84 / magnification));
     final double size = unit.type.radius;
-    final form = switch (unit.type) {
-      Contact.scout =>
-        Path()
-          ..moveTo(size, 0)
-          ..lineTo(-size * .74, -size * .65)
-          ..lineTo(-size * .44, 0)
-          ..lineTo(-size * .74, size * .65)
-          ..close(),
-      Contact.interceptor =>
-        Path()
-          ..moveTo(size + 2, 0)
-          ..lineTo(-size * .6, -size * .67)
-          ..lineTo(-size * .22, 0)
-          ..lineTo(-size * .6, size * .67)
-          ..close()
-          ..moveTo(-size * .78, -size * .56)
-          ..lineTo(-size * .48, 0)
-          ..lineTo(-size * .78, size * .56),
-      Contact.jammer =>
-        Path()
-          ..moveTo(size, 0)
-          ..lineTo(1, -size * .68)
-          ..lineTo(-size * .78, 0)
-          ..lineTo(1, size * .68)
-          ..close(),
-      Contact.demolition =>
-        Path()..addPolygon([
-          Offset(size, -3),
-          Offset(size, 3),
-          Offset(-2, 3),
-          Offset(-2, size * .7),
-          Offset(-size, size * .7),
-          Offset(-size, -size * .7),
-          Offset(-2, -size * .7),
-          Offset(-2, -3),
-        ], true),
-      Contact.armor =>
-        Path()
-          ..moveTo(size * 1.14, 0)
-          ..lineTo(size * .45, -size * .62)
-          ..lineTo(-size * .78, -size * .62)
-          ..lineTo(-size, -2)
-          ..lineTo(-size, 2)
-          ..lineTo(-size * .78, size * .62)
-          ..lineTo(size * .45, size * .62)
-          ..close(),
-    };
-    canvas.drawPath(
-      form,
-      Paint()..color = unit.flash > 0 ? white : color.withValues(alpha: .26),
-    );
-    canvas.drawPath(
-      form,
-      Paint()
-        ..color = color
-        ..strokeWidth = unit.disabled ? 1.25 : 1.65
-        ..style = PaintingStyle.stroke,
-    );
-    if (unit.type == Contact.armor) {
-      for (final side in [-1, 1]) {
-        final y = side * size * .73;
-        canvas.drawLine(
-          Offset(-8, y),
-          Offset(7, y),
-          Paint()
-            ..color = unit.disabled ? const Color(0xff534641) : color
-            ..strokeWidth = 2.7,
-        );
-      }
-    }
+    drawRadarContact(canvas, unit.type, color);
+    _contactLamp(canvas, unit, color, reducedMotion);
     canvas.restore();
     final width = unit.type == Contact.armor ? 24.0 : 16.0;
     if (unit.hp < unit.type.hp || chosen || unit.type == Contact.armor) {
@@ -1408,7 +1451,7 @@ class ConsoleMap extends FlameGame {
       );
     }
     if (chosen) {
-      _brace(canvas, at, size + 8, amber);
+      _signalRing(canvas, at, size + 8, amber);
     }
     if (unit.suppressed > 0 && !unit.disabled) {
       _screenTag(
@@ -1443,8 +1486,12 @@ class ConsoleMap extends FlameGame {
   }
 
   void _shot(Canvas canvas, Round shot) {
-    final point = Offset.lerp(shot.origin, shot.endpoint, shot.fraction)!;
-    final delta = shot.endpoint - shot.origin;
+    final bearing = shot.bearing;
+    final origin = bearing == null
+        ? shot.origin
+        : _muzzleAt(shot.origin, shot.gun, bearing, shot.mark);
+    final point = Offset.lerp(origin, shot.endpoint, shot.fraction)!;
+    final delta = shot.endpoint - origin;
     final heading = delta.distance == 0 ? Offset.zero : delta / delta.distance;
     if (shot.gun == Gun.mortar) {
       final t = shot.fraction;
@@ -1467,15 +1514,13 @@ class ConsoleMap extends FlameGame {
     }
     if (shot.gun == Gun.arc) return;
     if (shot.gun == Gun.lance) {
-      final tail =
-          point - heading * math.min((point - shot.origin).distance, 94);
+      final tail = point - heading * math.min((point - origin).distance, 94);
       canvas.drawLine(
         tail,
         point,
         Paint()
-          ..color = const Color(0xc1ffb66e)
-          ..strokeWidth = 10
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+          ..color = const Color(0x75ffb66e)
+          ..strokeWidth = 5.5,
       );
       canvas.drawLine(
         tail,
@@ -1486,7 +1531,7 @@ class ConsoleMap extends FlameGame {
       );
       return;
     }
-    final tail = point - heading * math.min((point - shot.origin).distance, 17);
+    final tail = point - heading * math.min((point - origin).distance, 17);
     canvas.drawLine(
       tail,
       point,
@@ -1497,8 +1542,14 @@ class ConsoleMap extends FlameGame {
   }
 
   void _signal(Canvas canvas, Signal event) {
+    final t = (event.age / event.life).clamp(0.0, 1.0);
+    final opacity = 1 - t;
     if (event.cue == Cue.arcLink) {
-      final origin = event.from!;
+      final from = event.from;
+      if (from == null) return;
+      final origin = event.gun == Gun.arc
+          ? _muzzleAt(from, Gun.arc, event.heading, event.mark)
+          : from;
       final delta = event.at - origin;
       final side = Offset(-delta.dy, delta.dx) / math.max(delta.distance, 1);
       final jagged = _path([
@@ -1506,33 +1557,53 @@ class ConsoleMap extends FlameGame {
         for (int i = 1; i < 8; i++)
           origin +
               delta * (i / 8) +
-              side * math.sin(i * 4 + event.age * 65) * (i.isOdd ? 8 : 4),
+              side *
+                  math.sin(i * 4 + (reducedMotion ? 0 : event.age * 24)) *
+                  (i.isOdd ? 6 : 3),
         event.at,
       ]);
-      final fade = 1 - event.age / event.life;
-      canvas.drawPath(
-        jagged,
-        Paint()
-          ..color = arcInk.withValues(alpha: fade)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.1,
-      );
+      final electric = Paint()
+        ..color = arcInk.withValues(alpha: opacity * .72)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.3;
+      canvas.drawPath(jagged, electric);
+      electric
+        ..color = white.withValues(alpha: opacity)
+        ..strokeWidth = 1.15;
+      canvas.drawPath(jagged, electric);
       return;
     }
-    if (![
+    if (event.cue == Cue.mortarImpact) {
+      _mortarDust(canvas, event.at, t, reducedMotion);
+      return;
+    }
+    if (event.gun != null &&
+        (event.cue == Cue.repeater ||
+            event.cue == Cue.lance ||
+            event.cue == Cue.mortar ||
+            event.cue == Cue.arc)) {
+      _muzzleFlash(canvas, event, opacity, reducedMotion);
+      return;
+    }
+    final contactEffect =
+        event.cue == Cue.hit ||
+        event.cue == Cue.kill ||
+        event.cue == Cue.disable;
+    if (contactEffect) _contactImpact(canvas, event, t, reducedMotion);
+    if (event.cue == Cue.hit) return;
+    if (!const {
       Cue.build,
-      Cue.hit,
+      Cue.upgrade,
+      Cue.recover,
+      Cue.supplies,
       Cue.kill,
       Cue.disable,
       Cue.breach,
       Cue.trainHit,
       Cue.gunHit,
-      Cue.mortarImpact,
-    ].contains(event.cue)) {
+    }.contains(event.cue)) {
       return;
     }
-    final t = event.age / event.life;
-    final opacity = (1 - t).clamp(0.0, 1.0);
     if (event.from case final origin?
         when event.cue == Cue.trainHit || event.cue == Cue.gunHit) {
       final beam = math.max(0.0, 1 - event.age / .24);
@@ -1555,23 +1626,27 @@ class ConsoleMap extends FlameGame {
         event.cue == Cue.breach ||
         event.cue == Cue.trainHit ||
         event.cue == Cue.gunHit;
-    final tint = event.cue == Cue.build
+    final construction =
+        event.cue == Cue.build ||
+        event.cue == Cue.upgrade ||
+        event.cue == Cue.recover ||
+        event.cue == Cue.supplies;
+    final tint = construction
         ? friendly
         : hostile
         ? red
         : amber;
     final heavy = event.heavy || event.cue == Cue.breach;
-    final radius = event.cue == Cue.mortarImpact
-        ? mortarRadius
-        : heavy
-        ? 43.0
-        : 22.0;
+    final radius = heavy ? 43.0 : 22.0;
     final paint = Paint()
       ..color = tint.withValues(alpha: opacity * .75)
       ..strokeWidth = 1.4
       ..style = PaintingStyle.stroke;
-    canvas.drawCircle(event.at, 5 + radius * t, paint);
-    for (var i = 0; i < (heavy ? 10 : 5); i++) {
+    if (!contactEffect && !hostile) {
+      canvas.drawCircle(event.at, 5 + radius * (reducedMotion ? 1 : t), paint);
+    }
+    final fragments = reducedMotion || contactEffect ? 0 : (heavy ? 8 : 4);
+    for (var i = 0; i < fragments; i++) {
       final angle = 2.4 * i + event.at.dx;
       final travel = (radius + (i % 3) * 11) * t;
       final direction = Offset(math.cos(angle), math.sin(angle));
@@ -1608,78 +1683,16 @@ class ConsoleMap extends FlameGame {
     }
   }
 
-  void _brace(Canvas canvas, Offset point, double size, Color color) {
+  void _signalRing(Canvas canvas, Offset point, double radius, Color color) {
     final paint = Paint()
       ..color = color
-      ..strokeWidth = 1.65;
-    for (final x in [-1, 1]) {
-      for (final y in [-1, 1]) {
-        final corner = point + Offset(x * size, y * size);
-        canvas.drawLine(corner, corner - Offset(x * 6, 0), paint);
-        canvas.drawLine(corner, corner - Offset(0, y * 6), paint);
-      }
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.6;
+    final orbit = Rect.fromCircle(center: point, radius: radius);
+    for (var quadrant = 0; quadrant < 4; quadrant++) {
+      canvas.drawArc(orbit, quadrant * math.pi / 2 + .23, .95, false, paint);
     }
-  }
-}
-
-void drawGunMark(Canvas canvas, Gun gun, Color color, {double recoil = 0}) {
-  final ink = Paint()..color = color;
-  final rule = Paint()
-    ..color = color
-    ..strokeWidth = 2;
-  switch (gun) {
-    case Gun.repeater:
-      canvas.drawPath(
-        Path()..addPolygon(const [
-          Offset(-10, -5),
-          Offset(0, -9),
-          Offset(7, -4),
-          Offset(7, 4),
-          Offset(0, 9),
-          Offset(-10, 5),
-        ], true),
-        ink,
-      );
-      rule.strokeWidth = 3.5;
-      canvas.drawLine(Offset(4 - recoil, 0), Offset(19 - recoil, 0), rule);
-    case Gun.lance:
-      canvas.drawRect(const Rect.fromLTWH(-9, -7, 17, 14), ink);
-      for (final y in [-3.0, 3.0]) {
-        canvas.drawLine(Offset(4 - recoil, y), Offset(23 - recoil, y), rule);
-      }
-      canvas.drawLine(Offset(18 - recoil, -5), Offset(18 - recoil, 5), rule);
-    case Gun.mortar:
-      final muzzle = Offset(4 - recoil * .47, 0);
-      canvas.drawCircle(
-        const Offset(-3, 0),
-        9,
-        rule..style = PaintingStyle.stroke,
-      );
-      canvas.drawCircle(muzzle, 6, rule);
-      canvas.drawCircle(muzzle, 2, ink);
-      canvas.drawLine(const Offset(-9, -7), const Offset(-9, 7), rule);
-    case Gun.arc:
-      canvas.drawPath(
-        Path()..addPolygon(const [
-          Offset(-11, -6),
-          Offset(4, -6),
-          Offset(8, 0),
-          Offset(4, 6),
-          Offset(-11, 6),
-        ], true),
-        ink,
-      );
-      for (final side in [-1, 1]) {
-        canvas.drawPath(
-          _path([
-            Offset(3, side * 4),
-            Offset(9, side * 7),
-            Offset(17, side * 7),
-            Offset(20, side * 3.5),
-          ]),
-          rule..style = PaintingStyle.stroke,
-        );
-      }
   }
 }
 

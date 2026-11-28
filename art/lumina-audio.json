@@ -1,0 +1,881 @@
+{
+  "console_open": {
+    "recipe": "physical-light-switch",
+    "masterSha256": "de86980206fc67ea10033688943fd1ac5d73ea566fb82b1858d96bf0c448b55c",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch On Off.flac",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/183994/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_open.wav": "43240558da98a908b3bb7b50a85dacb14a0c297df25bc9ef6933a4202061cacc"
+    }
+  },
+  "console_close": {
+    "recipe": "physical-light-switch",
+    "masterSha256": "7f5f683b2a143f7be1abeb4166fa047bd39372aba7dfae5939019d0e67119ec1",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch On Off.flac",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/183994/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_close.wav": "0a70b0637521317b0f9a2e7ade405a2fc7621fc678b14f584ee333ecee149a35"
+    }
+  },
+  "console_select": {
+    "recipe": "menu-selection-firm-downclick",
+    "masterSha256": "91c96e7e8302dd6ac6fd7ae532fcacb98efba211c68695c7bdd329a12d1bc02d",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_select.wav": "e3c3fd6018ed6f7a119b060fe42202ef6920f50c9195786720b798c7fbc5f8a6"
+    }
+  },
+  "plot_course": {
+    "recipe": "settings-apply-overcentre-latch",
+    "masterSha256": "503588e0fa641797cb26d56088cd9d98d1abac785e2959f1bbe5511056521791",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "plot_course.wav": "388fc17cafda5753b44f2b7f92e5f749786b3fcb782f4590b681ac08570b5ff5"
+    }
+  },
+  "console_hold": {
+    "recipe": "physical-light-switch",
+    "masterSha256": "b00154cdd1a745a79ac46d99f3d7614fa8eee2aa3a51ccae33404dc17df5bf6c",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch On Off.flac",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/183994/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_hold.wav": "a420c7ba27b9a3d7d9bedff935fb9f6499eb41063516dacf8e99d5979580b737"
+    }
+  },
+  "console_resume": {
+    "recipe": "physical-light-switch",
+    "masterSha256": "e0f2b4a53afba4c8fbf5f22628490e682e4998392cc42875ed8165aa6d9d4dbb",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch On Off.flac",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/183994/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_resume.wav": "d75bea9b7716b022dd10004d247fc48ee3e1bcb8d47778cac8898050418a3bf4"
+    }
+  },
+  "console_reject": {
+    "recipe": "toggle-disabled-rubber-latch",
+    "masterSha256": "fbe893606564313e49342b63db2a3a7b42593cdb482b3699136341fcbf33a2d4",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "console_reject.wav": "512c760f1358759c0a6a3095e33bef44e42026cfaff4af057e64bcba2c9cada9"
+    }
+  },
+  "repeater_1": {
+    "recipe": "mounted-arcade-autocannon-close-dry-report",
+    "masterSha256": "e2a7775479fc8597ea531e977cb79e172d39a0b7ac46cc9fc373b487d6b03ba6",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Explosion in a can",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587887/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Cannon Fires, Take 3, Quarter Speed, Debris",
+        "author": "CHallSmith",
+        "url": "https://freesound.org/people/CHallSmith/sounds/870746/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Scrap metal dropping / crashing",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587443/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "repeater_1.wav": "8ee647014f381978cb4b85e30ff5c66397d3647acc8d78f14ac25ee3b503782b",
+      "repeater_1_far.wav": "986ea8b88d11f1f679a78a4bae322ee06601d9ff677104ac7b92fc580e2307fb"
+    }
+  },
+  "repeater_2": {
+    "recipe": "mounted-arcade-autocannon-close-dry-report",
+    "masterSha256": "272fc69147e3bb28f9bb084ba3746da2da6d4fda1bcbe1276d54037f2de75a8b",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Explosion in a can",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587887/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Cannon Fires, Take 3, Quarter Speed, Debris",
+        "author": "CHallSmith",
+        "url": "https://freesound.org/people/CHallSmith/sounds/870746/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Scrap metal dropping / crashing",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587443/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "repeater_2.wav": "4e9e641ac2e0ec254038ae56ba45689cb4636959c24b337e473bc9fa7d49b3c6",
+      "repeater_2_far.wav": "6bc46980bbcd59e203a237b65296891b371ce3daac775279294d3db38e749531"
+    }
+  },
+  "lance": {
+    "recipe": "ion-blaster-shot",
+    "masterSha256": "863e878fd55c520915e3d837d7e68db748b7804c8556285021723335a6c39d3f",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "lance.wav": "dc7bec826566b315e2823227c13d2942361be1d3efa2f43dc1d2ef0787742a9b",
+      "lance_far.wav": "a16aa2275769154905cba5a1578fca6860d858901887399782288759169970be"
+    }
+  },
+  "mortar": {
+    "recipe": "armored-arcade-cannon-low-report-and-hull-ring",
+    "masterSha256": "bf9b55213a15b2797aaaa5b4c91b2938c1ff25fbfc567eaf557ed0d6374befbf",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Firecracker Explosion",
+        "author": "unfa",
+        "url": "https://freesound.org/people/unfa/sounds/609588/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Scrap metal dropping / crashing",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587443/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "mortar.wav": "fd6f03c46534ba05c354d86bfead4903bec506294460eb6bd33c3f4fef07d2c9",
+      "mortar_far.wav": "6b886853525a09726762eb454e5e78e6805e545b757ab0e4fd28078d1c6655af"
+    }
+  },
+  "mortar_impact": {
+    "recipe": "soft-earth-explosion-heavy-dirt-fall",
+    "masterSha256": "cc53ccd4de49f882a1caa3cc11ea596d499b1d31cf32a4604796e0d30af6c8a1",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Cannon Fires, Take 3, Quarter Speed, Debris",
+        "author": "CHallSmith",
+        "url": "https://freesound.org/people/CHallSmith/sounds/870746/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "digging into mud.wav",
+        "author": "Stefan21100190",
+        "url": "https://freesound.org/people/Stefan21100190/sounds/593113/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Digging a Hole and Shovelling Soil/Dirt",
+        "author": "Ali_6868",
+        "url": "https://freesound.org/people/Ali_6868/sounds/384361/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "mortar_impact.wav": "a803bd0bad108d1b2bea9f3df406db81e8b8fa2df9518361d01cafc19b2c0116",
+      "mortar_impact_far.wav": "aa66952d8b1d512cba5e6d740e8f64be424cad4de3eaab191d0596421cc8e46b"
+    }
+  },
+  "arc_1": {
+    "recipe": "electrical-arc-snap",
+    "masterSha256": "afd391dc62e8e66d4c70ecbbc8756444b62f87f5a19b0f6d9b0a1d83d2c4b8fc",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "arc_1.wav": "eeb0dfcfcba618015cda453bd986aef7ec1291ab3bc275832457eab0611f0749",
+      "arc_1_far.wav": "b832de69d0c1c1047d5e7d82fea607de81dc6626434c4687e5b1fee9c3a10e37"
+    }
+  },
+  "arc_2": {
+    "recipe": "electrical-arc-snap",
+    "masterSha256": "130d038731ba14fd0a82e70c4a06513298e250519a6f6a0f9763de720b13f993",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "arc_2.wav": "3fb8f0a8e7b23b5801f56144e08f28d11be9f7f4a910023de7e4b6c8c7c8ca90",
+      "arc_2_far.wav": "7b35893a859ae590c8d2ecdb395b8ab36e317815f6608017dcc3bd8ebe26e505"
+    }
+  },
+  "strike_1": {
+    "recipe": "armor-chip-confirms-contact",
+    "masterSha256": "8848bf0dbc8276bc9d0ee82ac41a4517a0673e4deb8bf909737d218404f7b0ac",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Tapedeck open and closing",
+        "author": "stecman",
+        "url": "https://freesound.org/people/stecman/sounds/376059/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "strike_1.wav": "71ecdc70559ade59e5c7d2173e38a724b2974021ce3f81c171eff6e45d02b68a",
+      "strike_1_far.wav": "8024143ba8a0d0693f345a9a7437bb762138d10b9f2f624959ded4b0ca200f39"
+    }
+  },
+  "strike_2": {
+    "recipe": "armor-chip-confirms-contact",
+    "masterSha256": "d0671445726e0210cf6c48a8e90ca2fd1a209817e725841f797a393f877df66c",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Tapedeck open and closing",
+        "author": "stecman",
+        "url": "https://freesound.org/people/stecman/sounds/376059/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "strike_2.wav": "f3474995e95d5d41b0c92cc3c18a3b4dd9e20bab192a1a9dfbcf281dfd5c0dc6",
+      "strike_2_far.wav": "abf440cd8e33b2dcc6ff97fec54c5b94428078644e069c0c6b3e092658998a07"
+    }
+  },
+  "drive_out": {
+    "recipe": "armored-track-tensioner-snaps-once",
+    "masterSha256": "541c280880e7b4d1d7abaea0ccf340cf4da776dc130d54fab3ceec4cccff7ac7",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "mechanism.mp3",
+        "author": "Rhulk",
+        "url": "https://freesound.org/people/Rhulk/sounds/245462/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "drive_out.wav": "752b2b556e4513bedc028de1ba9cf30f82bf305778c937163fe3299338cf8e20",
+      "drive_out_far.wav": "90d8b1a2f381202c681d1295a00185bb42ec18dd0a4ffd8920d3c387bc9bacb8"
+    }
+  },
+  "kill": {
+    "recipe": "finisher-confirm-low-grate-snap",
+    "masterSha256": "1c14bfcbf838af982a91828ddc7580fc4266acf95efe732f38372fa4344f903e",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "kill.wav": "d67bd63d2eaa4a6d7be586e9fc2d1b60b63a873b7fd711d57aee1c50351659df",
+      "kill_far.wav": "c14d41c28aa18dd32c04af1164786146e2fadfdb9988b23d28dc021b69617b4f"
+    }
+  },
+  "breach": {
+    "recipe": "derelict-boxcar-single-concussive-blast",
+    "masterSha256": "4ea46efe848a4873df7a8e9af4e89cd77255e927dc484eacdcf8aed7c1a23f16",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Explosion in a can",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587887/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Scrap metal dropping / crashing",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587443/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Big Metal Chain",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/199282/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "breach.wav": "8f7e5aa1565195aa6f840a44f888d6abfc31e0ecccde43713839eba3dc595138",
+      "breach_far.wav": "0446bb8c0d3396c9e0f8306d923b212816ef3df3eb0fb08b9e64c49cd31a941d"
+    }
+  },
+  "train_hit": {
+    "recipe": "service-truck-bumper-hits-steel-bollard",
+    "masterSha256": "dc9514ebf87844cc468f5a728462e1694e557f45a4280d3b87a9d072083f6a8d",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Car Door Close 2",
+        "author": "AardsReal",
+        "url": "https://freesound.org/people/AardsReal/sounds/842580/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "mechanism.mp3",
+        "author": "Rhulk",
+        "url": "https://freesound.org/people/Rhulk/sounds/245462/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "train_hit.wav": "21303debb059400037e358ea794b44b2ca5b6f4f31347d088a156e9e2274094c",
+      "train_hit_far.wav": "565d88a2e9fac55fb8532e380f9b2d2550be68ddbdf86488f38a721456492f14"
+    }
+  },
+  "gun_hit": {
+    "recipe": "metal-ricochet",
+    "masterSha256": "7f7c1fdc712cdabc4d786ee405c9e86d25c47ddbb8bbf707c130855634d44fd6",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "gun_hit.wav": "533c4b386fff691733581577d1d314d2188f234f7de0bf55b2dafeadf46bfec8",
+      "gun_hit_far.wav": "b08a0a3fc6f396492e70828dddb18bd5c78de8e1379f0406e80796498bf7ec01"
+    }
+  },
+  "pursuit": {
+    "recipe": "radar-console-track-lock",
+    "masterSha256": "00bbcfb2c6b314a313631db053e6c42663174fee841af20e771c1e3bc16d377c",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "pursuit.wav": "b29fd5b2b21a468b3cb61eb951893d3faf30c5b65375555ea53ed3f83cbdf7e6"
+    }
+  },
+  "raid_scan": {
+    "recipe": "radar-console-sweep-contacts",
+    "masterSha256": "5fd892a39114c21d5ace7720d0e1045caed6bbac66de1fd08f8b87a0149ac2dd",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Microwave Beeps",
+        "author": "joe_anderson22",
+        "url": "https://freesound.org/people/joe_anderson22/sounds/389214/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "raid_scan.wav": "0029d40d8350162350e964fce24de8cb9532949ee72c182ad70cd56cbeaab450"
+    }
+  },
+  "mount": {
+    "recipe": "armored-hatch-latch-dogs-engage",
+    "masterSha256": "cc18bc030d8705aadccdd0e0b057eea03c88d03a04204c9494ab18234309d62f",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Metal_Hatch_Small_Fumble_Close_01",
+        "author": "Rudmer_Rotteveel",
+        "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/718442/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "mechanism.mp3",
+        "author": "Rhulk",
+        "url": "https://freesound.org/people/Rhulk/sounds/245462/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "mount.wav": "4f6cd40c36e915f0940ea3dc58c4327ef3724150cb410e77c38e61bd8194fb9f",
+      "mount_far.wav": "31128c746800859b31520dff4e5239c4554d661e4414ac58d0434eeee8f839ac"
+    }
+  },
+  "mount_ready": {
+    "recipe": "settings-apply-overcentre-latch",
+    "masterSha256": "b7403bf5b8a881a096bf5355accef0a3af8541e153ee655c94bb7081b5f86ddb",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "mount_ready.wav": "b70aef78fac71bfca158830d0de470e55aeb54bdc9ee88fbd7fb94764ba4b640",
+      "mount_ready_far.wav": "a4dab2f389e9d538ef52fa78b2c1d1cf562b962c0b77da4949150bc7f534dbbc"
+    }
+  },
+  "refit": {
+    "recipe": "ratchet-at-workbench-short-tightening-stroke",
+    "masterSha256": "0ae8f6f009abfb92207700cb8aa4e138bfaa2ac0f18aa649e2b25214ddf024b0",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Ratchet Wrench Fast Multiple",
+        "author": "Rudmer_Rotteveel",
+        "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "refit.wav": "0ed6b80007e40bcd8eb9753a3b476a6500b44ce51f20c4a6bd7420d218cfc517",
+      "refit_far.wav": "893261b08a8266a98bfbf464f34c6d589b054e4e9a04814fc8eeb90729cc80ed"
+    }
+  },
+  "reclaim": {
+    "recipe": "workbench-clamp-sprung-loose",
+    "masterSha256": "b613e69bff425c9b0a7edb098800cb4f0d37bb7e4dea154b841e35bb54bfa705",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Ratchet Wrench Fast Multiple",
+        "author": "Rudmer_Rotteveel",
+        "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Pulling a lever.mp3",
+        "author": "A_Kuha",
+        "url": "https://freesound.org/people/A_Kuha/sounds/676412/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "piece_of_wood_thrown_or_dropped.wav",
+        "author": "vibe_crc",
+        "url": "https://freesound.org/people/vibe_crc/sounds/59319/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "reclaim.wav": "fcec67f719488e9f5447797c09a86e6f8c5a4b5b022aefe92fac5f5826ef288f",
+      "reclaim_far.wav": "d0653f6390ce6248dcc3fd078c45647ce5a851940b304bae9ac09ca5fc384fb3"
+    }
+  },
+  "supply": {
+    "recipe": "boat-deck-locker-latch-drops",
+    "masterSha256": "37cffb3472563705a1cbe66cc3c7f11fdc87bf91555a032f0e68f41a0830690e",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "mechanism.mp3",
+        "author": "Rhulk",
+        "url": "https://freesound.org/people/Rhulk/sounds/245462/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "supply.wav": "fd060d3cfd9be826634cd6e59aa0728ab4418ba993e5e1011c494573dec99d90"
+    }
+  },
+  "bus_guns": {
+    "recipe": "rotary-selector-crosses-one-stop",
+    "masterSha256": "4ec4eb52c5ff08dd4b2216d047ca537ebd6c893a785748eda550f77715bd29e0",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Ratchet Wrench Fast Multiple",
+        "author": "Rudmer_Rotteveel",
+        "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "bus_guns.wav": "11cb0c0a4cd792e750283d4f653b9466d7252b6fea91acd0ce07302757bbcfdb",
+      "bus_guns_far.wav": "c50742df59470eb8af57df43afe7f55254f1ca44cb86e5cab3150f29702b0bd7"
+    }
+  },
+  "bus_drive": {
+    "recipe": "rotary-selector-spun-three-stops",
+    "masterSha256": "3721bdd967a8f54101c758b31bae2fe2f664a24606fa97ccdf7cf354e41eb170",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Ratchet Wrench Fast Multiple",
+        "author": "Rudmer_Rotteveel",
+        "url": "https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Normal click",
+        "author": "Breviceps",
+        "url": "https://freesound.org/people/Breviceps/sounds/448086/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "bus_drive.wav": "90c2dae108e3edfb5f3ea126f991b984591b4fc345145cbe75baca60a8b35e55",
+      "bus_drive_far.wav": "53a118e03e2106e8dcfb9a5712c7abc495aed890d288d11ffce177038ec6b74b"
+    }
+  },
+  "rail_switch": {
+    "recipe": "car-manual-gear-shift",
+    "masterSha256": "b400969d6098a165b93a25501006229a58af88cd48ea982634e17599f95d32c0",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "rail_switch.wav": "345caa790831ab4905196e45acc37f1da88672d96c7205a152db7692f4d76ebd",
+      "rail_switch_far.wav": "954138a57be130ca72d9a8c1546999b9bcaa6d654b1c7cb19b5cf216b65c8ab3"
+    }
+  },
+  "relay_energize": {
+    "recipe": "station-maintenance-relay-connects",
+    "masterSha256": "5d9329d36e77144e72f83c2191dfa847e43b6598fd6d82527ebe4bd26a7b8b16",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "relay_energize.wav": "bb9ede6b3e97a4f3a038ca9693ae954629e58911a69fd731c45fc1a70b6b40c3",
+      "relay_energize_far.wav": "a0a8b9543701f0cf7b289edd065bbae2854e887943d57f0ce9b6f9fa1a9c1902"
+    }
+  },
+  "dispatch": {
+    "recipe": "regional-passenger-train-door-unlatches",
+    "masterSha256": "a57bf2fde09dd94601fe59de9ac8c53806a34d690b37653f2ec93912482e9699",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Door_Unlatch_1",
+        "author": "SignatureSoundsOrg",
+        "url": "https://freesound.org/people/SignatureSoundsOrg/sounds/872999/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "rattley tram doors.wav",
+        "author": "BeeProductive",
+        "url": "https://freesound.org/people/BeeProductive/sounds/395625/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "dispatch.wav": "ae654cbd337ce05674cc386aa69e38c48b5793b8aa289c4ac362b40b534c477a",
+      "dispatch_far.wav": "90dd6ce8a5d9ee6e4118fee2b78992d4f0baae46d5bec4ffe258ea8354e0319b"
+    }
+  },
+  "terminal_online": {
+    "recipe": "amber-guidance-console-connects",
+    "masterSha256": "fbe27163b5503ce8b6afc83fe33a6818eb8a9340ca80fadeec9320868b245884",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "terminal_online.wav": "84a83235be2f43fd76ff4fe65cb5c52e7b56f6c81d56e7f215eb456279216c39"
+    }
+  },
+  "relay_delivered": {
+    "recipe": "low-orbit-recovery-beacon-connects",
+    "masterSha256": "337b8ba70eef23ec2a85ae5c5ed30fe073b825d4b120507e33462f5dd4a577dc",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "relay_delivered.wav": "337799d7460dfb7dea94646726307b834cd58a104be4894b85f97ebfbf39bab1"
+    }
+  },
+  "terminal_down": {
+    "recipe": "station-maintenance-relay-loses-power",
+    "masterSha256": "6dc92b4fc4294dd1690032813989788bb43d06a77c45b3eab935b34cd19a13e8",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "terminal_down.wav": "00e33005365a6429d37a7f00412e16dd2827526cec5ab0bf8492b4199fec4174"
+    }
+  },
+  "rail_brake": {
+    "recipe": "heavy-truck-pneumatic-brake-seat",
+    "masterSha256": "52e7962ca3b8e444cc3964c0d2dc2c09369e6c23f00a20d88c7d6d965e3925b7",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "air_brakes_loud_fade_out.wav",
+        "author": "rabbydaw",
+        "url": "https://freesound.org/people/rabbydaw/sounds/504865/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Light Switch ON / OFF",
+        "author": "FillSoko",
+        "url": "https://freesound.org/people/FillSoko/sounds/257958/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rail_brake.wav": "16e3740e2efe7d64ee915622a18b1f148569adcd04f46fda81f880dada22758c",
+      "rail_brake_far.wav": "0cac4c20b04e61a6c7631c09d165931547c56bbcac4408769fb3261229513a9e"
+    }
+  },
+  "rail_stop": {
+    "recipe": "train-air-brake-at-a-stop",
+    "masterSha256": "f67e80984f3937889d03f6305d9a91178104061699d9f5c6eaa596f0a1e861c3",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "air_brakes_loud_fade_out.wav",
+        "author": "rabbydaw",
+        "url": "https://freesound.org/people/rabbydaw/sounds/504865/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "rattley tram doors.wav",
+        "author": "BeeProductive",
+        "url": "https://freesound.org/people/BeeProductive/sounds/395625/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rail_stop.wav": "ab62837ca2bbd58394ec6ee1d9d7914715f7bd5421475fcc93abd2fe6e79936f",
+      "rail_stop_far.wav": "7cebf5d35a152b7af60bb8ffaf932d0d87bba551ac17534363de7c8bc1bc9646"
+    }
+  },
+  "jam": {
+    "recipe": "broken-relay-chatters-then-dies",
+    "masterSha256": "2ec27c3a9ae7303c460fa714393e4568483d75ba37c2b81ddd7d4e657dd59754",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "jam.wav": "c53df1bbd501592c102635cf4fac5b4e84a9b1ea0e41bf90c2a79a3a79bb8bb6",
+      "jam_far.wav": "07cb3bc72ee96ea329441c5fe0f89e3a238b42696acfc63a5ed06b97f339cf9c"
+    }
+  },
+  "flood": {
+    "recipe": "flooded-underpass-single-concussive-blast",
+    "masterSha256": "f45b83b46062244279890923e9127e4c31f6b770cede357d19cefdf50f19279d",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Firecracker Explosion",
+        "author": "unfa",
+        "url": "https://freesound.org/people/unfa/sounds/609588/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Splashing Stomps Impacts Shallow Water",
+        "author": "ChristopherJngs",
+        "url": "https://freesound.org/people/ChristopherJngs/sounds/861370/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Water Through Drain (No Reverb).wav",
+        "author": "clif_creates",
+        "url": "https://freesound.org/people/clif_creates/sounds/381419/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "flood.wav": "c08c9a80b43607873f1de66e067ceada5c06ca793a6eaf36c35b628eb8f780b2",
+      "flood_far.wav": "e3bc286c7011eb62675276f5da3b08cc62e02ae669e5de5a600b1b996e3eca24"
+    }
+  },
+  "traction": {
+    "recipe": "train-wheels-over-rail-joints-loop",
+    "masterSha256": "4344be31ef040ee343dfca3cc3ac58b3bbeb53668041e152483c9c3e099e497d",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "old passenger train",
+        "author": "Julian_Eftei",
+        "url": "https://freesound.org/people/Julian_Eftei/sounds/825616/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "traction.wav": "eba7fff76f15b160c05c5cd84a1651cf993f4e54a3fb3ee1f5c344df2d069dbf",
+      "traction_far.wav": "4d1049a4521489fad88feb1253df33c7a1f678ce387d75e44e5a212e2a660d35"
+    }
+  },
+  "machine_ambience": {
+    "recipe": "steel-patrol-cutter-harbor-idle-machinery-loop",
+    "masterSha256": "aaf5166572eec721d89c67ad69e981900d55b0dfea85f91540f5f1e0f31cb0ee",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Boat engine.wav",
+        "author": "XiiiSamples",
+        "url": "https://freesound.org/people/XiiiSamples/sounds/382002/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Diesel engine idle and gas",
+        "author": "Iridiuss",
+        "url": "https://freesound.org/people/Iridiuss/sounds/399773/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "machine_ambience.wav": "34ea0c3876a54e58cd9b42a77f291b777a695d8752eedfdfe1a841e65a4ed606"
+    }
+  },
+  "turret_swivel": {
+    "recipe": "habitat-rotating-clamp-loop",
+    "masterSha256": "2810a2570ff417800c234a565d09545b21840a0ad85537629e26ab08476f7981",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "turret_swivel.wav": "a14f70a8598c2bb67d2986db22853733367516d74ceca53383cf8116a500a3a2"
+    }
+  },
+  "pursuer_drive": {
+    "recipe": "motorcycle-steady-engine-loop",
+    "masterSha256": "e63267913edb73370ee0a8cc09563609be1347a69a55fe937ed185578ba359ce",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Single Cylinder Motorcycle",
+        "author": "richwise",
+        "url": "https://freesound.org/people/richwise/sounds/361407/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "pursuer_drive.wav": "10d063b7d3acb52e266558c04a08b50e664e63ac8c4480703d30cfbff7f5bb7a"
+    }
+  },
+  "bastion_drive": {
+    "recipe": "armored-crawler-gravel-creep-loop",
+    "masterSha256": "22296c7fe760bbbb5331ff2555ec2075eb89f9880889e326aa4d0429fd80a1ac",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "tracked vehicle.wav",
+        "author": "cognito%20perceptu",
+        "url": "https://freesound.org/people/cognito%20perceptu/sounds/121531/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "bastion_drive.wav": "debab60b467f9f9f0067d9dcab291a67703d6bc8bfb4bd33919b031a7fa0b70d"
+    }
+  }
+}

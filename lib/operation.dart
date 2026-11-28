@@ -67,9 +67,22 @@ enum Cue {
   kill,
   breach,
   switchPower,
+  drivePower,
+  routeSwitch,
+  relayOnline,
+  dispatch,
   build,
+  mountReady,
+  upgrade,
+  recover,
+  supplies,
+  rejected,
   wave,
   dock,
+  delivery,
+  defeat,
+  railBrake,
+  railStop,
   jam,
   flood,
   intercept,
@@ -438,6 +451,7 @@ class Bogey {
   Tower? demolitionTarget;
   double progress = 0;
   double hp;
+  double motionSpeed = 0;
   double flash = 0;
   double suppressed = 0;
   Offset? pursuit;
@@ -531,6 +545,8 @@ class Round {
     this.duration, {
     Offset? landing,
     this.damageScale = 1,
+    this.bearing,
+    this.mark = 1,
   }) : endpoint = landing ?? target.at;
   final Offset origin;
   final Bogey target;
@@ -538,16 +554,34 @@ class Round {
   final Order order;
   final double duration, damageScale;
   final Offset endpoint;
+  final double? bearing;
+  final int mark;
   double time = 0;
   double get fraction => (time / duration).clamp(0, 1);
 }
 
 class Signal {
-  Signal(this.cue, this.at, {this.heavy = false, this.value = 0, this.from});
+  Signal(
+    this.cue,
+    this.at, {
+    this.heavy = false,
+    this.value = 0,
+    this.from,
+    this.gun,
+    this.contact,
+    this.heading = 0,
+    this.mark = 1,
+    this.coachIndex,
+  });
   final Cue cue;
   final Offset at;
   final Offset? from;
   final bool heavy;
+  final Gun? gun;
+  final Contact? contact;
+  final double heading;
+  final int mark;
+  final int? coachIndex;
   final int value;
   double age = 0;
   double get life => switch (cue) {
@@ -555,8 +589,8 @@ class Signal {
     Cue.disable => 1.15,
     Cue.mortarImpact => .68,
     Cue.arcLink => .32,
-    Cue.hit => .45,
-    Cue.build => .60,
+    Cue.hit => heavy ? .40 : .17,
+    Cue.build || Cue.upgrade || Cue.recover || Cue.supplies => .60,
     _ => .28,
   };
 }
@@ -586,7 +620,7 @@ class Operation {
   void throwSwitch() {
     if (!canSwitch) return;
     bypass = !bypass;
-    _notify('$routeName set', Cue.switchPower, mission.switchPoint!);
+    _notify('$routeName set', Cue.routeSwitch, mission.switchPoint!);
   }
 
   Phase phase = Phase.staging;
@@ -668,9 +702,10 @@ class Operation {
       final source = mission.raidEntrances[stage][Lane.lower]!;
       _loadingRaid = (stage, elapsed + 5);
       _notify('Loading · rear pursuit in 5s', Cue.wave, source.at);
+      if (speed > .7) _emit(Cue.railBrake, train.$1);
     } else {
       relayOnline = true;
-      _notify('Relay online', Cue.switchPower, point);
+      _notify('Relay online', Cue.relayOnline, point);
     }
   }
 
@@ -779,7 +814,7 @@ class Operation {
   void dispatch() {
     if (phase != Phase.staging) return;
     phase = Phase.running;
-    _notify('Dispatch confirmed', Cue.switchPower, train.$1);
+    _notify('Dispatch confirmed', Cue.dispatch, train.$1);
   }
 
   bool place(int pad, Gun gun) {
@@ -793,7 +828,7 @@ class Operation {
     if (salvage < gun.cost) {
       _notify(
         'Need ${gun.cost - salvage} more salvage',
-        null,
+        Cue.rejected,
         mission.pads[pad],
       );
       return false;
@@ -824,7 +859,7 @@ class Operation {
       return false;
     }
     if (salvage < cost) {
-      _notify('Need ${cost - salvage} more salvage', null, tower.at);
+      _notify('Need ${cost - salvage} more salvage', Cue.rejected, tower.at);
       return false;
     }
     salvage -= cost;
@@ -832,7 +867,7 @@ class Operation {
     tower.level++;
     _notify(
       '${tower.kind.label} upgraded to Mk ${tower.level}',
-      Cue.build,
+      Cue.upgrade,
       tower.at,
     );
     return true;
@@ -856,7 +891,7 @@ class Operation {
   void _completeRecovery(Tower tower) {
     towers.remove(tower.pad);
     salvage += tower.resale;
-    _notify('Recovered ${tower.resale} salvage', Cue.build, tower.at);
+    _notify('Recovered ${tower.resale} salvage', Cue.recover, tower.at);
   }
 
   void transfer(Power mode) {
@@ -866,7 +901,11 @@ class Operation {
       mode == Power.guns
           ? 'Weapons bus live · train coasting'
           : 'Traction restored',
-      Cue.switchPower,
+      mode == Power.guns && speed > coastLimit + .5
+          ? Cue.railBrake
+          : mode == Power.guns
+          ? Cue.switchPower
+          : Cue.drivePower,
       train.$1,
     );
   }
@@ -892,7 +931,7 @@ class Operation {
       if (loadingRemaining == 0) {
         loadedSupplies = true;
         salvage += 75;
-        _notify('Supplies loaded +75', Cue.build, mission.facilityPoint!);
+        _notify('Supplies loaded +75', Cue.supplies, mission.facilityPoint!);
       }
     }
     if (!docked) {
@@ -907,7 +946,11 @@ class Operation {
       if (docked) {
         speed = 0;
         _transferUntil = elapsed + mission.transferTime;
-        _notify('Train docked · full weapons power', Cue.dock, mission.exit);
+        _notify(
+          'Train docked · full weapons power',
+          Cue.railStop,
+          mission.exit,
+        );
       }
     }
     while (_supplyStops < mission.supplyStops.length &&
@@ -916,7 +959,7 @@ class Operation {
       salvage += mission.supplyValue;
       _notify(
         'District supplies secured  +${mission.supplyValue}',
-        Cue.build,
+        Cue.supplies,
         train.$1,
       );
     }
@@ -937,6 +980,7 @@ class Operation {
     _advanceContacts(dt);
     if (integrity <= 0 || trainHull <= 0) {
       phase = Phase.lost;
+      _emit(Cue.defeat, trainHull == 0 ? train.$1 : mission.exit);
       return;
     }
     _hitRounds(dt);
@@ -962,7 +1006,10 @@ class Operation {
         _waveCursor == mission.waves.length &&
         contacts.isEmpty) {
       phase = Phase.won;
-      _emit(Cue.dock, mission.exit);
+      _emit(
+        mission.id == 'aster-station' ? Cue.delivery : Cue.dock,
+        mission.exit,
+      );
     }
   }
 
@@ -1151,6 +1198,7 @@ class Operation {
   void _advanceContacts(double dt) {
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
+      enemy.motionSpeed = 0;
       enemy.flash = math.max(0, enemy.flash - dt);
       enemy.suppressed = math.max(0, enemy.suppressed - dt);
       if (enemy.pursuit != null) {
@@ -1164,6 +1212,7 @@ class Operation {
           (isFlooded(enemy) ? .29 : 1) *
           dt;
       enemy.progress += stride;
+      enemy.motionSpeed = dt > 0 ? stride / dt : 0;
       if ((huntsTrain(enemy) || enemy.rearPursuit) &&
           enemy.progress >=
               (enemy.interceptAfter ??
@@ -1298,6 +1347,7 @@ class Operation {
           from: enemy.at,
           heavy: true,
           value: -damage,
+          coachIndex: enemy.rearPursuit ? 1 : 0,
         );
       }
       return;
@@ -1316,16 +1366,20 @@ class Operation {
       final next = rearRail + math.min(approachDistance, stride);
       final (at, heading) = track.sample(next);
       enemy.rearRailDistance = next;
+      enemy.motionSpeed = dt > 0 ? (next - rearRail) / dt : 0;
       enemy.pursuit = at;
       enemy.pursuitHeading = heading;
     } else {
-      enemy.pursuit =
-          enemy.at + delta / range * math.min(approachDistance, dt * pace);
+      final stride = math.min(approachDistance, dt * pace);
+      enemy.motionSpeed = dt > 0 ? stride / dt : 0;
+      enemy.pursuit = enemy.at + delta / range * stride;
     }
   }
 
   void _tower(Tower tower, double dt) {
+    final wasAssembling = tower.assembling;
     tower.setupRemaining = math.max(0, tower.setupRemaining - dt);
+    if (wasAssembling && !tower.assembling) _emit(Cue.mountReady, tower.at);
     tower.kick = math.max(0, tower.kick - dt);
     final wasJammed = tower.jammed;
     tower.jammed = contacts.any(
@@ -1398,6 +1452,8 @@ class Operation {
         flight,
         landing: landing,
         damageScale: tower.damageScale,
+        bearing: tower.aim,
+        mark: tower.level,
       ),
     );
     final cue = switch (gun) {
@@ -1406,7 +1462,14 @@ class Operation {
       Gun.mortar => Cue.mortar,
       Gun.arc => Cue.arc,
     };
-    _emit(cue, tower.at, heavy: gun == Gun.lance || gun == Gun.mortar);
+    _emit(
+      cue,
+      tower.at,
+      heavy: gun == Gun.lance || gun == Gun.mortar,
+      gun: gun,
+      heading: tower.aim,
+      mark: tower.level,
+    );
   }
 
   Offset _aimPoint(Bogey target, Gun gun, double flight) {
@@ -1461,6 +1524,8 @@ class Operation {
             _damage(
               enemy,
               (drive ? 37 : 79) * round.damageScale,
+              gun: round.gun,
+              from: round.origin,
               heavy: true,
               disableDrive: drive,
             );
@@ -1468,9 +1533,11 @@ class Operation {
             _damage(
               enemy,
               (enemy.type == Contact.armor ? 3 : 8) * round.damageScale,
+              gun: round.gun,
+              from: round.origin,
             );
           case Gun.arc:
-            _conduct(round.origin, enemy, round.damageScale);
+            _conduct(round, enemy);
           case Gun.mortar:
             break;
         }
@@ -1489,12 +1556,14 @@ class Operation {
       _damage(
         enemy,
         (enemy.type == Contact.armor ? 33 : 46) * falloff * damageScale,
+        gun: Gun.mortar,
+        from: point,
         heavy: true,
       );
     }
   }
 
-  void _conduct(Offset source, Bogey primary, double damageScale) {
+  void _conduct(Round round, Bogey primary) {
     final nearby = contacts
         .where(
           (enemy) =>
@@ -1509,14 +1578,25 @@ class Operation {
       ),
     );
     for (final (enemy, origin, damage) in [
-      (primary, source, 22.0),
+      (primary, round.origin, 22.0),
       for (final enemy in nearby.take(2)) (enemy, primary.at, 13.0),
     ]) {
-      _emit(Cue.arcLink, enemy.at, from: origin);
+      _emit(
+        Cue.arcLink,
+        enemy.at,
+        from: origin,
+        gun: identical(enemy, primary) && round.bearing != null
+            ? Gun.arc
+            : null,
+        heading: round.bearing ?? 0,
+        mark: round.mark,
+      );
       if (enemy.type == Contact.jammer) enemy.suppressed = 3.6;
       _damage(
         enemy,
-        damage * damageScale * (enemy.type == Contact.armor ? .65 : 1),
+        damage * round.damageScale * (enemy.type == Contact.armor ? .65 : 1),
+        gun: Gun.arc,
+        from: origin,
       );
     }
   }
@@ -1526,6 +1606,8 @@ class Operation {
     double amount, {
     bool heavy = false,
     bool disableDrive = false,
+    required Gun gun,
+    required Offset from,
   }) {
     enemy.hp = math.max(0, enemy.hp - amount);
     enemy.flash = heavy ? .24 : .105;
@@ -1534,7 +1616,13 @@ class Operation {
       enemy.demolitionTarget = null;
       if (enemy.type == Contact.demolition) enemy.windup = 0;
       drivesDisabled++;
-      _emit(Cue.disable, enemy.at, heavy: true);
+      _emit(
+        Cue.disable,
+        enemy.at,
+        heavy: true,
+        from: from,
+        heading: enemy.pose.$2,
+      );
     }
     if (enemy.hp == 0) {
       enemy.alive = false;
@@ -1546,9 +1634,20 @@ class Operation {
         enemy.at,
         heavy: enemy.type == Contact.armor,
         value: reward,
+        gun: gun,
+        contact: enemy.type,
+        heading: enemy.pose.$2,
+        from: from,
       );
-    } else if (heavy) {
-      _emit(Cue.hit, enemy.at, heavy: true);
+    } else {
+      _emit(
+        Cue.hit,
+        enemy.at,
+        heavy: heavy,
+        from: from,
+        gun: gun,
+        audible: heavy,
+      );
     }
   }
 
@@ -1564,9 +1663,26 @@ class Operation {
     bool heavy = false,
     int value = 0,
     Offset? from,
+    Gun? gun,
+    Contact? contact,
+    double heading = 0,
+    int mark = 1,
+    int? coachIndex,
+    bool audible = true,
   }) {
-    final signal = Signal(cue, at, heavy: heavy, value: value, from: from);
+    final signal = Signal(
+      cue,
+      at,
+      heavy: heavy,
+      value: value,
+      from: from,
+      gun: gun,
+      contact: contact,
+      heading: heading,
+      mark: mark,
+      coachIndex: coachIndex,
+    );
     effects.add(signal);
-    audioEvents.add(signal);
+    if (audible) audioEvents.add(signal);
   }
 }

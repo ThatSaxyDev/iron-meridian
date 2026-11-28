@@ -4,7 +4,7 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 
 ## Start a journey
 
-1. Open **Start campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
+1. Open **Campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
 2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad, then tap **Build**. On a computer, choose the gun and click an empty **+**.
 3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
 4. Watch the raid markers. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
@@ -81,6 +81,6 @@ The campaign includes 12 operations. Your choices at three junctions determine w
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign map** returns to the station where you can resume. Hull damage and some salvage carry forward. At certain stations you can spend salvage on one train repair. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. At certain stations you can spend salvage on one train repair. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
-To start over, open **Campaign map**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.
+To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

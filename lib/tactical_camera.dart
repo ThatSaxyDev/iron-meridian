@@ -1,0 +1,129 @@
+part of 'console_map.dart';
+
+typedef CameraView = ({Offset center, double zoom});
+
+class _CameraMove {
+  _CameraMove(this.start, this.destination, this.duration, this.pullBack);
+
+  final CameraView start;
+  final CameraView Function() destination;
+  final double duration, pullBack;
+  double elapsed = 0;
+
+  CameraView get view {
+    final end = destination();
+    final t = (elapsed / duration).clamp(0.0, 1.0);
+    final ease = t * t * (3 - 2 * t);
+    final arc = 4 * ease * (1 - ease);
+    return (
+      center: Offset.lerp(start.center, end.center, ease)!,
+      zoom: start.zoom + (end.zoom - start.zoom) * ease - pullBack * arc,
+    );
+  }
+}
+
+class TacticalAlert {
+  const TacticalAlert(this.at, this.label, {this.rear = false, this.approach});
+
+  final Offset at;
+  final String label;
+  final bool rear;
+  final RailPath? approach;
+}
+
+extension TacticalChart on ConsoleMap {
+  Iterable<TacticalAlert> get tacticalAlerts sync* {
+    for (final unit in run.contacts) {
+      if (!unit.alive) continue;
+      if (unit.demolitionTarget case final target?) {
+        yield TacticalAlert(target.at, 'Gun targeted');
+      }
+    }
+
+    final columns = run.rearArrivals.toList()
+      ..sort(
+        (a, b) => a.opensIn(run.elapsed).compareTo(b.opensIn(run.elapsed)),
+      );
+    for (final column in columns) {
+      final seconds = column.opensIn(run.elapsed).ceil();
+      yield TacticalAlert(
+        column.entrance.at,
+        seconds == 0 ? 'Rear column entering' : 'Rear column · ${seconds}s',
+        rear: true,
+        approach: column.entrance.path,
+      );
+    }
+    if (run.loadingEntrance case final source?
+        when run.loadingOpensIn != null) {
+      yield TacticalAlert(
+        source.at,
+        'Rear raid · ${run.loadingOpensIn!.ceil()}s',
+        rear: true,
+        approach: source.path,
+      );
+    }
+    if (run.reserveEntrance case final source?
+        when run.reserveOpensIn != null) {
+      yield TacticalAlert(
+        source.at,
+        'Reserve · ${run.reserveOpensIn!.ceil()}s',
+        rear: true,
+        approach: source.path,
+      );
+    }
+    for (final unit in run.contacts) {
+      if (!unit.alive || !unit.rearPursuit) continue;
+      yield TacticalAlert(
+        unit.at,
+        'Rear pursuit',
+        rear: true,
+        approach: unit.route,
+      );
+    }
+    for (final unit in run.contacts) {
+      if (!unit.alive || unit.rearPursuit) continue;
+      yield TacticalAlert(
+        unit.at,
+        run.huntsTrain(unit) ? 'Train hunter' : 'Terminal attacker',
+        approach: unit.route,
+      );
+    }
+    if (run.raidOpensIn case final seconds? when run.raidIndex != null) {
+      final stage = run.raidIndex!;
+      final lanes = run.mission.waves[stage]
+          .contactsOn(bypass: run.bypass)
+          .map((contact) => contact.$2)
+          .toSet();
+      for (final lane in lanes) {
+        if (run.mission.raidEntrances[stage][lane] case final source?) {
+          yield TacticalAlert(
+            source.at,
+            seconds == 0 ? 'Raid entering' : 'Raid in ${seconds.ceil()}s',
+            approach: source.path,
+          );
+        }
+      }
+    }
+  }
+
+  // Compare markers in screen space so a touch is usable at any chart scale.
+  TacticalAlert? alertAt(Offset at) {
+    TacticalAlert? nearest;
+    var best = 25.0;
+    for (final alert in tacticalAlerts) {
+      final distance = (alert.at - at).distance * magnification;
+      if (distance >= best) continue;
+      nearest = alert;
+      best = distance;
+    }
+    return nearest;
+  }
+
+  bool trainAt(Offset at) {
+    final radius = 23 / magnification;
+    if ((run.train.$1 - at).distance < radius) return true;
+    return Operation.coachOffsets.indexed.any(
+      (coach) => (run.coachPose(coach.$1).$1 - at).distance < radius,
+    );
+  }
+}

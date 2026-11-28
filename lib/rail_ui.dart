@@ -1,0 +1,319 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+const consoleBackground = Color(0xff000000);
+const consoleSurface = Color(0xff080808);
+const consoleText = Color(0xfff5f5f5);
+const consoleMuted = Color(0xffb7b7b7);
+const consoleAccent = Color(0xffffffff);
+const consoleDarkInk = Color(0xff080808);
+const consoleTrack = Color(0xff262626);
+const consoleWarning = Color(0xffdedede);
+const consoleDanger = Color(0xffeeeeee);
+
+const consoleKeySurface = Color(0xb8000000);
+
+const consoleTitle = TextStyle(
+  fontFamily: 'Oxanium',
+  fontWeight: FontWeight.w600,
+  color: consoleText,
+  height: 1.04,
+);
+
+class ChartSurface extends StatelessWidget {
+  const ChartSurface({super.key, required this.child, this.density = .68});
+
+  final Widget child;
+  final double density;
+  static final _softFocus = ImageFilter.blur(sigmaX: 2, sigmaY: 2);
+
+  @override
+  Widget build(BuildContext context) => ClipRect(
+    child: BackdropFilter(
+      filter: _softFocus,
+      child: ColoredBox(
+        color: consoleBackground.withValues(alpha: density),
+        child: child,
+      ),
+    ),
+  );
+}
+
+class ConsoleLabel extends StatelessWidget {
+  const ConsoleLabel(
+    this.text, {
+    super.key,
+    this.color = consoleMuted,
+    this.size = 11,
+    this.maxLines = 1,
+  });
+
+  final String text;
+  final Color color;
+  final double size;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    maxLines: maxLines,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      fontFamily: 'Oxanium',
+      fontSize: size,
+      fontWeight: FontWeight.w500,
+      color: color,
+      letterSpacing: 1.15,
+    ),
+  );
+}
+
+class CommandButton extends StatelessWidget {
+  const CommandButton(
+    this.label, {
+    super.key,
+    required this.onPressed,
+    this.icon,
+    this.hint = '',
+    this.primary = false,
+    this.selected = false,
+    this.quiet = false,
+    this.autofocus = false,
+    this.height = 44,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final String hint;
+  final bool primary, selected, quiet, autofocus;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = primary
+        ? consoleDarkInk
+        : selected
+        ? consoleAccent
+        : consoleText;
+    final fill = primary
+        ? consoleAccent.withValues(alpha: .91)
+        : quiet
+        ? Colors.transparent
+        : consoleKeySurface;
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        onPressed: onPressed,
+        autofocus: autofocus,
+        style:
+            TextButton.styleFrom(
+              foregroundColor: ink,
+              backgroundColor: fill,
+              disabledForegroundColor: consoleMuted.withValues(alpha: .62),
+              disabledBackgroundColor: Colors.transparent,
+              minimumSize: Size(44, height),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              shape: const RoundedRectangleBorder(
+                borderRadius: BorderRadius.all(Radius.circular(2)),
+              ),
+              textStyle: const TextStyle(
+                fontFamily: 'Barlow',
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ).copyWith(
+              overlayColor: WidgetStateProperty.resolveWith((states) {
+                final tint = primary ? consoleDarkInk : consoleAccent;
+                if (states.contains(WidgetState.focused)) {
+                  return tint.withValues(alpha: .22);
+                }
+                if (states.contains(WidgetState.hovered)) {
+                  return tint.withValues(alpha: .09);
+                }
+                if (states.contains(WidgetState.pressed)) {
+                  return tint.withValues(alpha: .16);
+                }
+                return null;
+              }),
+            ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 17),
+              const SizedBox(width: 8),
+            ],
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: selected
+                    ? const TextStyle(decoration: TextDecoration.underline)
+                    : null,
+              ),
+            ),
+            if (hint.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ConsoleLabel(
+                hint,
+                size: 10,
+                color: primary ? consoleDarkInk : consoleMuted,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ConsoleReading extends StatelessWidget {
+  const ConsoleReading(
+    this.label,
+    this.value, {
+    super.key,
+    this.progress,
+    this.color = consoleText,
+    this.compact = false,
+  });
+
+  final String label, value;
+  final double? progress;
+  final Color color;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '$label $value',
+    excludeSemantics: true,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ConsoleLabel(label, size: compact ? 9 : 10),
+        const SizedBox(height: 3),
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: consoleTitle.copyWith(
+            fontSize: compact ? 17 : 24,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        if (progress case final fraction?) ...[
+          const SizedBox(height: 6),
+          LinearProgressIndicator(
+            value: fraction.clamp(0.0, 1.0),
+            minHeight: 3,
+            backgroundColor: consoleTrack,
+            color: color,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// The modal state of the chart console. The chart remains the backdrop,
+/// with commands docked along its edge inside the safe area.
+class ConsoleOverlay extends StatelessWidget {
+  const ConsoleOverlay({
+    super.key,
+    required this.label,
+    required this.title,
+    required this.body,
+    this.actions = const [],
+    this.onDismiss,
+  });
+
+  final String label, title;
+  final Widget body;
+  final List<Widget> actions;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      ModalBarrier(
+        color: const Color(0x53000000),
+        dismissible: onDismiss != null,
+        onDismiss: onDismiss,
+        semanticsLabel: onDismiss == null ? null : 'Dismiss $title',
+      ),
+      SafeArea(
+        child: LayoutBuilder(
+          builder: (context, bounds) {
+            final side =
+                bounds.maxWidth >= 570 && bounds.maxWidth >= bounds.maxHeight;
+            final compact = bounds.maxHeight < 470;
+            final width = side
+                ? (bounds.maxWidth * .48).clamp(350.0, 480.0)
+                : bounds.maxWidth;
+            final inset = compact ? 18.0 : 28.0;
+
+            return Align(
+              alignment: side ? Alignment.centerRight : Alignment.bottomCenter,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                child: SizedBox(
+                  width: width,
+                  height: side ? bounds.maxHeight : null,
+                  child: ChartSurface(
+                    key: const ValueKey('console-overlay-panel'),
+                    density: .87,
+                    child: Padding(
+                      padding: EdgeInsets.all(inset),
+                      child: Column(
+                        mainAxisSize: side
+                            ? MainAxisSize.max
+                            : MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ConsoleLabel(label, color: consoleAccent),
+                                  const SizedBox(height: 8),
+                                  Semantics(
+                                    header: true,
+                                    child: Text(
+                                      title,
+                                      style: consoleTitle.copyWith(
+                                        fontSize: compact ? 27 : 37,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 13),
+                                  body,
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (actions.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            Wrap(spacing: 8, runSpacing: 6, children: actions),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    ],
+  );
+}

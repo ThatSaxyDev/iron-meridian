@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'contact_projection.dart';
 
+const _travelPerLoop = 112.0;
+const _wheelRadiansPerLoop = 5 * 2 * math.pi;
+const _wheelRadius = _travelPerLoop / _wheelRadiansPerLoop;
+
 class MenuTrain extends StatefulWidget {
   const MenuTrain({super.key});
 
@@ -51,12 +55,12 @@ class _MenuTrainState extends State<MenuTrain>
 class _RailShot {
   _RailShot(Size viewport)
     : center = Offset(
-        viewport.width * (viewport.width >= 820 ? .73 : .57),
-        viewport.height * (viewport.width >= 820 ? .56 : .27),
+        viewport.width * (viewport.width >= 820 ? .72 : .56),
+        viewport.height * (viewport.width >= 820 ? .54 : .27),
       ),
       assembly = Size(
         math.min(
-          viewport.width * (viewport.width >= 820 ? .60 : 1.02),
+          viewport.width * (viewport.width >= 820 ? .64 : 1.04),
           viewport.height * 1.12,
         ),
         viewport.height * (viewport.width >= 820 ? .64 : .40),
@@ -93,7 +97,7 @@ class _Night extends CustomPainter {
       Offset.zero & size,
       Paint()
         ..shader = const RadialGradient(
-          colors: [Color(0xff152629), Color(0xff091416), Color(0xff000000)],
+          colors: [Color(0xff272727), Color(0xff101010), Color(0xff000000)],
           stops: [0, .55, 1],
         ).createShader(rect),
     );
@@ -113,7 +117,7 @@ class _Track extends CustomPainter {
     if (shot.scale <= 0) return;
     // This camera travels at the locomotive's speed. Rail fixtures pass under
     // the wheelsets in the same projection as the locomotive mesh.
-    final distance = animation.value * 112;
+    final distance = animation.value * _travelPerLoop;
     final reach = size.longestSide / shot.scale * 1.5;
     final bed = Path()
       ..addPolygon([
@@ -122,9 +126,9 @@ class _Track extends CustomPainter {
         shot.project(reach, 16),
         shot.project(-reach, 16),
       ], true);
-    canvas.drawPath(bed, Paint()..color = const Color(0x92141e20));
+    canvas.drawPath(bed, Paint()..color = const Color(0x92181818));
     final ties = Paint()
-      ..color = const Color(0xff344b4e)
+      ..color = const Color(0xff3f3f3f)
       ..strokeWidth = math.max(1, shot.scale * .44);
     final first = ((-reach + distance) / 7).floor();
     final last = ((reach + distance) / 7).ceil();
@@ -133,7 +137,7 @@ class _Track extends CustomPainter {
       canvas.drawLine(shot.project(along, -13), shot.project(along, 13), ties);
     }
     final rail = Paint()
-      ..color = const Color(0xff6f9292)
+      ..color = const Color(0xff898989)
       ..strokeWidth = math.max(1.1, shot.scale * .3);
     for (final lateral in [-8.0, 8.0]) {
       canvas.drawLine(
@@ -151,9 +155,9 @@ class _Track extends CustomPainter {
         reach,
         distance * .36,
         side * 40.0,
-        const Color(0xff142527),
+        const Color(0xff202020),
         .11,
-        112 * .36,
+        _travelPerLoop * .36,
       );
       _embankment(
         canvas,
@@ -161,9 +165,9 @@ class _Track extends CustomPainter {
         reach,
         distance * .75,
         side * 26.0,
-        const Color(0xff253c3e),
+        const Color(0xff323232),
         .16,
-        112 * .75,
+        _travelPerLoop * .75,
       );
     }
   }
@@ -237,7 +241,7 @@ class _Train extends CustomPainter {
       beam,
       Paint()
         ..shader = LinearGradient(
-          colors: const [Color(0x41ffc56f), Color(0x00ffc56f)],
+          colors: const [Color(0x3fe8e8e8), Color(0x00e8e8e8)],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ).createShader(beam.getBounds()),
@@ -254,7 +258,7 @@ class _Train extends CustomPainter {
       driveOut: false,
       hit: false,
       jamOut: false,
-      tint: const Color(0xffb6d6d3),
+      tint: const Color(0xffd5d5d5),
     );
     canvas.restore();
     for (final offset in [-6.0, 6.0]) {
@@ -262,7 +266,7 @@ class _Train extends CustomPainter {
       canvas.drawCircle(
         lamp,
         math.max(1.2, shot.scale * .46),
-        Paint()..color = const Color(0xffffd394),
+        Paint()..color = const Color(0xfffafafa),
       );
     }
   }
@@ -281,22 +285,22 @@ class _Wheelsets extends CustomPainter {
     final shot = _RailShot(size);
     if (shot.scale < 1) return;
     final rim = Paint()
-      ..color = const Color(0xb592b6b4)
+      ..color = const Color(0xb5adadad)
       ..style = PaintingStyle.stroke
       ..strokeWidth = .8;
-    final hub = Paint()..color = const Color(0xff638182);
-    final rotation = animation.value * 10 * math.pi;
+    final hub = Paint()..color = const Color(0xff797979);
+    // At the bottom of the wheel, the rim travels with the receding rail.
+    final rotation = -animation.value * _wheelRadiansPerLoop;
     for (final axle in [-36.0, -25.0, 22.0, 33.0]) {
       const outside = 10.7;
-      const radius = 3.5;
       final center = shot.project(axle, outside, 3.1);
       final circle = Path()
         ..addPolygon([
           for (var edge = 0; edge < 16; edge++)
             shot.project(
-              axle + math.cos(edge * math.pi / 8) * radius,
+              axle + math.cos(edge * math.pi / 8) * _wheelRadius,
               outside,
-              3.1 + math.sin(edge * math.pi / 8) * radius,
+              3.1 + math.sin(edge * math.pi / 8) * _wheelRadius,
             ),
         ], true);
       canvas.drawPath(circle, rim);
@@ -305,9 +309,9 @@ class _Wheelsets extends CustomPainter {
         canvas.drawLine(
           center,
           shot.project(
-            axle + math.cos(angle) * radius,
+            axle + math.cos(angle) * _wheelRadius,
             outside,
-            3.1 + math.sin(angle) * radius,
+            3.1 + math.sin(angle) * _wheelRadius,
           ),
           rim,
         );
@@ -333,11 +337,11 @@ class _TextShade extends CustomPainter {
           begin: wide ? Alignment.centerLeft : Alignment.bottomCenter,
           end: wide ? Alignment.centerRight : Alignment.topCenter,
           colors: const [
-            Color(0xfb000000),
-            Color(0xf0000000),
+            Color(0xff000000),
+            Color(0xe6000000),
             Color(0x00000000),
           ],
-          stops: wide ? const [0, .23, .53] : const [0, .41, .68],
+          stops: wide ? const [0, .27, .58] : const [0, .35, .71],
         ).createShader(rect),
     );
   }

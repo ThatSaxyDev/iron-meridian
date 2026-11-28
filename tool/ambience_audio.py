@@ -38,31 +38,46 @@ def write(name, samples):
 
 
 def machinery_bed():
-    duration = 24
-    count = RATE * duration
-    noise = colored_noise(count, 29, .008, .035)
-    events = [(2.4, 1.0), (8.8, .62), (14.3, .86), (19.8, .56)]
-    for index, (air, room) in enumerate(noise):
+    duration = 32
+    for index in range(RATE * duration):
         t = index / RATE
-        swell = .68 + .15 * sine(2 / duration, t) + .11 * sine(5 / duration, t, 1.8)
-        fan = .87 + .13 * sine(30 / duration, t, .3)
-        body = (
-            .086 * sine(43, t, .50 * sine(4 / duration, t))
-            + .048 * sine(57, t, 1.9)
-            + .042 * sine(86, t, .25 * sine(3 / duration, t))
+        load = sine(2 / duration, t, .8)
+        drift = sine(3 / duration, t, 1.7)
+        # A loaded transformer and a distant shaft, voiced into the phone's
+        # useful range. The fundamentals stay present throughout the cycle.
+        transformer = (
+            .058 * sine(72.5, t)
+            + .124 * sine(145, t, .20 * load)
+            + .063 * sine(217.5, t, .45 + .15 * drift)
+            + .026 * sine(290, t, 1.7)
+            + .011 * sine(362.5, t, 2.4)
         )
-        room_tone = .022 * sine(131, t, 2) + .016 * sine(173, t, 2.8)
-        impacts = 0.0
-        for start, weight in events:
-            ago = (t - start) % duration
-            if ago < 1.7:
-                envelope = min(1, ago * 70) * math.exp(-3.8 * ago)
-                tail = min(1, (1.7 - ago) * 20)
-                impacts += weight * envelope * tail * (
-                    .057 * sine(63, ago) + .030 * sine(151, ago, 1.5)
-                    + .018 * sine(307, ago) + room * .2
-                )
-        yield (body * fan + room_tone + air * .91 + room * .31) * swell + impacts
+        shaft = (
+            .031 * sine(96, t, .18 * drift)
+            + (.023 + .004 * load) * sine(192, t, 1.9 + .23 * load)
+            + .009 * sine(288, t, .37)
+        )
+        yield transformer * (.92 + .035 * load) + shaft
+
+
+def rail_motion():
+    for index in range(RATE * 4):
+        t = index / RATE
+        joint = t % .5
+        def strike(age, frequency):
+            if age < 0 or age > .18:
+                return 0
+            ramp = min(1, age * 290, (.18 - age) * 50)
+            return ramp * math.exp(-age * 30) * (
+                .115 * sine(frequency, age)
+                + .083 * sine(193, age)
+                + .040 * sine(392, age, .8)
+            )
+        wheels = strike(joint, 87) + .64 * strike(joint - .115, 108)
+        wheels += .24 * strike(joint - .235, 131)
+        motor = .095 * sine(68, t, .14 * sine(2, t)) + .049 * sine(136, t)
+        motor += .025 * sine(204, t, .5) + .014 * sine(272, t)
+        yield motor + wheels
 
 
 def swivel_motor():
@@ -80,3 +95,4 @@ def swivel_motor():
 if __name__ == "__main__":
     write("machine_ambience", machinery_bed())
     write("turret_swivel", swivel_motor())
+    write("traction", rail_motion())

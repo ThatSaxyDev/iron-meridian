@@ -31,6 +31,28 @@ void main() {
     },
   );
 
+  test('construction, refit and recovery emit distinct field cues', () {
+    final run = Operation(supplies: 180);
+    expect(run.place(0, Gun.repeater), isTrue);
+    expect(run.upgrade(0), isTrue);
+    run.recover(0);
+    run.dispatch();
+    expect(run.audioEvents.map((event) => event.cue), [
+      Cue.build,
+      Cue.upgrade,
+      Cue.recover,
+      Cue.dispatch,
+    ]);
+    final exposed = Operation(hull: 1)..dispatch();
+    exposed.trainHull = 0;
+    exposed.tick(.02);
+    exposed.tick(.02);
+    expect(
+      exposed.audioEvents.where((event) => event.cue == Cue.defeat),
+      hasLength(1),
+    );
+  });
+
   test('upgrades spend salvage and affect the shot at firing time', () {
     final run = Operation(supplies: 150)
       ..place(0, Gun.repeater)
@@ -50,11 +72,20 @@ void main() {
     run.tick(.001);
     final shot = run.rounds.single;
     expect(shot.damageScale, 1.25);
+    expect(shot.mark, 2);
+    final fire = run.effects.singleWhere(
+      (effect) => effect.cue == Cue.repeater,
+    );
+    expect(fire.mark, 2);
+    expect(fire.heading, shot.bearing);
     expect(run.upgrade(0), isTrue);
     expect(run.upgrade(0), isFalse);
     expect(tower.range, closeTo(145 * 1.16, .001));
     step(run, .25);
     expect(target.hp, Contact.armor.hp - 3 * 1.25);
+    final impact = run.effects.singleWhere((effect) => effect.cue == Cue.hit);
+    expect(impact.gun, Gun.repeater);
+    expect(impact.from, tower.at);
     expect(run.salvage, 45);
     run.recover(0);
     expect(run.salvage, 45 + tower.resale);
@@ -219,9 +250,33 @@ void main() {
         (event) => event.cue == Cue.trainHit,
       );
       expect(impact.from, isNotNull);
+      expect(impact.coachIndex, 0);
       expect(impact.at.dy, closeTo(run.trainTarget.dy, 1));
     },
   );
+
+  test('rear pursuit reports a hit on the last wagon', () {
+    final run = Operation(mission: switchyard)..dispatch();
+    run.distance = 325;
+    final rear = run.coachPose(1).$1;
+    final enemy =
+        Bogey(
+            816,
+            Lane.upper,
+            Contact.interceptor,
+            rearRailDistance: run.distance - Operation.coachOffsets.last - 35,
+          )
+          ..pursuit = rear - const Offset(35, 0)
+          ..windup = prefire - .005;
+    run.contacts.add(enemy);
+    run.tick(.016);
+    final impact = run.effects.singleWhere(
+      (effect) => effect.cue == Cue.trainHit,
+    );
+    expect(impact.coachIndex, 1);
+    expect(impact.at, run.coachPose(1).$1);
+    expect(run.trainHull, maxTrainHull - 8);
+  });
 
   test('an undefended train can be disabled before the gate falls', () {
     final run = Operation()..dispatch();
@@ -229,6 +284,23 @@ void main() {
     expect(run.phase, Phase.lost);
     expect(run.trainHull, 0);
     expect(run.integrity, greaterThan(0));
+  });
+
+  test('train braking and docking send distinct audio cues', () {
+    final run = Operation(mission: switchyard)..dispatch();
+    run.speed = run.driveLimit;
+    run.audioEvents.clear();
+    run.transfer(Power.guns);
+    expect(run.audioEvents.map((event) => event.cue), [Cue.railBrake]);
+
+    run.distance = run.track.total - .1;
+    run.tick(.02);
+    run.tick(.02);
+    expect(run.docked, isTrue);
+    expect(
+      run.audioEvents.where((event) => event.cue == Cue.railStop),
+      hasLength(1),
+    );
   });
 
   test('a turret takes the shortest swivel while Weapons is offline', () {

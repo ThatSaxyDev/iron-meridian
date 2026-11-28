@@ -22,8 +22,8 @@ Run `flutter analyze` and `flutter test` from this directory. The tests
 exercise both full campaign routes, save migration, combat rules, trackpad controls, and phone gestures.
 
 The terrain contours, route drawing, and tactical marks are drawn in Flame.
-The traction, floodgate, mortar and arc sounds are original and reproducible with `tool/engine_audio.py`.
-The remaining WAVs are bundled in `assets/audio/`. See [audio credits](AUDIO_CREDITS.md).
+The bundled sounds are rendered with Lumina SFX. See [audio credits](AUDIO_CREDITS.md)
+for the palette, source recordings, and regeneration command.
 
 The launcher artwork is in `art/launcher.png`. With Pillow installed, run
 `python3 tool/launcher_art.py` to regenerate the platform icons.

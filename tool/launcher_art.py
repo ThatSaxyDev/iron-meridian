@@ -37,7 +37,8 @@ def android_foreground(image):
 
 def main():
     with Image.open(PROJECT / "art/launcher.png") as source:
-        artwork = source.convert("RGB").resize((SIZE, SIZE), RESAMPLE)
+        # Pack neutral values as opaque RGB for the iOS asset catalog.
+        artwork = source.convert("L").convert("RGB").resize((SIZE, SIZE), RESAMPLE)
 
     mac = PROJECT / "macos/Runner/Assets.xcassets/AppIcon.appiconset"
     tile = mac_tile(artwork)

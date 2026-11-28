@@ -13,6 +13,8 @@ class MachineProjection {
     model.shell(3, 0, 19, 81, 23, 17, 6);
     model.shell(-32, 0, 19, 28, 25, 22, 4);
     model.shell(43, 0, 13, 28, 24, 16, 9);
+    model.shell(49, 0, 9, 17, 25, 6, 4);
+    model.shell(-33, 0, 31, 28, 24, 3, 3);
     model.shell(35, 0, 25, 21, 20, 12, 7);
     model.shell(46, 0, 24, 8, 18, 5, 3, electronics: true);
     model.shell(-18, 0, 31, 29, 18, 7, 3);
@@ -33,7 +35,7 @@ class MachineProjection {
     return MachineProjection._(model.faces, 140);
   }
 
-  factory MachineProjection.gun(Gun gun) {
+  factory MachineProjection.gun(Gun gun, {int mark = 1}) {
     final frame = _Shape();
     frame.shell(0, 0, 0, 35, 30, 7, 5, drive: true);
     frame.shell(0, 0, 8, 23, 20, 5, 5);
@@ -67,58 +69,25 @@ class MachineProjection {
         }
         frame.shell(21, 0, 23, 4, 6, 4, 1);
     }
-    return MachineProjection._(frame.faces);
-  }
-
-  factory MachineProjection.contact(Contact kind) {
-    final frame = _Shape();
-    switch (kind) {
-      case Contact.scout:
-        frame.shell(-3, 0, 8, 29, 17, 8, 5);
-        frame.shell(2, 0, 15, 18, 13, 7, 4);
-        for (final side in [-1, 1]) {
-          frame.shell(-5, side * 10, 5, 27, 6, 8, 2, drive: true);
-          frame.shell(12, side * 5, 13, 13, 3, 3, .7);
-        }
-      case Contact.interceptor:
-        frame.shell(-3, 0, 13, 26, 16, 10, 5);
-        frame.shell(7, 0, 17, 16, 10, 7, 4);
-        frame.shell(14, 0, 22, 19, 5, 5, 1.5);
-        frame.shell(24, 0, 22, 6, 7, 6, 2);
-        for (final side in [-1, 1]) {
-          frame.shell(-12, side * 8, 11, 12, 10, 8, 3);
-          frame.shell(-9, side * 13, 8, 11, 6, 8, 2, drive: true);
-          frame.shell(2, side * 17, 4, 17, 6, 7, 2, drive: true);
-          frame.shell(7, side * 17, 0, 16, 8, 3, 2, drive: true);
-          frame.shell(-16, side * 8, 16, 7, 7, 5, 2);
-        }
-      case Contact.jammer:
-        frame.shell(0, 0, 7, 33, 20, 9, 5);
-        for (final side in [-1, 1]) {
-          frame.shell(-2, side * 11, 2, 29, 6, 7, 2, drive: true);
-          frame.shell(-10, side * 5, 19, 2, 2, 13, .5, electronics: true);
-          frame.shell(-10, side * 5, 25, 5, 5, 3, 1, electronics: true);
-        }
-        frame.shell(-1, 0, 15, 16, 13, 6, 3);
-        frame.shell(1, 0, 20, 7, 13, 3, 2, electronics: true);
-      case Contact.demolition:
-        frame.shell(-6, 0, 8, 34, 22, 9, 4);
-        frame.shell(4, 0, 16, 23, 16, 8, 3);
-        frame.shell(16, 0, 20, 22, 8, 7, 2);
-        frame.shell(27, 0, 20, 6, 10, 9, 2);
-        for (final side in [-1, 1]) {
-          frame.shell(-2, side * 12, 4, 32, 7, 8, 2, drive: true);
-          frame.shell(-13, side * 7, 17, 13, 6, 7, 2);
-        }
-      case Contact.armor:
-        frame.shell(-3, 0, 10, 39, 25, 12, 6);
-        frame.shell(0, 0, 18, 28, 19, 9, 5);
-        frame.shell(7, 0, 25, 19, 14, 6, 4);
-        for (final side in [-1, 1]) {
-          frame.shell(-1, side * 14, 5, 37, 9, 9, 3, drive: true);
-          frame.shell(17, side * 5, 22, 21, 4, 4, 1);
-          frame.shell(26, side * 5, 22, 6, 6, 6, 1.5);
-        }
+    if (mark > 1) {
+      for (final side in [-1, 1]) {
+        frame.shell(-11, side * 13, 13, 12, 6, 5, 2);
+      }
+    }
+    if (mark == 3) {
+      switch (gun) {
+        case Gun.repeater:
+          frame.shell(-8, 11, 18, 18, 8, 8, 2);
+        case Gun.lance:
+          frame.shell(-12, 0, 24, 13, 15, 8, 3, electronics: true);
+        case Gun.mortar:
+          frame.shell(-9, 0, 24, 13, 23, 7, 3);
+          frame.shell(9, 0, 33, 16, 15, 5, 4);
+        case Gun.arc:
+          for (final side in [-1, 1]) {
+            frame.shell(-6, side * 11, 23, 14, 7, 8, 2, electronics: true);
+          }
+      }
     }
     return MachineProjection._(frame.faces);
   }
