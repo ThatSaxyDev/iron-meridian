@@ -1,4 +1,4 @@
-# How to play Iron Meridian
+# How to play Iron Freight
 
 Deliver the Aster relay core across the continent. The train follows the rails on its own. You command the defenses, decide where to spend salvage, and switch power between the train and its heavy guns. A leg ends in defeat if the train's hull or the terminal's integrity reaches zero.
 

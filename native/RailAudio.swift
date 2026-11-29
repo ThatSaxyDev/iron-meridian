@@ -28,7 +28,7 @@ final class RailAudio: NSObject {
   }
 
   func register(_ messenger: FlutterBinaryMessenger) {
-    let channel = FlutterMethodChannel(name: "dev.ironmeridian/rail_audio", binaryMessenger: messenger)
+    let channel = FlutterMethodChannel(name: "dev.ironfreight/rail_audio", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self else { return result(FlutterMethodNotImplemented) }
       self.handle(call, result: result)

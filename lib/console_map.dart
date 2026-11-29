@@ -1500,7 +1500,7 @@ class ConsoleMap extends FlameGame {
           ? 'BERTHING'
           : mission == saltland
           ? 'EVAC 07'
-          : 'MERIDIAN',
+          : 'FREIGHT',
       marker +
           Offset(run.trainProgress < .06 ? 34 : 0, 12 + 12 / magnification),
       color: tint,

@@ -1,4 +1,4 @@
-"""Synthesize the seamless machinery bed and turret drive for Iron Meridian."""
+"""Synthesize the seamless machinery bed and turret drive for Iron Freight."""
 
 import math
 import random

@@ -1,4 +1,4 @@
-# Iron Meridian — Game plan
+# Iron Freight — Game plan
 
 **Status** — First campaign slice in playtest. Timing, scale, and scoring targets below are starting points.
 

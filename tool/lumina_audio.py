@@ -1,4 +1,4 @@
-"""Build Iron Meridian’s production sound palette with Lumina SFX."""
+"""Build Iron Freight’s production sound palette with Lumina SFX."""
 
 import argparse
 import hashlib
@@ -182,7 +182,7 @@ def main():
     parser.add_argument("studio", type=Path, help="Installed Lumina SFX skill directory")
     args = parser.parse_args()
     studio = args.studio.expanduser().resolve()
-    with tempfile.TemporaryDirectory(prefix="iron-meridian-lumina-") as temp:
+    with tempfile.TemporaryDirectory(prefix="iron-freight-lumina-") as temp:
         stage = Path(temp)
         provenance = render(studio, stage)
         AUDIO.mkdir(parents=True, exist_ok=True)

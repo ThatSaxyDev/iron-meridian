@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_meridian/operation.dart';
+import 'package:iron_freight/operation.dart';
 
 Bogey contact(int id, Contact type, Offset at) => Bogey(
   id,

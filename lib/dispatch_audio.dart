@@ -10,7 +10,7 @@ import 'operation.dart';
 import 'spatial_audio.dart';
 
 final _nativeAudio = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
-const _mixer = MethodChannel('dev.ironmeridian/rail_audio');
+const _mixer = MethodChannel('dev.ironfreight/rail_audio');
 const _audioDirectory = 'rail_audio';
 
 enum ConsoleSound { open, close, select, plot, hold, resume }

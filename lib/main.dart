@@ -38,7 +38,7 @@ Future<void> main() async {
   } catch (error) {
     debugPrint('Campaign checkpoint unavailable: $error');
   }
-  runApp(IronMeridian(initialProgress: saved, prefs: prefs));
+  runApp(IronFreight(initialProgress: saved, prefs: prefs));
 }
 
 bool get _nativeMobile =>
@@ -46,10 +46,11 @@ bool get _nativeMobile =>
     (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.android);
 
+// Keep existing checkpoints readable after the title change.
 const _campaignKey = 'iron_meridian.campaign.v1';
 
-class IronMeridian extends StatelessWidget {
-  const IronMeridian({
+class IronFreight extends StatelessWidget {
+  const IronFreight({
     super.key,
     required this.initialProgress,
     required this.prefs,
@@ -60,7 +61,7 @@ class IronMeridian extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Iron Meridian',
+      title: 'Iron Freight',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(brightness: Brightness.dark, fontFamily: consoleUiFont)
           .copyWith(

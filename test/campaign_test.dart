@@ -1,4 +1,4 @@
-import 'package:iron_meridian/campaign_front.dart';
+import 'package:iron_freight/campaign_front.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:io' show Platform;
@@ -8,11 +8,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'dart:math' as math;
 
-import 'package:iron_meridian/campaign_progress.dart';
-import 'package:iron_meridian/main.dart';
+import 'package:iron_freight/campaign_progress.dart';
+import 'package:iron_freight/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:iron_meridian/console_map.dart';
-import 'package:iron_meridian/operation.dart';
+import 'package:iron_freight/console_map.dart';
+import 'package:iron_freight/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -26,10 +26,10 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     final release = Future.value(
       PackageInfo(
-        appName: 'Iron Meridian',
-        packageName: 'dev.ironmeridian.blockSection',
-        version: '0.2.4',
-        buildNumber: '29',
+        appName: 'Iron Freight',
+        packageName: 'space.kiishi.meridian',
+        version: '1.0.0',
+        buildNumber: '1',
       ),
     );
     final footer = find.byKey(const ValueKey('main-menu-build'));
@@ -56,8 +56,10 @@ void main() {
         ),
       );
       await tester.pump();
+      expect(find.text('IRON\nFREIGHT'), findsOneWidget);
+      expect(find.bySemanticsLabel('Iron Freight'), findsOneWidget);
       expect(footer, findsOneWidget);
-      expect(find.bySemanticsLabel('Version 0.2.4, build 29'), findsOneWidget);
+      expect(find.bySemanticsLabel('Version 1.0.0, build 1'), findsOneWidget);
       final bounds = tester.getRect(footer);
       expect(bounds.left, greaterThanOrEqualTo(padding.left));
       expect(bounds.right, lessThan(screen.width - padding.right));
@@ -83,7 +85,7 @@ void main() {
   testWidgets('campaign keeps the menu score playing until deployment', (
     tester,
   ) async {
-    const channel = MethodChannel('dev.ironmeridian/rail_audio');
+    const channel = MethodChannel('dev.ironfreight/rail_audio');
     final messenger = tester.binding.defaultBinaryMessenger;
     final gains = <double>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
@@ -98,7 +100,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
     await tester.pumpWidget(
-      IronMeridian(
+      IronFreight(
         initialProgress: initialCampaign,
         prefs: _CampaignTestPreferences(),
       ),

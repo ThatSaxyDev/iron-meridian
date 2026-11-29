@@ -1,4 +1,4 @@
-"""Export Iron Meridian's launcher artwork for macOS, iOS, Android, and web."""
+"""Export Iron Freight's launcher artwork for macOS, iOS, Android, and web."""
 
 import json
 from pathlib import Path

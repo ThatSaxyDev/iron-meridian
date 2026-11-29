@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_meridian/startup.dart';
+import 'package:iron_freight/startup.dart';
 
 void main() {
   testWidgets('starts on black with Flame, then godKiishi, then the menu', (

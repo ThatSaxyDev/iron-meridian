@@ -1,4 +1,4 @@
-"""Render the original Iron Meridian title theme to game-ready stereo PCM."""
+"""Render the original Iron Freight title theme to game-ready stereo PCM."""
 
 from array import array
 import math

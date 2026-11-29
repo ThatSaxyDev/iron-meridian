@@ -1,7 +1,7 @@
-name: iron_meridian
-description: Iron Meridian, a continental rail defense game.
+name: iron_freight
+description: Iron Freight, a continental rail defense game.
 publish_to: none
-version: 0.2.4+31
+version: 1.0.0+1
 environment:
   sdk: ^3.13.0
 dependencies:

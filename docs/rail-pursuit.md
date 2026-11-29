@@ -1,6 +1,6 @@
 # Rail pursuit and route construction
 
-Iron Meridian uses one chart for two fronts. Road contacts approach on the red lanes. On marked raids, hostile consists enter the rail network and put the cleared line back in play. All four rail stock types use the existing contact hull curve, weapon damage, powered guns, salvage, and targeting.
+Iron Freight uses one chart for two fronts. Road contacts approach on the red lanes. On marked raids, hostile consists enter the rail network and put the cleared line back in play. All four rail stock types use the existing contact hull curve, weapon damage, powered guns, salvage, and targeting.
 
 ## What each rail enemy changes
 

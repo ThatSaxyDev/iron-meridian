@@ -1,6 +1,6 @@
 # Launcher artwork
 
-`launcher.png` is the approved monochrome edit of Iron Meridian's painted
+`launcher.png` is the approved monochrome edit of Iron Freight's painted
 locomotive artwork. The three-quarter composition keeps the wheels, rails,
 wedge and cab visible at small sizes. The launcher palette uses deep neutral
 blacks and white steel highlights.

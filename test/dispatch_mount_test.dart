@@ -1,8 +1,8 @@
-import 'package:iron_meridian/campaign_progress.dart';
-import 'package:iron_meridian/console_map.dart';
-import 'package:iron_meridian/dispatch_audio.dart';
-import 'package:iron_meridian/main.dart';
-import 'package:iron_meridian/operation.dart';
+import 'package:iron_freight/campaign_progress.dart';
+import 'package:iron_freight/console_map.dart';
+import 'package:iron_freight/dispatch_audio.dart';
+import 'package:iron_freight/main.dart';
+import 'package:iron_freight/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';

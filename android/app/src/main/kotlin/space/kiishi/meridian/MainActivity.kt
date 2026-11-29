@@ -1,4 +1,4 @@
-package dev.ironmeridian.block_section
+package space.kiishi.meridian
 
 import io.flutter.embedding.android.FlutterActivity
 

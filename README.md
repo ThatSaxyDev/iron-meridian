@@ -1,4 +1,4 @@
-# Iron Meridian
+# Iron Freight
 
 A continental rail-defense game built with Flutter and Flame. Deliver the Aster
 relay core across nine operations chosen from twelve. The campaign map keeps
@@ -6,7 +6,7 @@ your route, hull, and salvage. Saltland Training is available from the main menu
 
 ## Play
 
-See [How to play Iron Meridian](HOW_TO_PLAY.md) for campaign and combat instructions on desktop and mobile.
+See [How to play Iron Freight](HOW_TO_PLAY.md) for campaign and combat instructions on desktop and mobile.
 
 ## Run
 

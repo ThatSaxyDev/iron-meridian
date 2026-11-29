@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:iron_meridian/console_map.dart';
-import 'package:iron_meridian/operation.dart';
+import 'package:iron_freight/console_map.dart';
+import 'package:iron_freight/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 

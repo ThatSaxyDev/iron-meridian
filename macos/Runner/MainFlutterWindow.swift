@@ -13,7 +13,7 @@ class MainFlutterWindow: NSWindow {
                          y: area.midY - min(800, area.height) / 2,
                          width: min(1280, area.width), height: min(800, area.height)),
                   display: true)
-    self.title = "Iron Meridian"
+    self.title = "Iron Freight"
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     railAudio.register(flutterViewController.engine.binaryMessenger)

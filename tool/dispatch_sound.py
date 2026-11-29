@@ -1,4 +1,4 @@
-"""Build Iron Meridian's event sounds and an optional listening reel (FFmpeg)."""
+"""Build Iron Freight's event sounds and an optional listening reel (FFmpeg)."""
 
 import argparse
 import math

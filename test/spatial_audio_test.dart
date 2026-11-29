@@ -2,9 +2,9 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_meridian/dispatch_audio.dart';
-import 'package:iron_meridian/operation.dart';
-import 'package:iron_meridian/spatial_audio.dart';
+import 'package:iron_freight/dispatch_audio.dart';
+import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/spatial_audio.dart';
 
 ChartListener listener(Offset center, {double zoom = 5}) => ChartListener(
   center: center,
@@ -60,7 +60,7 @@ void main() {
   test(
     'playing tails and moving units respond to the camera on Apple',
     () async {
-      const channel = MethodChannel('dev.ironmeridian/rail_audio');
+      const channel = MethodChannel('dev.ironfreight/rail_audio');
       final calls = <MethodCall>[];
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

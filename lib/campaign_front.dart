@@ -90,13 +90,13 @@ class CampaignFront extends StatelessWidget {
                             children: [
                               Semantics(
                                 header: true,
-                                label: 'Iron Meridian',
+                                label: 'Iron Freight',
                                 excludeSemantics: true,
                                 child: FittedBox(
                                   alignment: Alignment.centerLeft,
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    'IRON\nMERIDIAN',
+                                    'IRON\nFREIGHT',
                                     style: consoleTitle.copyWith(
                                       fontSize:
                                           (desktop

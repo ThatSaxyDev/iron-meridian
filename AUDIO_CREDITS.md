@@ -1,4 +1,4 @@
-# Iron Meridian audio
+# Iron Freight audio
 
 The game ships the Lumina SFX palette in `assets/rail_audio/`. The palette
 covers console feedback, weapons and impacts, railway events, operation alerts
@@ -27,7 +27,7 @@ cues. The mixer plays repeated combat sounds with alternating takes, distance
 attenuation and lower background gain during important railway events.
 
 `python3 tool/dispatch_sound.py` regenerates the event WAVs from the sources below
-using FFmpeg. Add `--review /tmp/iron-meridian-audio.wav` to export a listening reel
+using FFmpeg. Add `--review /tmp/iron-freight-audio.wav` to export a listening reel
 at representative game gains. The machinery bed, turret swivel and traction
 loops are generated separately using `python3 tool/ambience_audio.py`. The runtime
 rail brake and stop cues are owned by `dispatch_sound.py`.

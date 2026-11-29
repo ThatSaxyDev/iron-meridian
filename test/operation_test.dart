@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:iron_meridian/operation.dart';
+import 'package:iron_freight/operation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void step(Operation run, double duration) {
