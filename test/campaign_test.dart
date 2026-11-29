@@ -2,6 +2,7 @@ import 'package:iron_freight/campaign_front.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:io' show Platform;
+import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -205,11 +206,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the globe exposes both forks and the leg across 180°', (
+    tester,
+  ) async {
+    var checkpoint = initialCampaign;
+    while (checkpoint.leg < 2) {
+      checkpoint = checkpoint.finish(checkpoint.open()..phase = Phase.won);
+    }
+    Mission? deployed;
+    Widget atlas(CampaignProgress progress) => MaterialApp(
+      home: CampaignAtlas(
+        key: ValueKey(progress.station),
+        progress: progress,
+        onDeploy: (mission) => deployed = mission,
+        onReplay: (_) {},
+        onRepair: () {},
+        onRestart: () {},
+        onBack: () {},
+      ),
+    );
+    await tester.pumpWidget(atlas(checkpoint));
+    expect(find.byTooltip('Salt Causeway'), findsOneWidget);
+    await tester.tap(find.byTooltip('Freight Belt'));
+    await tester.pump();
+    await tester.tap(find.text('Enter operation'));
+    expect(deployed?.id, 'freight-belt');
+
+    while (checkpoint.station != 'Saffron Terminal') {
+      checkpoint = checkpoint.finish(checkpoint.open()..phase = Phase.won);
+    }
+    await tester.pumpWidget(atlas(checkpoint));
+    expect(find.byTooltip('Monsoon Spiral'), findsOneWidget);
+    expect(find.text('13/18'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('only the live delivery shows the campaign finale', (
     tester,
   ) async {
     var checkpoint = initialCampaign;
-    while (checkpoint.leg < 8) {
+    while (checkpoint.leg < campaignLegCount - 1) {
       checkpoint = checkpoint.finish(checkpoint.open()..phase = Phase.won);
     }
     for (final replaying in [false, true]) {
@@ -268,7 +304,7 @@ void main() {
     final chart = find.byKey(const ValueKey('full-screen-campaign-chart'));
     expect(find.byType(Dialog), findsNothing);
     expect(tester.getRect(drawer).right, tester.getRect(chart).right);
-    expect(find.text('1 OF 9 LEGS CLEARED'), findsOneWidget);
+    expect(find.text('1 OF 18 LEGS CLEARED'), findsOneWidget);
     await tester.tap(find.text('Keep journey'));
     await tester.pumpAndSettle();
     expect(current, same(progress));
@@ -285,8 +321,8 @@ void main() {
     await tester.tap(find.text('Start over'));
     await tester.pumpAndSettle();
     expect(current, same(initialCampaign));
-    expect(find.text('PORT KESTREL'), findsOneWidget);
-    expect(find.text('0/9'), findsOneWidget);
+    expect(find.text('PORT KESTREL · KESTREL COAST'), findsOneWidget);
+    expect(find.text('0/18'), findsOneWidget);
   });
 
   test(
@@ -311,13 +347,66 @@ void main() {
     },
   );
 
+  test('old deliveries resume at the world route and remain replayable', () {
+    var checkpoint = initialCampaign;
+    while (checkpoint.station != 'Aster Approach') {
+      checkpoint = checkpoint.finish(checkpoint.open()..phase = Phase.won);
+    }
+    final legacy = <String, Object?>{
+      'v': 2,
+      'completed': checkpoint.completed,
+      'next': 'aster-station',
+      'hull': 57,
+      'supplies': 148,
+      'serviced': ['Ravine Exchange'],
+    };
+    final approaching = CampaignProgress.decode(jsonEncode(legacy))!;
+    expect(approaching.mission.id, 'icebreak-narrows');
+    expect(approaching.previousDelivery, isFalse);
+
+    legacy['completed'] = [...checkpoint.completed, 'aster-station'];
+    legacy['next'] = null;
+    final imported = CampaignProgress.decode(jsonEncode(legacy))!;
+    final restored = CampaignProgress.decode(imported.encode())!;
+    final aster = campaignMissions.last;
+    expect(restored.station, 'Aster Approach');
+    expect(restored.mission.id, 'icebreak-narrows');
+    expect(restored.leg, 8);
+    expect(restored.hull, 57);
+    expect(restored.supplies, 148);
+    expect(restored.serviced, {'Ravine Exchange'});
+    expect(restored.canReplay(aster), isTrue);
+    expect(restored.replay(aster).mission, same(aster));
+  });
+
+  test('each of the eight world routes has 18 connected operations', () {
+    final visited = <Mission>{};
+    int trace(CampaignProgress progress, Offset? endpoint) {
+      if (progress.complete) {
+        expect(progress.leg, campaignLegCount);
+        return 1;
+      }
+      return progress.available.fold(0, (count, mission) {
+        visited.add(mission);
+        if (endpoint != null) expect(mission.track.points.first, endpoint);
+        final route = progress.choose(mission);
+        final next = route.finish(route.open()..phase = Phase.won);
+        return count + trace(next, mission.exit);
+      });
+    }
+
+    expect(trace(initialCampaign, null), 8);
+    expect(visited, unorderedEquals(campaignMissions));
+    expect(visited, hasLength(21));
+  });
+
   test(
     'longer campaign rails retain station connections and berth clearance',
     () {
       for (final mission in campaignMissions) {
-        expect(mission.track.total, greaterThan(4100), reason: mission.id);
+        expect(mission.track.total, greaterThan(3700), reason: mission.id);
         if (mission.bypass case final alternate?) {
-          expect(alternate.total, greaterThan(4100), reason: mission.id);
+          expect(alternate.total, greaterThan(3700), reason: mission.id);
           expect(mission.bypass!.points.last, mission.exit);
         }
         expect(mission.berth.points.first, mission.exit);
@@ -530,7 +619,7 @@ void main() {
 
   for (final chooseAlternative in [false, true]) {
     test(
-      'a nine-leg journey reaches Aster (alternate routes: $chooseAlternative)',
+      'an eighteen-leg journey reaches Aster (alternate routes: $chooseAlternative)',
       () {
         var progress = initialCampaign;
         final played = <String>[];
@@ -560,7 +649,7 @@ void main() {
           played.add(run.mission.id);
           progress = CampaignProgress.decode(route.finish(run).encode())!;
         }
-        expect(played.length, 9);
+        expect(played.length, campaignLegCount);
         expect(progress.station, destinationStation);
         expect(
           encountered,

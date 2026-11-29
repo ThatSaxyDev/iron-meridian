@@ -3,6 +3,7 @@ import 'dart:ui';
 
 part 'campaign_maps.dart';
 part 'campaign_expansion.dart';
+part 'campaign_world.dart';
 part 'arsenal.dart';
 part 'rail_combat.dart';
 
@@ -830,7 +831,7 @@ class Operation {
   double _contactHull(Contact type, int stage) {
     // Preserve the opening stats, then put more of the added hull in the late
     // campaign and in the closing raids of each leg.
-    final leg = (campaignLeg / 8).clamp(0.0, 1.0);
+    final leg = mission.campaignThreat ?? (campaignLeg / 8).clamp(0.0, 1.0);
     final raid = (stage / math.max(1, mission.waves.length - 1)).clamp(
       0.0,
       1.0,

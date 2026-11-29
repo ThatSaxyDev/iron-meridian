@@ -1,5 +1,100 @@
 part of 'console_map.dart';
 
+typedef _Relief = (
+  double x,
+  double y,
+  double length,
+  double width,
+  double angle,
+  double altitude,
+);
+
+const _missionRelief = <String, List<_Relief>>{
+  'switchyard': [(620, -210, 430, 92, .08, 4), (2380, 150, 380, 88, .26, 5)],
+  'viaduct': [(940, -350, 560, 110, 1.32, 9), (1760, 870, 490, 122, 1.48, 8)],
+  'salt-causeway': [
+    (375, 15, 160, 95, -.08, 3),
+    (1180, -754, 190, 82, .11, 3),
+    (2030, -736, 168, 80, .14, 3),
+    (2640, 10, 195, 94, -.14, 3),
+  ],
+  'freight-belt': [
+    (1430, -736, 365, 55, .03, 3),
+    (2410, 436, 470, 62, -.11, 3),
+  ],
+  'floodworks': [(1930, -465, 550, 118, .18, 7), (1200, 360, 510, 62, .02, 3)],
+  'relay-ridge': [
+    (1240, -500, 590, 168, -.22, 10),
+    (644, 316, 370, 119, .12, 5),
+  ],
+  'black-tunnel': [
+    (1160, -49, 1050, 410, -.08, 11),
+    (2800, 356, 270, 85, .50, 5),
+  ],
+  'dry-docks': [(1100, -366, 560, 66, .01, 3), (2340, -287, 510, 125, .30, 4)],
+  'long-grade': [
+    (1010, -110, 510, 106, 1.11, 9),
+    (1610, -725, 655, 131, -.21, 11),
+    (2590, -195, 376, 90, 1.08, 7),
+  ],
+  'cinder-pass': [
+    (842, -339, 440, 90, .43, 9),
+    (1800, 252, 474, 96, -.39, 8),
+    (2280, -362, 350, 104, .1, 6),
+  ],
+  'blackout-terminal': [
+    (954, -445, 390, 107, -.18, 5),
+    (1980, 370, 430, 67, .07, 3),
+  ],
+  'aster-station': [
+    (1060, 570, 460, 110, .15, 6),
+    (1520, -420, 420, 108, .35, 5),
+  ],
+  'icebreak-narrows': [
+    (770, -472, 310, 125, -.86, 8),
+    (1200, -658, 278, 120, 1.14, 8),
+    (2550, -392, 412, 89, -.07, 5),
+  ],
+  'polar-switchbacks': [
+    (980, -1080, 600, 128, -.05, 12),
+    (720, -745, 465, 160, 1.27, 10),
+    (1830, -662, 570, 189, .55, 8),
+  ],
+  'whalebone-shelf': [
+    (1270, 625, 610, 148, -.27, 9),
+    (1590, -594, 579, 160, .14, 8),
+  ],
+  'meridian-icefield': [
+    (510, -175, 510, 65, .02, 3),
+    (1390, 375, 381, 83, .14, 4),
+    (2570, -305, 360, 91, -.08, 5),
+  ],
+  'saffron-estuary': [
+    (740, -340, 203, 113, -.3, 5),
+    (1370, -55, 232, 95, 1.34, 5),
+    (1960, 482, 266, 133, -.16, 5),
+  ],
+  'monsoon-spiral': [
+    (955, -410, 527, 153, .18, 5),
+    (1835, 331, 395, 103, -.77, 5),
+    (1380, 148, 309, 96, -.22, 5),
+  ],
+  'red-mesa-escarpment': [
+    (980, -305, 406, 124, .02, 7),
+    (1540, -545, 450, 135, .03, 10),
+    (2170, -814, 480, 154, .07, 12),
+  ],
+  'gale-strait': [
+    (875, 360, 360, 142, .12, 10),
+    (1990, -399, 451, 136, .14, 9),
+  ],
+  'homeward-junction': [
+    (806, -322, 332, 100, -.18, 5),
+    (1620, 484, 485, 125, .2, 7),
+    (2430, -444, 445, 86, -.11, 5),
+  ],
+};
+
 // Cartographic marks use mission-local coordinates, so alternative routes
 // can share a campaign station without sharing its tactical chart.
 class _ChartTerrain {
@@ -41,6 +136,24 @@ class _ChartTerrain {
         _cinder();
       case 'blackout-terminal':
         _blackout();
+      case 'icebreak-narrows':
+        _icebreak();
+      case 'polar-switchbacks':
+        _polar();
+      case 'whalebone-shelf':
+        _whalebone();
+      case 'meridian-icefield':
+        _meridian();
+      case 'saffron-estuary':
+        _estuary();
+      case 'monsoon-spiral':
+        _monsoon();
+      case 'red-mesa-escarpment':
+        _mesa();
+      case 'gale-strait':
+        _gale();
+      case 'homeward-junction':
+        _homeward();
       case 'aster-station':
         _aster();
     }
@@ -353,97 +466,63 @@ class _ChartTerrain {
   }
 
   void _causeway() {
-    const salt = Color(0xff555f57);
-    _area(
-      const [
-        (-174, 119),
-        (30, 103),
-        (217, 109),
-        (412, 32),
-        (586, 97),
-        (307, 312),
-        (24, 278),
-        (-174, 309),
-      ],
-      const Color(0xff20251e),
-      salt,
-    );
-    _line(const [(-124, 151), (250, 149), (408, 72)], salt, 2.5);
-    _line(const [(-134, 178), (261, 185), (486, 86)], salt, 2);
-    _box(259, -58, 59, 43, const Color(0xff242921), salt);
+    const salt = Color(0xff82918a);
+    const water = Color(0xff263a3b);
+    const shore = Color(0xff52685e);
     const basin = <(double, double)>[
-      (357, -139),
-      (530, -303),
-      (1190, -496),
-      (1610, -426),
-      (2020, -219),
-      (2500, -183),
-      (2744, 21),
-      (2474, 295),
-      (1910, 442),
-      (1450, 398),
-      (979, 325),
-      (416, 121),
+      (32, -220),
+      (540, -394),
+      (937, -991),
+      (2120, -1030),
+      (2710, -592),
+      (3070, -152),
+      (2820, 281),
+      (1860, 305),
+      (1010, 378),
+      (510, 278),
+      (10, 198),
     ];
-    _water(basin, const Color(0xff222923), salt);
-    final shade = _shape(basin);
-    canvas.save();
-    canvas.clipPath(shade);
-    for (var col = 0; col < 23; col++) {
-      for (var row = 0; row < 7; row++) {
-        final x = 426.0 + col * 107 + _random.nextDouble() * 19;
-        final y = -398.0 + row * 113 + _random.nextDouble() * 42;
-        _line(
-          [(x - 37, y + 23), (x, y), (x + 34, y + 16), (x + 53, y + 5)],
-          const Color(0xff414b42),
-          1.35,
-        );
-      }
-    }
-    canvas.restore();
-    _deck(shade, mission.authoredTrack, const Color(0xff6e7261), truss: false);
-    for (final center in const [
-      Offset(1007, -473),
-      Offset(1505, 265),
-      Offset(1865, 396),
+    _water(basin, water, shore);
+    for (final (x, y, w, h) in const [
+      (375.0, 15.0, 208.0, 174.0),
+      (1180.0, -754.0, 239.0, 152.0),
+      (2030.0, -736.0, 189.0, 143.0),
+      (2640.0, 10.0, 230.0, 152.0),
     ]) {
-      _strata(center, 127, 70, const Color(0xff849183), 4);
+      _area(
+        [
+          (x - w, y - h * .35),
+          (x - w * .36, y - h),
+          (x + w * .74, y - h * .68),
+          (x + w, y + h * .18),
+          (x + w * .27, y + h),
+          (x - w * .68, y + h * .63),
+        ],
+        const Color(0xff42473e),
+        salt,
+      );
+      _line([(x - 68, y + 37), (x - 20, y + 53), (x + 71, y + 35)], shore);
     }
+    _deck(_shape(basin), mission.authoredTrack, salt, truss: false);
   }
 
   void _freight() {
-    const foundry = Color(0xff534854);
-    _yard(22, -122, 128, 47, foundry);
-    _sidings(0, 411, 0, const [43, 85, 122]);
-    _yard(158, 206, 247, 62, foundry);
-    _area(
-      const [(450, 191), (1035, 76), (1230, 325), (1110, 524), (615, 511)],
-      const Color(0xff1b1620),
-      foundry,
-    );
-    _sidings(690, 1170, 310, const [351, 394, 444]);
-    _yard(687, 171, 349, 74, foundry);
-    _area(
-      const [
-        (1330, -265),
-        (2060, -424),
-        (2355, -180),
-        (2070, 107),
-        (1510, 147),
-      ],
-      const Color(0xff1c1820),
-      foundry,
-    );
-    _yard(1100, 569, 175, 46, foundry);
-    _yard(1295, 639, 235, 48, foundry);
-    _sidings(1710, 2140, -425, const [-361, -318, -267]);
-    _yard(1537, -273, 420, 83, foundry);
-    _yard(1665, 86, 462, 72, foundry);
-    _yard(2240, 390, 490, 86, foundry);
-    for (final x in [2380.0, 2510.0, 2630.0]) {
-      canvas.drawCircle(Offset(x, 351), 28, _stroke(foundry, 3));
-      canvas.drawCircle(Offset(x, 351), 15, _stroke(foundry));
+    const steel = Color(0xff68717a);
+    const roof = Color(0xff292834);
+    for (final (x, y, w, h) in const [
+      (540.0, 110.0, 570.0, 244.0),
+      (1345.0, -610.0, 653.0, 265.0),
+      (2180.0, 36.0, 650.0, 246.0),
+    ]) {
+      _yard(x, y, w, h, steel);
+      for (var i = 0; i < 3; i++) {
+        _box(x + 66 + i * 139, y + 22, 108, 47, roof, steel);
+        _line([(x + 71 + i * 139, y + 53), (x + 169 + i * 139, y + 53)], steel);
+      }
     }
+    _sidings(580, 1060, 250, [215, 282, 322]);
+    _sidings(1380, 1950, -515, [-550, -475, -423]);
+    _sidings(2200, 2740, 160, [102, 195, 239]);
   }
 
   void _flood() {
@@ -721,6 +800,280 @@ class _ChartTerrain {
     ];
     _line(cabling, const Color(0xff756148), 3);
     _mast(2815, -49, const Color(0xff7b6750));
+  }
+
+  void _icebreak() {
+    const bank = Color(0xff76949c);
+    const inlet = <(double, double)>[
+      (583, -982),
+      (975, -925),
+      (1180, -435),
+      (1220, -38),
+      (1510, 25),
+      (1715, -184),
+      (1730, -913),
+      (2130, -925),
+      (2240, -407),
+      (2040, 204),
+      (1560, 403),
+      (1210, 232),
+      (878, -55),
+    ];
+    _water(inlet, const Color(0xff243a46), bank);
+    _deck(_shape(inlet), mission.authoredTrack, bank, truss: false);
+    _yard(2450, -348, 350, 135, bank);
+    _line(const [(708, -802), (974, -246), (1044, 30)], bank, 3);
+  }
+
+  void _polar() {
+    const stone = Color(0xff7f8c9c);
+    _area(
+      const [
+        (455, -1225),
+        (1590, -1225),
+        (1770, -970),
+        (2050, -815),
+        (1720, -471),
+        (1240, -356),
+        (650, -471),
+        (450, -737),
+      ],
+      const Color(0xff232a36),
+      stone,
+    );
+    for (final (x, y) in const [
+      (559.0, -296.0),
+      (730.0, -690.0),
+      (955.0, -1040.0),
+    ]) {
+      _yard(x, y, 196, 63, stone);
+      _line([(x - 24, y + 78), (x + 117, y + 70), (x + 227, y + 73)], stone, 2);
+    }
+    _mast(1125, -1010, stone);
+  }
+
+  void _whalebone() {
+    const stone = Color(0xff9c9280);
+    _area(
+      const [
+        (485, 862),
+        (732, 606),
+        (1108, 667),
+        (1510, 572),
+        (1764, 369),
+        (1740, -138),
+        (2040, -38),
+        (2330, 276),
+        (2290, 740),
+        (1910, 862),
+      ],
+      const Color(0xff272a2b),
+      stone,
+    );
+    for (var step = 0; step < 6; step++) {
+      final offset = step * 26.0;
+      _line([
+        (620, 805 + offset),
+        (1140, 729 + offset),
+        (1590, 661 + offset),
+        (1870, 435 + offset),
+        (1870, -36),
+      ], stone.withValues(alpha: .48));
+    }
+    _yard(2710, -135, 237, 218, stone);
+  }
+
+  void _meridian() {
+    const ice = Color(0xff8babb2);
+    const cut = <(double, double)>[
+      (895, 445),
+      (1117, 334),
+      (1300, 372),
+      (1470, 585),
+      (1897, 550),
+      (2150, 351),
+      (2099, 635),
+      (1710, 783),
+      (1170, 678),
+    ];
+    _area(
+      const [
+        (155, -356),
+        (1588, -405),
+        (1860, -180),
+        (1475, 170),
+        (1020, 187),
+        (595, 154),
+        (180, 96),
+      ],
+      const Color(0xff243541),
+      ice,
+    );
+    _water(cut, const Color(0xff183641), ice);
+    _deck(_shape(cut), mission.authoredTrack, ice, truss: false);
+    _box(1503, 328, 64, 43, const Color(0xff53656b), ice);
+    _yard(2440, -301, 315, 148, ice);
+  }
+
+  void _estuary() {
+    const bank = Color(0xff9b9665);
+    _water(
+      const [
+        (411, -535),
+        (1100, -802),
+        (1740, -730),
+        (2120, -422),
+        (2720, -70),
+        (2470, 517),
+        (1990, 749),
+        (1280, 701),
+        (716, 325),
+      ],
+      const Color(0xff253835),
+      bank,
+    );
+    for (final (x, y) in const [
+      (820.0, -391.0),
+      (1396.0, 161.0),
+      (1950.0, 467.0),
+    ]) {
+      _area(
+        [
+          (x - 240, y - 132),
+          (x + 173, y - 155),
+          (x + 250, y - 20),
+          (x + 201, y + 115),
+          (x - 83, y + 170),
+          (x - 221, y + 92),
+        ],
+        const Color(0xff3b392b),
+        bank,
+      );
+    }
+    _yard(1405, 431, 193, 93, bank);
+    _line(const [(1472, 467), (1665, 477), (1725, 551)], bank, 4);
+  }
+
+  void _monsoon() {
+    const moss = Color(0xff708a65);
+    _water(
+      const [
+        (762, -64),
+        (903, -355),
+        (1500, -368),
+        (1701, -164),
+        (1690, 125),
+        (1480, 373),
+        (1080, 428),
+        (823, 269),
+      ],
+      const Color(0xff173335),
+      moss,
+    );
+    _area(
+      const [
+        (918, 63),
+        (1090, -70),
+        (1350, -54),
+        (1480, 92),
+        (1370, 232),
+        (1110, 270),
+        (950, 198),
+      ],
+      const Color(0xff384138),
+      moss,
+    );
+    _yard(1260, 25, 342, 110, moss);
+    _line(
+      const [
+        (612, -434),
+        (1120, -568),
+        (1660, -511),
+        (1882, -278),
+        (2038, 208),
+        (1640, 668),
+        (1000, 545),
+      ],
+      moss,
+      3,
+    );
+  }
+
+  void _mesa() {
+    const sandstone = Color(0xff9d6651);
+    for (final (x, y, w) in const [
+      (701.0, -314.0, 530.0),
+      (1224.0, -590.0, 610.0),
+      (1791.0, -859.0, 654.0),
+    ]) {
+      _area(
+        [
+          (x - 115, y - 93),
+          (x + w - 157, y - 177),
+          (x + w, y - 78),
+          (x + w - 41, y + 136),
+          (x + 7, y + 146),
+        ],
+        const Color(0xff3c2823),
+        sandstone,
+      );
+      _line([(x - 31, y + 47), (x + w - 31, y + 31)], sandstone, 3);
+    }
+    _yard(2675, -105, 234, 209, sandstone);
+  }
+
+  void _gale() {
+    const basalt = Color(0xff737c77);
+    const strait = <(double, double)>[
+      (475, -679),
+      (1377, -700),
+      (1600, -473),
+      (1480, -102),
+      (1500, 220),
+      (1850, 609),
+      (1030, 606),
+      (960, 260),
+      (1131, 96),
+      (960, -316),
+    ];
+    _water(strait, const Color(0xff213945), basalt);
+    _area(
+      const [
+        (640, 390),
+        (775, 258),
+        (1160, 215),
+        (1310, 353),
+        (1150, 500),
+        (768, 520),
+      ],
+      const Color(0xff353c38),
+      basalt,
+    );
+    _area(
+      const [
+        (1514, -419),
+        (1710, -579),
+        (2260, -586),
+        (2381, -401),
+        (2240, -290),
+        (1610, -305),
+      ],
+      const Color(0xff3b4039),
+      basalt,
+    );
+    _deck(_shape(strait), mission.authoredTrack, basalt);
+    _mast(2470, -88, basalt);
+  }
+
+  void _homeward() {
+    const brass = Color(0xff927955);
+    _yard(556, -390, 492, 171, brass);
+    _yard(1435, 345, 486, 167, brass);
+    _yard(2210, -462, 550, 199, brass);
+    _sidings(685, 1010, -320, [-351, -286, -256]);
+    _sidings(1515, 1890, 425, [389, 455, 488]);
+    _sidings(2230, 2650, -389, [-425, -354, -315]);
+    _mast(2528, -390, brass);
   }
 
   void _aster() {

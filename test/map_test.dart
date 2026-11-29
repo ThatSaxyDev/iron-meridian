@@ -78,6 +78,39 @@ void main() {
     },
   );
 
+  test('campaign silhouettes differ beyond translation and scale', () {
+    final checked = <Mission>[];
+    for (final mission in campaignMissions) {
+      final layout = _shapeOf(mission);
+      for (final previous in checked) {
+        final other = _shapeOf(previous);
+        final error = Iterable<int>.generate(
+          layout.length,
+        ).fold(0.0, (sum, i) => sum + (layout[i] - other[i]).distanceSquared);
+        expect(
+          math.sqrt(error / layout.length),
+          greaterThan(.035),
+          reason: '${mission.name} and ${previous.name}',
+        );
+      }
+      checked.add(mission);
+    }
+  });
+
+  test(
+    'Salt Causeway leaves exposed runs and Freight Belt has yard coverage',
+    () {
+      final salt = campaignMissions.singleWhere((m) => m.id == 'salt-causeway');
+      final freight = campaignMissions.singleWhere(
+        (m) => m.id == 'freight-belt',
+      );
+      expect(_uncoveredDriveSeconds(salt, Gun.repeater), greaterThan(30));
+      expect(_uncoveredDriveSeconds(freight, Gun.repeater), lessThan(14));
+      expect(_uncoveredDriveSeconds(salt, Gun.mortar), greaterThan(16));
+      expect(_uncoveredDriveSeconds(freight, Gun.mortar), lessThan(10));
+    },
+  );
+
   test('overview fits the full field and zoom preserves the cursor anchor', () {
     final map = ConsoleMap(() {})..onGameResize(Vector2(1440, 700));
     expect(map.visibleField, field);
@@ -108,4 +141,31 @@ void main() {
     map.run.place(3, Gun.repeater);
     expect(map.suggestedPad, isNull);
   });
+}
+
+List<Offset> _shapeOf(Mission mission) {
+  const samples = 24;
+  final origin = mission.track.points.first;
+  final width = (mission.exit - origin).distance;
+  return [
+    for (final path in [mission.track, ...mission.approaches])
+      for (var i = 0; i <= samples; i++)
+        (path.sample(path.total * i / samples).$1 - origin) / width,
+  ];
+}
+
+double _uncoveredDriveSeconds(Mission mission, Gun gun) {
+  var longest = 0.0;
+  var uncovered = 0.0;
+  for (var d = 0.0; d <= mission.track.total; d += 5) {
+    final point = mission.track.sample(d).$1;
+    final covered = mission.pads.any((pad) {
+      final range = (pad - point).distance;
+      return range <= gun.range &&
+          (gun != Gun.mortar || range >= mortarMinimumRange);
+    });
+    uncovered = covered ? 0 : uncovered + 5;
+    longest = math.max(longest, uncovered);
+  }
+  return longest / mission.velocity;
 }

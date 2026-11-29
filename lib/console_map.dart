@@ -650,7 +650,7 @@ class ConsoleMap extends FlameGame {
   }
 
   void _ground(Canvas canvas) {
-    final contours = _contours ??= _makeContours(field);
+    final contours = _contours ??= _makeContours(mission);
     for (var i = 0; i < contours.length; i++) {
       canvas.drawPath(
         contours[i],
@@ -2006,7 +2006,10 @@ void _label(
   canvas.drawParagraph(paragraph, at - Offset(center ? 155 : 0, size * .52));
 }
 
-List<Path> _makeContours(Rect area) {
+List<Path> _makeContours(Mission mission) {
+  final area = mission.chart;
+  final authoredOrigin = mission.authoredTrack.points.first;
+  final relief = _missionRelief[mission.id] ?? const <_Relief>[];
   double height(double x, double y) {
     final wx = x + 29 * math.sin(y * .019) + 14 * math.sin((x + y) * .032);
     final wy = y + 25 * math.sin(x * .013) + 13 * math.sin((x - y) * .029);
@@ -2025,14 +2028,18 @@ List<Path> _makeContours(Rect area) {
       return elevation * math.exp(-(u * u + v * v));
     }
 
-    if (area != field) {
-      final back = math.sin(wx * .005 + math.sin(wy * .012) * 1.9);
-      final front = math.sin(wy * .009 + math.sin(wx * .004) * 2.8);
-      return 4.8 +
-          back * 2.5 +
-          front * 2.1 +
-          math.sin((wx - wy) * .012) * .95 +
-          math.sin(wx * .041 + wy * .017) * .27;
+    if (mission != saltland) {
+      final localX = x / mission.longitudinalScale - authoredOrigin.dx;
+      final localY = y - authoredOrigin.dy;
+      var height = .21 * math.sin(localX * .018 + localY * .023);
+      for (final (cx, cy, long, short, angle, altitude) in relief) {
+        final dx = localX - cx;
+        final dy = localY - cy;
+        final u = (dx * math.cos(angle) + dy * math.sin(angle)) / long;
+        final v = (-dx * math.sin(angle) + dy * math.cos(angle)) / short;
+        height += altitude * math.exp(-(u * u + v * v));
+      }
+      return height;
     }
 
     return ridge(132, -5, 260, 67, .23, 7.9) +

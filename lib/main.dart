@@ -1625,7 +1625,9 @@ class _DispatchScreenState extends State<DispatchScreen>
       children: [
         ConsoleLabel(
           staging
-              ? (widget.leg == null ? 'TRAINING' : 'LEG ${widget.leg! + 1} / 9')
+              ? (widget.leg == null
+                    ? 'TRAINING'
+                    : 'LEG ${widget.leg! + 1} / $campaignLegCount')
               : 'WAVE ${run.wave} / ${run.mission.waves.length}   ${_clock(run.elapsed)}',
           color: consoleAccent,
           size: 10,

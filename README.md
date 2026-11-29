@@ -1,7 +1,8 @@
 # Iron Freight
 
-A continental rail-defense game built with Flutter and Flame. Deliver the Aster
-relay core across nine operations chosen from twelve. The campaign map keeps
+A rail-defense game built with Flutter and Flame. Escort the Aster relay core
+around the world in 18 operations across six regions. Three forks give the
+campaign 21 authored maps. The campaign map keeps
 your route, hull, and salvage. Saltland Training is available from the main menu.
 
 ## Play

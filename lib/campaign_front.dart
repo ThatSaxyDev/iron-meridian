@@ -293,7 +293,9 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
               const SizedBox(height: 17),
               ConsoleLabel('SAVED AT  ${checkpoint.station.toUpperCase()}'),
               const SizedBox(height: 5),
-              ConsoleLabel('${checkpoint.leg} OF 9 LEGS CLEARED'),
+              ConsoleLabel(
+                '${checkpoint.leg} OF $campaignLegCount LEGS CLEARED',
+              ),
             ],
           ),
           actions: [
@@ -470,7 +472,7 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
     required double scale,
   }) {
     final available = checkpoint.available;
-    final past = selected != null && checkpoint.completed.contains(selected.id);
+    final past = selected != null && checkpoint.canReplay(selected);
     final canDepart = selected != null && available.contains(selected);
     final padding = (compact ? 12.0 : 18.0) * scale;
     return DecoratedBox(
@@ -490,11 +492,22 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ConsoleLabel(
-                      checkpoint.station.toUpperCase(),
+                      '${checkpoint.station} · ${checkpoint.region}'
+                          .toUpperCase(),
                       color: campaignRouteInk,
                       size: 11 * scale,
                     ),
                     SizedBox(height: compact ? 5 : 15 * scale),
+                    if (checkpoint.previousDelivery &&
+                        checkpoint.station == 'Aster Approach' &&
+                        canDepart)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          'Previous delivery recorded. The eastbound route is open.',
+                          style: TextStyle(color: consoleMuted, fontSize: 13),
+                        ),
+                      ),
                     if (available.length > 1) ...[
                       Row(
                         children: [
@@ -612,7 +625,7 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                 Expanded(
                   child: ConsoleReading(
                     'LEGS',
-                    '${checkpoint.leg}/9',
+                    '${checkpoint.leg}/$campaignLegCount',
                     compact: compact,
                     scale: scale,
                   ),

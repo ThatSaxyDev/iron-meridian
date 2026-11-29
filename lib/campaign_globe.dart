@@ -17,8 +17,7 @@ const _cleared = Color(0xffc1b5a4);
 const _ahead = Color(0xff7f7566);
 const _radian = math.pi / 180;
 
-// Longitude and north latitude. The forks share the same endpoints on the
-// continental rail line. Every tactical chart retains its own track.
+// Longitudes increase continuously eastbound. The projection wraps at 180°.
 const _stations = <(String, double, double)>[
   (departureStation, -128, 18),
   ('Harrow Junction', -111, 24),
@@ -29,8 +28,25 @@ const _stations = <(String, double, double)>[
   ('Divide Junction', 16, 34),
   ('Mason Depot', 45, 35),
   ('Aster Approach', 68, 40),
-  (destinationStation, 89, 46),
+  ('Winter Port', 89, 56),
+  ('Aurora Relay', 106, 62),
+  ('Whalebone Crossing', 124, 56),
+  ('Meridian Quay', 146, 47),
+  ('Saffron Terminal', 165, 35),
+  ('Delta Exchange', 184, 28),
+  ('Red Mesa Gate', 198, 24),
+  ('Storm Signal', 211, 31),
+  ('Aster Outer Junction', 222, 38),
+  (destinationStation, 232, 46),
 ];
+
+final _stationIndex = {
+  for (final (index, station) in _stations.indexed) station.$1: index,
+};
+final _routesByDeparture = {
+  for (final (name, _, _) in _stations)
+    name: campaignMissions.where((mission) => mission.from == name).toList(),
+};
 
 // One spline in geographic coordinates. A station has a single tangent for
 // both adjacent legs, so highlighting a section cannot change the rail shape.
@@ -71,8 +87,7 @@ class _CampaignGlobeState extends State<CampaignGlobe>
   );
 
   double get _trainView {
-    final leg = widget.progress.leg;
-    final longitude = _stations[leg].$2;
+    final longitude = _stations[_stationIndex[widget.progress.station]!].$2;
     return (longitude + (widget.progress.complete ? -30 : 38)) * _radian;
   }
 
@@ -128,13 +143,9 @@ class _CampaignGlobeState extends State<CampaignGlobe>
         );
         final center = Offset(size.width / 2, (size.height + radius * .78) / 2);
         final current = widget.progress;
-        final selectable = <int, Mission>{
-          for (final (index, id) in current.completed.indexed)
-            index: CampaignProgress.operations[id]!,
-          if (!current.complete)
-            current.leg: current.available.contains(widget.selected)
-                ? widget.selected!
-                : current.mission,
+        final selectable = {
+          ...campaignMissions.where(current.canReplay),
+          if (!current.complete) ...current.available,
         };
         return Semantics(
           label: 'Campaign globe',
@@ -196,8 +207,8 @@ class _CampaignGlobeState extends State<CampaignGlobe>
                                   u,
                                 ),
                               ),
-                              for (final entry in selectable.entries)
-                                if (globe.railPin(entry.key) case final point?)
+                              for (final route in selectable)
+                                if (globe.railPin(route) case final point?)
                                   if ((Offset.zero & size)
                                       .deflate(23)
                                       .contains(point))
@@ -207,19 +218,14 @@ class _CampaignGlobeState extends State<CampaignGlobe>
                                       width: 44,
                                       height: 44,
                                       child: IconButton(
-                                        tooltip:
-                                            current.leg == entry.key &&
-                                                current.available.length > 1
-                                            ? 'Current leg'
-                                            : entry.value.name,
+                                        tooltip: route.name,
                                         padding: EdgeInsets.zero,
                                         onPressed: () => widget.onInspect(
-                                          entry.value,
+                                          route,
                                           (point.dx / size.width - .5) * .72,
                                         ),
                                         icon: _RouteMarker(
-                                          selected:
-                                              entry.value == widget.selected,
+                                          selected: route == widget.selected,
                                           scale: u,
                                         ),
                                       ),
@@ -301,12 +307,14 @@ class _Projection {
     return (center + Offset(x, -y) * radius, depth);
   }
 
-  (double, double) railAt(int index, double t) {
-    final (_, x0, y0) = _stations[index];
-    final (_, x1, y1) = _stations[index + 1];
+  (double, double) railAt(Mission mission, double t) {
+    final start = _stationIndex[mission.from]!;
+    final end = _stationIndex[mission.to]!;
+    final (_, x0, y0) = _stations[start];
+    final (_, x1, y1) = _stations[end];
     final span = x1 - x0;
-    final slope0 = _stationSlopes[index] * span;
-    final slope1 = _stationSlopes[index + 1] * span;
+    final slope0 = _stationSlopes[start] * span;
+    final slope1 = _stationSlopes[end] * span;
     final t2 = t * t;
     final t3 = t2 * t;
     final latitude =
@@ -314,11 +322,15 @@ class _Projection {
         (t3 - 2 * t2 + t) * slope0 +
         (-2 * t3 + 3 * t2) * y1 +
         (t3 - t2) * slope1;
-    return (x0 + span * t, latitude);
+    final routes = _routesByDeparture[mission.from]!;
+    final branch = routes.length == 1
+        ? 0.0
+        : (routes.first == mission ? 8 : -8) * 16 * t2 * (1 - t) * (1 - t);
+    return (x0 + span * t, latitude + branch);
   }
 
-  Offset? railPin(int index) {
-    final (lon, lat) = railAt(index, .50);
+  Offset? railPin(Mission mission) {
+    final (lon, lat) = railAt(mission, .50);
     final (at, depth) = point(lon, lat);
     return depth > .19 ? at : null;
   }
@@ -415,15 +427,15 @@ class _GlobePainter extends CustomPainter {
           stops: [.03, .89],
         ).createShader(equatorialFade),
     );
-    for (var index = 0; index < _stations.length - 1; index++) {
-      final active = selected?.from == _stations[index].$1;
-      final cleared = index < progress.leg;
+    for (final mission in campaignMissions) {
+      final active = selected == mission;
+      final cleared = progress.completed.contains(mission.id);
       final color = active
           ? campaignRouteInk
           : cleared
           ? _cleared
           : _ahead;
-      final path = _surfacePath(25, (t) => globe.railAt(index, t));
+      final path = _surfacePath(25, (t) => globe.railAt(mission, t));
       final width =
           (active
               ? 2.7
@@ -496,16 +508,20 @@ class _GlobePainter extends CustomPainter {
 
   void _drawStations(Canvas canvas, Size size) {
     final labels = <(int, String, Offset, Color, bool)>[];
+    final visited = {
+      departureStation,
+      for (final id in progress.completed) CampaignProgress.operations[id]!.to,
+    };
     for (final (index, (name, longitude, latitude)) in _stations.indexed) {
       final (point, depth) = globe.point(longitude, latitude);
       if (depth < .10) continue;
-      final home = index == progress.leg;
+      final home = name == progress.station;
       final finalStop = name == destinationStation;
       final highlighted = home || selected?.to == name;
       final bright = highlighted || finalStop;
       final color = highlighted
           ? campaignRouteInk
-          : index < progress.leg || finalStop
+          : visited.contains(name) || finalStop
           ? _cleared
           : _ahead;
       final radius = (home || finalStop ? 5.5 : 3.3) * unit;
@@ -707,6 +723,24 @@ class _GlobeTerrain {
       (129, 18),
       (122, 21),
     ],
+    [
+      (115, 61),
+      (131, 70),
+      (155, 74),
+      (174, 67),
+      (189, 59),
+      (203, 45),
+      (218, 47),
+      (235, 55),
+      (240, 34),
+      (226, 25),
+      (207, 15),
+      (188, 13),
+      (169, 19),
+      (153, 26),
+      (140, 42),
+      (120, 47),
+    ],
     [(-177, 65), (-167, 63), (-164, 71), (-155, 76), (-170, 81), (-177, 77)],
     [(-55, 68), (-47, 69), (-45, 75), (-51, 80), (-59, 75)],
     [(119, 59), (126, 58), (131, 65), (145, 67), (140, 74), (125, 71)],
@@ -735,7 +769,11 @@ class _GlobeTerrain {
     final theta = lon * _radian;
     final phi = lat * _radian;
     final location = Offset(lon, lat);
-    if (!_coastAreas.any((region) => region.contains(location))) {
+    if (!_coastAreas.any(
+      (region) =>
+          region.contains(location) ||
+          region.contains(location + const Offset(360, 0)),
+    )) {
       return (10 + 2 * math.sin(theta * 5 + phi * 4)).round();
     }
     final ridge =

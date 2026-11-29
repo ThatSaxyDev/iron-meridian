@@ -6,7 +6,24 @@ const cargoName = 'Aster relay core';
 const initialCampaign = CampaignProgress._([], maxTrainHull, 95);
 const departureStation = 'Port Kestrel';
 const destinationStation = 'Aster Station';
-const serviceStations = {'Ravine Exchange', 'Mason Depot'};
+const campaignLegCount = 18;
+const _regions = [
+  'Kestrel Coast',
+  'Inland Waterways',
+  'Eastern Mainline',
+  'Polar Coast',
+  'Meridian Basin',
+  'Western Return',
+];
+const serviceStations = {
+  'Ravine Exchange',
+  'Mason Depot',
+  'Aster Approach',
+  'Winter Port',
+  'Meridian Quay',
+  'Delta Exchange',
+  'Aster Outer Junction',
+};
 
 class CampaignProgress {
   const CampaignProgress._(
@@ -15,16 +32,19 @@ class CampaignProgress {
     this.supplies, {
     this.selected,
     this.serviced = const {},
+    this.previousDelivery = false,
   });
   final List<String> completed;
   final int hull, supplies;
   final String? selected;
   final Set<String> serviced;
+  final bool previousDelivery;
 
   static final operations = {
     for (final mission in campaignMissions) mission.id: mission,
   };
   int get leg => completed.length;
+  String get region => _regions[(complete ? leg - 1 : leg) ~/ 3];
   String get station =>
       completed.isEmpty ? departureStation : operations[completed.last]!.to;
   bool get complete => station == destinationStation;
@@ -47,6 +67,7 @@ class CampaignProgress {
       supplies,
       selected: mission.id,
       serviced: serviced,
+      previousDelivery: previousDelivery,
     );
   }
 
@@ -58,6 +79,7 @@ class CampaignProgress {
       supplies - 35,
       selected: selected,
       serviced: {...serviced, station},
+      previousDelivery: previousDelivery,
     );
   }
 
@@ -68,8 +90,17 @@ class CampaignProgress {
     campaignLeg: leg,
   );
 
+  bool canReplay(Mission mission) =>
+      completed.contains(mission.id) ||
+      previousDelivery && mission.to == destinationStation;
+
   Operation replay(Mission mission) {
-    final originalLeg = completed.indexOf(mission.id);
+    final originalLeg =
+        previousDelivery &&
+            mission.to == destinationStation &&
+            !completed.contains(mission.id)
+        ? campaignLegCount - 1
+        : completed.indexOf(mission.id);
     if (originalLeg < 0) throw StateError('Operation has not been cleared.');
     return Operation(mission: mission, campaignLeg: originalLeg);
   }
@@ -87,16 +118,18 @@ class CampaignProgress {
       operation.trainHull,
       operation.salvage.clamp(95, 220),
       serviced: serviced,
+      previousDelivery: previousDelivery,
     );
   }
 
   String encode() => jsonEncode({
-    'v': 2,
+    'v': 3,
     'completed': completed,
     'next': selected,
     'hull': hull,
     'supplies': supplies,
     'serviced': serviced.toList(),
+    if (previousDelivery) 'previousDelivery': true,
   });
 
   static CampaignProgress? decode(String? value) {
@@ -124,19 +157,30 @@ class CampaignProgress {
           supplies,
         );
       }
-      if (data['v'] != 2) return null;
+      final legacyRoute = data['v'] == 2;
+      if (!legacyRoute && data['v'] != 3) return null;
       final history = data['completed'];
       final service = data['serviced'];
-      final next = data['next'];
+      var next = data['next'];
+      final archived = data['previousDelivery'];
       if (history is! List ||
           service is! List ||
+          archived != null && archived is! bool ||
           next != null && next is! String) {
         return null;
       }
       var station = departureStation;
       final traversed = <String>[];
       final visited = {station};
-      for (final id in history) {
+      var previousDelivery = archived == true;
+      for (final (index, id) in history.indexed) {
+        if (legacyRoute &&
+            station == 'Aster Approach' &&
+            id == 'aster-station' &&
+            index == history.length - 1) {
+          previousDelivery = true;
+          break;
+        }
         final mission = operations[id];
         if (id is! String ||
             mission == null ||
@@ -147,6 +191,12 @@ class CampaignProgress {
         station = mission.to;
         traversed.add(id);
       }
+      if (legacyRoute &&
+          station == 'Aster Approach' &&
+          next == 'aster-station') {
+        next = null;
+      }
+      if (previousDelivery && !visited.contains('Aster Approach')) return null;
       final repaired = <String>{};
       for (final id in service) {
         if (id is! String ||
@@ -163,6 +213,7 @@ class CampaignProgress {
         supplies,
         selected: next as String?,
         serviced: Set.unmodifiable(repaired),
+        previousDelivery: previousDelivery,
       );
     } on FormatException {
       return null;

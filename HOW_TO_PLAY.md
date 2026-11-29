@@ -92,7 +92,7 @@ Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more 
 
 ## Across the continent
 
-The campaign includes 12 operations. Your choices at three junctions determine which nine you play. The operation briefing explains what you can do there. Floodworks has a powered gate, Relay Ridge can extend future warnings, and Dry Docks offers an optional stop for supplies. Power the terminal relay at Blackout Terminal to continue. At Aster Station, hold both approaches until the core transfer finishes.
+Each journey plays 18 operations across six regions. Three junctions offer alternate routes, for 21 maps in all. The globe shows each branch and the eastbound route around the world. Floodworks and Meridian Icefield have powered floodgates. Relay Ridge and Polar Switchbacks can extend future warnings. Dry Docks and Saffron Estuary offer optional loading stops. Power the relays at Blackout Terminal and Homeward Junction. At Aster Station, hold both approaches until the core transfer finishes.
 
 Enemy hull rises more steeply toward the closing raids and the final stations.
 A final-wave Skiff at Aster has 76 hull, compared with 48 in the opening raid at Switchyard.
@@ -115,6 +115,6 @@ Bastions reach 216 hull at Aster. Shield carriers can cover nearby units, so mix
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. Repair between legs at **Ravine Exchange** or **Mason Depot** from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Bring at least 130 salvage so you have 95 left for the next leg. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. Repair at marked service stations from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Bring at least 130 salvage so you have 95 left for the next leg. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
 To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

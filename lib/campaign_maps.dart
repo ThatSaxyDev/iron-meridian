@@ -32,6 +32,7 @@ class Mission {
     this.facility,
     Offset? facilityPoint,
     this.transferTime = 0,
+    this.campaignThreat,
   }) : _authoredChart = chart,
        authoredTrack = track,
        authoredBypass = bypass,
@@ -60,6 +61,7 @@ class Mission {
   final int supplyValue;
   final String brief;
   final double warning, velocity, coast, transferTime, longitudinalScale;
+  final double? campaignThreat;
   final Facility? facility;
 
   // Expand the campaign's longitudinal distance without moving its
