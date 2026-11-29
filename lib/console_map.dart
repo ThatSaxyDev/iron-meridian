@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flame/game.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'display_scale.dart';
@@ -63,6 +65,9 @@ class ConsoleMap extends FlameGame {
   bool reducedMotion = false;
 
   ui.Picture? _mapPlate;
+  ui.Image? _webMapPlate;
+  late final _webMapBounds = field.inflate(192);
+  final _webMapPaint = Paint()..filterQuality = FilterQuality.medium;
   late final _approachInk = [
     for (final approach in approaches) approach.alignment(),
   ];
@@ -399,7 +404,18 @@ class ConsoleMap extends FlameGame {
     canvas.translate(origin.dx, origin.dy);
     canvas.scale(magnification);
     _drawGrid(canvas);
-    canvas.drawPicture(_mapPlate ??= _recordMap());
+    final plate = _mapPlate ??= _createMapPlate();
+    final image = _webMapPlate;
+    if (image == null) {
+      canvas.drawPicture(plate);
+    } else {
+      canvas.drawImageRect(
+        image,
+        Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+        _webMapBounds,
+        _webMapPaint,
+      );
+    }
     if (mission.sluice != null) {
       if (mission == saltland) {
         _floodway(canvas);
@@ -522,6 +538,37 @@ class ConsoleMap extends FlameGame {
     canvas.restore();
   }
 
+  ui.Picture _createMapPlate() {
+    final plate = _recordMap();
+    if (kIsWeb) unawaited(_rasterizeMapPlate(plate));
+    return plate;
+  }
+
+  Future<void> _rasterizeMapPlate(ui.Picture plate) async {
+    final bounds = _webMapBounds;
+    final scale = math.min(1.25, 4096 / bounds.longestSide);
+    final width = (bounds.width * scale).ceil();
+    final height = (bounds.height * scale).ceil();
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..scale(width / bounds.width, height / bounds.height)
+      ..translate(-bounds.left, -bounds.top)
+      ..drawPicture(plate);
+    final raster = recorder.endRecording();
+    try {
+      final image = await raster.toImage(width, height);
+      if (!identical(_mapPlate, plate)) {
+        image.dispose();
+        return;
+      }
+      _webMapPlate = image;
+    } on Exception {
+      // Keep the vector chart on browsers that cannot allocate this texture.
+    } finally {
+      raster.dispose();
+    }
+  }
+
   ui.Picture _recordMap() {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, field.inflate(1700));
@@ -570,6 +617,8 @@ class ConsoleMap extends FlameGame {
 
   @override
   void onRemove() {
+    _webMapPlate?.dispose();
+    _webMapPlate = null;
     _mapPlate?.dispose();
     _mapPlate = null;
     super.onRemove();

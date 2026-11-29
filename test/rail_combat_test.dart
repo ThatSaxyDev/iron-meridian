@@ -3,7 +3,11 @@ import 'dart:ui' show Rect;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iron_freight/operation.dart';
 
-Mission railYard({bool fork = false, List<Wave>? waves}) {
+Mission railYard({
+  bool fork = false,
+  List<Wave>? waves,
+  Offset pad = const Offset(391, 70),
+}) {
   final main = RailPath(
     const [
       Offset(0, 0),
@@ -42,7 +46,7 @@ Mission railYard({bool fork = false, List<Wave>? waves}) {
       for (final y in [-200.0, 200.0])
         RailPath([Offset(0, y), Offset(720, y), const Offset(1400, 0)]),
     ],
-    pads: const [Offset(391, 70)],
+    pads: [pad, const Offset(100, -100)],
     waves: waves ?? const [Wave(9999, 'No scheduled contacts', [])],
     sectors: const [],
   );
@@ -74,39 +78,37 @@ void advance(Operation run, double time) {
 }
 
 void main() {
-  test(
-    'each campaign leg starts depot waves in raid three and keeps sending them',
-    () {
-      for (final mission in campaignMissions) {
-        expect(
-          mission.waves.take(2).every((wave) => wave.rail.isEmpty),
-          isTrue,
-          reason: mission.id,
+  test('each campaign leg starts with a lighter depot wave in raid two', () {
+    for (final mission in campaignMissions) {
+      expect(mission.waves.first.rail, isEmpty, reason: mission.id);
+      expect(
+        mission.waves[1].rail.map((column) => column.formation.length),
+        orderedEquals([7, 5]),
+        reason: mission.id,
+      );
+      for (final wave in mission.waves.skip(2)) {
+        final reason = '${mission.id} / ${wave.name}';
+        expect(wave.rail, hasLength(3), reason: reason);
+        final total = wave.rail.fold(
+          0,
+          (sum, column) => sum + column.formation.length,
         );
-        for (final wave in mission.waves.skip(2)) {
-          final reason = '${mission.id} / ${wave.name}';
-          expect(wave.rail, hasLength(3), reason: reason);
-          final total = wave.rail.fold(
-            0,
-            (sum, column) => sum + column.formation.length,
-          );
-          expect(total, inInclusiveRange(20, 30), reason: reason);
-          expect(
-            wave.rail.map((column) => column.ahead),
-            orderedEquals([0, .25, .50]),
-            reason: reason,
-          );
-        }
+        expect(total, inInclusiveRange(20, 30), reason: reason);
+        expect(
+          wave.rail.map((column) => column.ahead),
+          orderedEquals([0, .25, .50]),
+          reason: reason,
+        );
       }
-    },
-  );
+    }
+  });
 
-  test('Switchyard releases the third raid column from the depot in order', () {
+  test('Switchyard releases the second raid groups from the depot in order', () {
     final run = Operation(mission: switchyard)..dispatch();
     final entrants = <int, double>{};
     final releaseTimes = <double>[];
     final types = <Contact>[];
-    final groups = switchyard.waves[2].rail;
+    final groups = switchyard.waves[1].rail;
     final expected = groups.expand((group) => group.formation).toList();
     var overlapsRoads = false;
     var pursuesBetweenRaids = false;
@@ -116,7 +118,7 @@ void main() {
       step++
     ) {
       run.tick(1 / 90);
-      if (run.wave < 3) {
+      if (run.wave < 2) {
         expect(run.railArrivals, isEmpty);
       } else if (run.railArrivals.firstOrNull case final arrival?) {
         expect(arrival.at, switchyard.track.points.first);
@@ -125,30 +127,45 @@ void main() {
           .where((unit) => unit.onRails && !entrants.containsKey(unit.id))
           .toList();
       for (final unit in newUnits) {
-        expect(run.wave, greaterThanOrEqualTo(3));
-        expect(run.distance, greaterThanOrEqualTo(switchyard.waves[2].at));
+        expect(run.wave, 2);
+        expect(run.distance, greaterThanOrEqualTo(switchyard.waves[1].at));
         entrants[unit.id] = unit.progress;
         releaseTimes.add(run.elapsed);
         types.add(unit.type);
         final roads = run.contacts.any((contact) => !contact.onRails);
         overlapsRoads |= roads;
-        pursuesBetweenRaids |= !roads && run.wave == 3;
+        pursuesBetweenRaids |= !roads;
       }
       // Clear contacts to model a defense that finishes each road column early.
       run.contacts.removeWhere(
         (unit) =>
             unit.onRails ||
-            run.wave < 3 ||
+            run.wave < 2 ||
             releaseTimes.isNotEmpty && run.elapsed > releaseTimes.first + 12,
       );
     }
     expect(entrants, hasLength(expected.length));
     expect(entrants.values, everyElement(inInclusiveRange(0, 1)));
     expect(types, expected);
-    expect(releaseTimes[8] - releaseTimes[7], greaterThan(4));
-    expect(releaseTimes[15] - releaseTimes[14], greaterThan(4));
+    expect(releaseTimes[7] - releaseTimes[6], greaterThan(4));
     expect(overlapsRoads, isTrue);
     expect(pursuesBetweenRaids, isTrue);
+  });
+
+  test('a depot ram can reach the rear coach before the third raid', () {
+    for (final mission in [switchyard, campaignMissions[1]]) {
+      final run = Operation(mission: mission)..dispatch();
+      for (
+        var step = 0;
+        step < 100 * 90 && run.trainHull == maxTrainHull;
+        step++
+      ) {
+        run.tick(1 / 90);
+        run.contacts.removeWhere((unit) => !unit.onRails);
+      }
+      expect(run.wave, 2, reason: mission.name);
+      expect(run.trainHull, maxTrainHull - 9, reason: mission.name);
+    }
   });
 
   for (final bypass in [false, true]) {
@@ -189,13 +206,6 @@ void main() {
         same(bypass ? run.mission.track : run.mission.bypass),
       );
       expect(cutoff.progress, lessThan(run.mission.switchDistance));
-      expect(
-        leader.progress -
-            leader.railStock!.tail -
-            cutoff.progress -
-            cutoff.railStock!.nose,
-        greaterThanOrEqualTo(7.99),
-      );
       expect(run.huntsTrain(cutoff), isFalse);
       while (run.integrity == maxGate && run.elapsed < 36) {
         run.tick(1 / 90);
@@ -230,36 +240,90 @@ void main() {
     },
   );
 
-  test('a fast engine queues for living stock and moves through its wreck', () {
-    final run = Operation(mission: railYard())
-      ..dispatch()
-      ..distance = 1100;
-    final lead = railUnit(run, Contact.railBreaker, 300);
-    final following = railUnit(run, Contact.railRam, 244, id: 101);
-    advance(run, 1);
-    final headway =
-        lead.progress -
-        lead.railStock!.tail -
-        (following.progress + following.railStock!.nose);
-    expect(headway, closeTo(8, .02));
+  test(
+    'a fast engine passes living stock and wrecks retain their position',
+    () {
+      final run = Operation(mission: railYard())
+        ..dispatch()
+        ..distance = 1100;
+      final lead = railUnit(run, Contact.railBreaker, 300);
+      final following = railUnit(run, Contact.railRam, 244, id: 101);
+      advance(run, 2);
+      expect(following.progress, closeTo(360, .02));
+      expect(following.at.dy, lead.at.dy);
+      expect((following.at - lead.at).distance, lessThan(lead.type.radius));
 
-    run.rounds.add(
-      Round(following.at, lead, Gun.lance, Order.hull, .01, damageScale: 8),
-    );
+      run.rounds.add(
+        Round(lead.at, following, Gun.lance, Order.hull, .01, damageScale: 8),
+      );
+      advance(run, .02);
+      expect(run.railWrecks, hasLength(1));
+      final wreck = run.railWrecks.single;
+      expect(wreck.kind, Contact.railRam);
+      expect(wreck.at, following.at);
+      expect(wreck.at.dy, 0);
+      final moving = lead.progress;
+      run.paused = true;
+      advance(run, 2);
+      expect(lead.progress, moving);
+      expect(run.railWrecks, hasLength(1));
+      run.paused = false;
+      advance(run, .3);
+      expect(run.railWrecks, hasLength(1));
+      expect(lead.progress, closeTo(moving + 10.5, .02));
+      advance(run, .5);
+      expect(run.railWrecks, isEmpty);
+      expect(lead.progress, closeTo(moving + 28, .02));
+    },
+  );
+
+  test('two engines overlap and pass an aiming battery on the rail', () {
+    final run = Operation(mission: railYard(), supplies: 150)
+      ..place(0, Gun.repeater)
+      ..dispatch()
+      ..distance = 1000;
+    final battery = railUnit(run, Contact.railBattery, 420);
+    final first = railUnit(run, Contact.railRam, 421, id: 101);
+    final second = railUnit(run, Contact.railRam, 416, id: 102);
+    advance(run, .2);
+    expect(battery.demolitionTarget, same(run.towers[0]));
+    expect(battery.progress, closeTo(420 + 41 * .85 * .2, .02));
+    expect(first.at.dy, battery.at.dy);
+    expect(second.at.dy, battery.at.dy);
+    expect(first.progress, greaterThan(battery.progress));
+    expect((second.at - battery.at).distance, lessThan(1));
+    advance(run, 1.8);
+    expect(second.progress, closeTo(532, .02));
+    expect(run.towers[0]!.hull, Tower.maxHull - 22);
+  });
+
+  test('ready depot groups share a departure timer', () {
+    final run =
+        Operation(
+            mission: railYard(
+              waves: const [
+                Wave(
+                  0,
+                  'Depot assault',
+                  [],
+                  rail: [
+                    RailColumn(0, [Contact.railRam], headway: 1.65),
+                    RailColumn(0, [Contact.railPursuit]),
+                  ],
+                ),
+              ],
+            ),
+          )
+          ..dispatch()
+          ..distance = 500;
     advance(run, .02);
-    expect(run.railWrecks, hasLength(1));
-    final waiting = following.progress;
-    run.paused = true;
-    advance(run, 2);
-    expect(following.progress, waiting);
-    expect(run.railWrecks, hasLength(1));
-    run.paused = false;
-    advance(run, .3);
-    expect(run.railWrecks, hasLength(1));
-    expect(following.progress, greaterThan(waiting + 15));
-    advance(run, .5);
-    expect(run.railWrecks, isEmpty);
-    expect(following.progress, greaterThan(waiting + 8));
+    expect(run.contacts.single.type, Contact.railRam);
+    final next = run.railArrivals.single;
+    expect(next.opensIn(run.elapsed), closeTo(1.65, .02));
+    advance(run, 1.5);
+    expect(run.contacts, hasLength(1));
+    advance(run, .2);
+    expect(run.contacts.last.type, Contact.railPursuit);
   });
 
   test(
@@ -308,7 +372,7 @@ void main() {
       expect(mortars.$1, greaterThanOrEqualTo(15));
       expect(mixed.$1, greaterThanOrEqualTo(15));
       expect(mortars.$2, greaterThanOrEqualTo(3));
-      expect(mortars.$2, greaterThan(mixed.$2));
+      expect(mortars.$2 / mortars.$1, greaterThan(mixed.$2 / mixed.$1));
       expect(mixed.$3, greaterThan(mortars.$3));
     },
   );
@@ -356,10 +420,13 @@ void main() {
     final tower = run.towers[0]!;
     advance(run, .3);
     expect(battery.demolitionTarget, same(tower));
+    expect(battery.motionSpeed, closeTo(Contact.railBattery.speed * .85, .02));
     expect(lead.progress, greaterThan(500));
     expect(tower.hull, Tower.maxHull);
     advance(run, 1.7);
     expect(tower.hull, Tower.maxHull - 22);
+    expect(battery.reload, greaterThan(0));
+    expect(battery.motionSpeed, closeTo(Contact.railBattery.speed, .02));
     expect(run.trainHull, maxTrainHull);
   });
 
@@ -367,10 +434,11 @@ void main() {
     final run = Operation(mission: railYard())
       ..dispatch()
       ..distance = 600;
-    final gun = railUnit(run, Contact.railPursuit, 495);
-    advance(run, .7);
+    final gun = railUnit(run, Contact.railPursuit, 480);
+    advance(run, .6);
     expect(gun.railAttackingTrain, isTrue);
     expect(gun.windup, greaterThan(0));
+    expect(gun.motionSpeed, closeTo(Contact.railPursuit.speed * .85, .02));
     expect(run.trainHull, maxTrainHull);
     run.rounds.add(Round(gun.at, gun, Gun.tether, Order.hull, .01));
     advance(run, .8);
@@ -401,34 +469,33 @@ void main() {
     expect(run.trainHull, maxTrainHull);
   });
 
-  test(
-    'two branches merge in order and the leading cutoff can breach early',
-    () {
-      final run = Operation(mission: railYard(fork: true))
-        ..dispatch()
-        ..distance = 350;
-      final alt = run.mission.bypass!;
-      final mainJoin = run.mission.railJoinAt(run.track);
-      final altJoin = run.mission.railJoinAt(alt);
-      expect(mainJoin, lessThan(run.track.total - 300));
-      final mainLead = railUnit(run, Contact.railBreaker, mainJoin + 20);
-      final cutoff = railUnit(
-        run,
-        Contact.railRam,
-        altJoin - 32,
-        track: alt,
-        id: 101,
-      );
-      advance(run, .45);
-      expect(cutoff.progress + cutoff.railStock!.nose, lessThan(altJoin));
-      expect(mainLead.progress, greaterThan(mainJoin + 20));
-      advance(run, 35);
-      expect(run.trainHull, maxTrainHull);
-      expect(
-        run.integrity,
-        maxGate - Contact.railRam.breach - Contact.railBreaker.breach,
-      );
-      expect(run.docked, isFalse);
-    },
-  );
+  test('both branches can enter the shared rail and breach early', () {
+    final run = Operation(mission: railYard(fork: true))
+      ..dispatch()
+      ..distance = 350;
+    final alt = run.mission.bypass!;
+    final mainJoin = run.mission.railJoinAt(run.track);
+    final altJoin = run.mission.railJoinAt(alt);
+    expect(mainJoin, lessThan(run.track.total - 300));
+    final mainLead = railUnit(run, Contact.railBreaker, mainJoin + 20);
+    final cutoff = railUnit(
+      run,
+      Contact.railRam,
+      altJoin - 32,
+      track: alt,
+      id: 101,
+    );
+    advance(run, .45);
+    expect(cutoff.progress, closeTo(altJoin - 32 + 58 * 41 / 90, .02));
+    expect(cutoff.progress + cutoff.railStock!.nose, greaterThan(altJoin));
+    expect(cutoff.pose, alt.sample(cutoff.progress));
+    expect(mainLead.progress, greaterThan(mainJoin + 20));
+    advance(run, 35);
+    expect(run.trainHull, maxTrainHull);
+    expect(
+      run.integrity,
+      maxGate - Contact.railRam.breach - Contact.railBreaker.breach,
+    );
+    expect(run.docked, isFalse);
+  });
 }

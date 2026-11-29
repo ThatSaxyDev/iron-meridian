@@ -27,22 +27,29 @@ const consoleTitle = TextStyle(
 );
 
 class ChartSurface extends StatelessWidget {
-  const ChartSurface({super.key, required this.child, this.density = .68});
+  const ChartSurface({
+    super.key,
+    required this.child,
+    this.density = .68,
+    this.blur = false,
+  });
 
   final Widget child;
   final double density;
+  final bool blur;
   static final _softFocus = ImageFilter.blur(sigmaX: 2, sigmaY: 2);
 
   @override
-  Widget build(BuildContext context) => ClipRect(
-    child: BackdropFilter(
-      filter: _softFocus,
-      child: ColoredBox(
-        color: consoleBackground.withValues(alpha: density),
-        child: child,
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final panel = ColoredBox(
+      color: consoleBackground.withValues(alpha: density),
+      child: child,
+    );
+    if (!blur) return ClipRect(child: panel);
+    return ClipRect(
+      child: BackdropFilter(filter: _softFocus, child: panel),
+    );
+  }
 }
 
 class ConsoleLabel extends StatelessWidget {

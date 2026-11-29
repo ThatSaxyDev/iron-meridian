@@ -732,8 +732,11 @@ class _DispatchScreenState extends State<DispatchScreen>
     });
   }
 
-  void _zoom(double ratio) =>
-      _camera(() => map.flyZoom(ratio), sound: ConsoleSound.select, pan: .23);
+  void _zoom(double ratio, {bool repeat = false}) => _camera(
+    () => map.flyZoom(ratio),
+    sound: repeat ? null : ConsoleSound.select,
+    pan: .23,
+  );
 
   void _overview() => _camera(map.flyToOverview, sound: ConsoleSound.open);
 
@@ -768,8 +771,13 @@ class _DispatchScreenState extends State<DispatchScreen>
       run.railOrder = run.railOrder == Order.hull ? Order.drive : Order.hull;
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final key = event.logicalKey;
+    final repeatingZoom =
+        event is KeyRepeatEvent &&
+        (key == LogicalKeyboardKey.keyQ || key == LogicalKeyboardKey.keyE);
+    if (event is! KeyDownEvent && !repeatingZoom) {
+      return KeyEventResult.ignored;
+    }
     if (key == LogicalKeyboardKey.escape) {
       final sound = map.helpOpen
           ? ConsoleSound.close
@@ -814,10 +822,12 @@ class _DispatchScreenState extends State<DispatchScreen>
     } else if (key == LogicalKeyboardKey.digit0 ||
         key == LogicalKeyboardKey.home) {
       _overview();
-    } else if (key == LogicalKeyboardKey.equal) {
-      _zoom(1.27);
-    } else if (key == LogicalKeyboardKey.minus) {
-      _zoom(.79);
+    } else if (key == LogicalKeyboardKey.keyE ||
+        key == LogicalKeyboardKey.equal) {
+      _zoom(repeatingZoom ? 1.06 : 1.27, repeat: repeatingZoom);
+    } else if (key == LogicalKeyboardKey.keyQ ||
+        key == LogicalKeyboardKey.minus) {
+      _zoom(repeatingZoom ? 1 / 1.06 : .79, repeat: repeatingZoom);
     } else if (key == LogicalKeyboardKey.keyT) {
       _cycleSpeed();
     } else if (key == LogicalKeyboardKey.keyM) {
@@ -1295,15 +1305,17 @@ class _DispatchScreenState extends State<DispatchScreen>
                       SizedBox(width: 81, child: _terminalReading()),
                       const SizedBox(width: 23),
                     ],
-                    _MapTool(
+                    _Tool(
                       Icons.remove_rounded,
                       'Zoom out',
                       map.zoom > 1 ? () => _zoom(.79) : null,
+                      shortcut: 'Q',
                     ),
-                    _MapTool(
+                    _Tool(
                       Icons.add_rounded,
                       'Zoom in',
                       map.zoom < map.maxZoom ? () => _zoom(1.27) : null,
+                      shortcut: 'E',
                     ),
                     const SizedBox(width: 5),
                     _MapText('Overview', _overview),
@@ -1795,10 +1807,10 @@ class _DispatchScreenState extends State<DispatchScreen>
     final tint = unit == null ? consoleAccent : consoleDanger;
     final target = unit == null
         ? null
-        : run.huntsTrain(unit)
-        ? 'TRAIN'
         : unit.demolitionTarget != null
         ? 'GUN ${unit.demolitionTarget!.pad + 1}'
+        : run.huntsTrain(unit)
+        ? 'TRAIN'
         : run.mission.to.toUpperCase();
     final contactStatus = switch (unit) {
       Bogey(disabled: true) => 'DRIVE OUT',
@@ -2147,10 +2159,15 @@ class _DispatchScreenState extends State<DispatchScreen>
         _nativeMobile ? 'Map' : '0 / F',
         'Fit the full chart or return to the train.',
       ),
-      _HelpRow(
-        _nativeMobile ? 'Pan' : 'Pan / Zoom',
-        _nativeMobile ? 'Drag to pan. Pinch to zoom.' : 'Trackpad: slide to pan and pinch to zoom. Mouse: drag and scroll.',
-      ),
+      if (_nativeMobile)
+        const _HelpRow('Pan', 'Drag to pan. Pinch to zoom.')
+      else ...[
+        const _HelpRow('Q / E', 'Zoom out / in. Hold to keep zooming.'),
+        const _HelpRow(
+          'Pan / Zoom',
+          'Trackpad: slide to pan and pinch to zoom. Mouse: drag and scroll.',
+        ),
+      ],
       if (_nativeMobile)
         const _HelpRow(
           'Raid alerts',
@@ -2451,36 +2468,59 @@ class _HullWarningFrame extends CustomPainter {
 }
 
 class _Tool extends StatelessWidget {
-  const _Tool(this.icon, this.label, this.onTap);
+  const _Tool(this.icon, this.label, this.onTap, {this.shortcut});
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) => IconButton(
-    icon: Icon(icon, size: 18, semanticLabel: label),
-    tooltip: label,
-    onPressed: onTap,
-    color: consoleText,
-    style: IconButton.styleFrom(
-      padding: EdgeInsets.zero,
-      minimumSize: const Size(32, 33),
-      fixedSize: const Size(36, 38),
-      backgroundColor: Colors.transparent,
-      disabledBackgroundColor: Colors.transparent,
-      overlayColor: consoleAccent.withValues(alpha: .13),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: const RoundedRectangleBorder(),
-    ),
-  );
-}
+  final String? shortcut;
 
-class _MapTool extends StatelessWidget {
-  const _MapTool(this.icon, this.label, this.onTap);
-  final IconData icon;
-  final String label;
-  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => _Tool(icon, label, onTap);
+  Widget build(BuildContext context) {
+    final keyHint = shortcut;
+    final glyph = Icon(icon, size: 18, semanticLabel: label);
+    final button = IconButton(
+      icon: keyHint == null
+          ? glyph
+          : FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  glyph,
+                  const SizedBox(width: 2),
+                  Text(
+                    '($keyHint)',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: onTap == null
+                          ? Theme.of(context).disabledColor
+                          : consoleText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+      tooltip: keyHint == null ? label : null,
+      onPressed: onTap,
+      color: consoleText,
+      style: IconButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(32, 33),
+        fixedSize: Size(keyHint == null ? 36 : 56, 38),
+        backgroundColor: Colors.transparent,
+        disabledBackgroundColor: Colors.transparent,
+        overlayColor: consoleAccent.withValues(alpha: .13),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const RoundedRectangleBorder(),
+      ),
+    );
+
+    if (keyHint == null) return button;
+    return Tooltip(
+      message: '$label ($keyHint). Hold $keyHint to keep zooming.',
+      child: button,
+    );
+  }
 }
 
 class _MapText extends StatelessWidget {

@@ -47,12 +47,12 @@ its remaining hull and concentrate fire.
 | Rail enemy | What it does |
 | --- | --- |
 | **Ram Engine** | Catches the rear coach and explodes on contact. |
-| **Pursuit Gun Train** | Stops at firing distance and lines up a shot at the last coach. |
-| **Battery Train** | Fires sideways at exposed gun pads, even when other trains are ahead. |
+| **Pursuit Gun Train** | Slows slightly while lining up a shot at the last coach. |
+| **Battery Train** | Slows slightly while aiming at exposed gun pads and fires on the move. |
 | **Armored Breaker** | Resists mortar splash with roof plating and rams for greater damage. Use a Rail Lance against it. |
 
-Living rail enemies move single file. Trains pass through wrecks as they fade. The depot pad
-covers the pursuit route. Rail waves begin on raid three. Each later raid interval sends 20–30 trains in three groups, including pursuit while the player train travels to the next raid. Keep aft guns to
+Enemy trains pass through slower or stopped trains on the same track. Wrecks fade where they fall. The depot pad
+covers the pursuit route. Raid two sends 12 trains in two groups. From raid three onward, each interval sends 20–30 trains in three groups, including pursuit while the player train travels to the next raid. Keep aft guns to
 cover the chase and build another defense near the terminal. Once the last coach
 clears the terminal entrance, any remaining rail enemies can breach the terminal.
 
@@ -77,7 +77,7 @@ Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more 
 | Action | Phone or tablet | Mac or desktop |
 | --- | --- | --- |
 | Pan | Drag with one finger. | Move two fingers on the trackpad or drag with the mouse. |
-| Zoom | Pinch or use **− / +**. | Pinch, scroll the mouse wheel, or use **− / +**. |
+| Zoom | Pinch or use **− / +**. | **Q** zooms out and **E** zooms in. Hold either key to keep zooming, or pinch, scroll, or use **− / +**. |
 | See the full area | Tap **Map**. | **0** |
 | Return to the train | Tap **Train**. | **F** |
 | Inspect an enemy and prioritize it | Tap its symbol. Tap again to clear it. | Click its symbol. Click again to clear it. |

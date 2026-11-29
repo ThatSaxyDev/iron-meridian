@@ -94,7 +94,7 @@ class Mission {
               wave.contacts,
               bypassContacts: wave.bypassContacts,
               rear: wave.rear,
-              rail: stage < 2
+              rail: stage == 0
                   ? const []
                   : _campaignRailGroups(this, stage, wave.rail),
             ),

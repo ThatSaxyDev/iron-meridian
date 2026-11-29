@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'rail_combat_test.dart' show advance, railUnit, railYard;
+
 void mockAudio(WidgetTester tester) {
   final messenger = tester.binding.defaultBinaryMessenger;
   const audio = 'xyz.luan/audioplayers';
@@ -50,6 +52,35 @@ class _ConsoleTrace extends DispatchAudio {
 }
 
 void main() {
+  testWidgets('rail battery inspection shows the gun it is aiming at', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    mockAudio(tester);
+    final run = Operation(mission: railYard())
+      ..place(0, Gun.repeater)
+      ..dispatch()
+      ..distance = 1000;
+    final battery = railUnit(run, Contact.railBattery, 420);
+    advance(run, .3);
+    expect(run.huntsTrain(battery), isTrue);
+    expect(battery.demolitionTarget, same(run.towers[0]));
+    run.designate(battery);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DispatchScreen(createRun: () => run, onMenu: () {}),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('TARGET  GUN 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS}));
+
   testWidgets(
     'train damage remains readable at 3× and critical hull keeps its warning',
     (tester) async {
@@ -203,6 +234,80 @@ void main() {
       TargetPlatform.iOS,
       TargetPlatform.macOS,
     }),
+  );
+
+  testWidgets(
+    'Q and E keep zooming while held and appear in the desktop controls',
+    (tester) async {
+      mockAudio(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            createRun: initialCampaign.open,
+            onMenu: () {},
+            leg: 0,
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final game = tester
+          .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
+          .game!;
+      expect(find.text('(Q)'), findsOneWidget);
+      expect(find.text('(E)'), findsOneWidget);
+      expect(
+        find.byTooltip('Zoom out (Q). Hold Q to keep zooming.'),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip('Zoom in (E). Hold E to keep zooming.'),
+        findsOneWidget,
+      );
+      final initialZoom = game.zoom;
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyE);
+      game.update(1);
+      expect(game.zoom, greaterThan(initialZoom));
+      final afterFirstZoomIn = game.zoom;
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyE);
+      game.update(1);
+      expect(game.zoom, greaterThan(afterFirstZoomIn));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyE);
+      final zoomedIn = game.zoom;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer();
+      await mouse.moveTo(tester.getCenter(find.text('(Q)')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(
+        find.text('Zoom out (Q). Hold Q to keep zooming.'),
+        findsOneWidget,
+      );
+      await mouse.removePointer();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyQ);
+      game.update(1);
+      expect(game.zoom, lessThan(zoomedIn));
+      final afterFirstZoomOut = game.zoom;
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyQ);
+      game.update(1);
+      expect(game.zoom, lessThan(afterFirstZoomOut));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyQ);
+      final releasedZoom = game.zoom;
+      game.update(1);
+      expect(game.zoom, releasedZoom);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.tap(find.text('Controls'));
+      await tester.pump();
+      expect(find.text('Q / E'), findsOneWidget);
+      expect(find.text('Zoom out / in. Hold to keep zooming.'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
   );
 
   testWidgets(

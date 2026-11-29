@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opengame.io/schema/opengame.json",
+  "title": "Iron Freight",
+  "tagline": "auto",
+  "description": "Escort the Aster relay core across a continent under siege. Build trackside defenses, spend salvage on upgrades, and divert power between the locomotive and its heavy guns.",
+  "genre": "strategy",
+  "kind": "game",
+  "build": {
+    "command": "python3 tool/build_opengame_web.py",
+    "output": "build/web"
+  },
+  "controls": "auto",
+  "players": {
+    "mode": "single"
+  }
+}

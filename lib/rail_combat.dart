@@ -24,6 +24,20 @@ enum RailStock {
   double get carRadius => this == pursuit ? 11 : 8;
 }
 
+const _railOpening = [
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railPursuit,
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railPursuit,
+  Contact.railRam,
+  Contact.railRam,
+  Contact.railRam,
+];
 const _railScouts = [
   Contact.railRam,
   Contact.railRam,
@@ -95,6 +109,7 @@ List<RailColumn> _campaignRailGroups(
   int stage,
   List<RailColumn> authored,
 ) {
+  final opening = stage == 1;
   final closing = stage == mission._authoredWaves.length - 1;
   final lateLeg = switch (mission.id) {
     'long-grade' ||
@@ -106,13 +121,17 @@ List<RailColumn> _campaignRailGroups(
   final formation = authored.firstOrNull;
   final original =
       formation?.formation ??
-      (closing
+      (opening
+          ? _railOpening
+          : closing
           ? _railSiege
           : stage == 2
           ? _railScouts
           : _railBatteryColumn);
   final reinforce = closing || lateLeg ? _railArmorColumn : _railBatteryColumn;
-  final sizes = closing
+  final sizes = opening
+      ? const [7, 5]
+      : closing
       ? (lateLeg ? const [10, 10, 10] : const [9, 9, 8])
       : lateLeg
       ? const [9, 9, 7]
@@ -126,7 +145,7 @@ List<RailColumn> _campaignRailGroups(
       for (final group in authored) ...group.formation,
     ...reinforce,
   ];
-  final delay = formation?.delay ?? (stage.isEven ? 4.0 : 8.0);
+  final delay = formation?.delay ?? (opening || stage.isEven ? 4.0 : 8.0);
   final groups = <RailColumn>[];
   var first = 0;
   for (final (index, count) in sizes.indexed) {
@@ -140,7 +159,7 @@ List<RailColumn> _campaignRailGroups(
         stock.sublist(first, first + count),
         splitAfter: cutoff,
         ahead: index * .25,
-        headway: 1.65,
+        headway: opening ? 2.1 : 1.65,
       ),
     );
     first += count;
@@ -168,14 +187,14 @@ class RailArrival {
   RailArrival(
     this._run,
     this.column,
-    this._nextRelease,
+    this._scheduledRelease,
     this._stage,
     this._railMarker,
   );
 
   final Operation _run;
   final RailColumn column;
-  double _nextRelease;
+  final double _scheduledRelease;
   final int _stage;
   final double _railMarker;
   bool _warned = false;
@@ -189,8 +208,10 @@ class RailArrival {
   double get previewEnd => math.min(route.total, 260);
   late final Path preview = _run.mission.track.alignment(to: previewEnd);
   Offset get at => route.points.first;
-  double opensIn(double elapsed) =>
-      math.max(_progressRemaining / _run.driveLimit, _nextRelease - elapsed);
+  double opensIn(double elapsed) => math.max(
+    _progressRemaining / _run.driveLimit,
+    math.max(_scheduledRelease, _run._nextRailDeparture) - elapsed,
+  );
 }
 
 class RailWreck {
@@ -207,6 +228,7 @@ class RailWreck {
 const _railGap = 8.0;
 const _playerNose = 20.0;
 const _playerTail = 60.0;
+const _railAimSpeedFactor = .85;
 
 extension RailEngagement on Operation {
   Offset railGunOrigin(Bogey unit) =>
@@ -258,28 +280,10 @@ extension RailEngagement on Operation {
         cutoff ? (bypass ? mission.track : mission.bypass!) : track;
     final departure = route();
     const position = 0.0;
-    bool crowded(double center, double nose, double tail) =>
-        center + nose + _railGap > position - stock.tail &&
-        center - tail - _railGap < position + stock.nose;
     final player = _railTrainCenter(departure);
-    if ((player != null && crowded(player, _playerNose, _playerTail)) ||
-        contacts.any(
-          (unit) =>
-              unit.alive &&
-              unit.onRails &&
-              crowded(
-                _centerOn(
-                      departure,
-                      unit.route,
-                      unit.progress,
-                      unit.railStock!.nose,
-                      unit.railStock!.tail,
-                    ) ??
-                    double.infinity,
-                unit.railStock!.nose,
-                unit.railStock!.tail,
-              ),
-        )) {
+    if (player != null &&
+        player + _playerNose + _railGap > position - stock.tail &&
+        player - _playerTail - _railGap < position + stock.nose) {
       return;
     }
     contacts.add(
@@ -301,7 +305,7 @@ extension RailEngagement on Operation {
       );
     }
     arrival._released++;
-    arrival._nextRelease = elapsed + arrival.column.headway;
+    _nextRailDeparture = elapsed + arrival.column.headway;
     if (arrival.remaining == 0) _railArrivals.removeAt(0);
   }
 
@@ -330,34 +334,38 @@ extension RailEngagement on Operation {
   double? _railTrainCenter(RailPath on) =>
       docked ? null : _centerOn(on, track, distance, _playerNose, _playerTail);
 
-  double _railHeadway(RailPath path, double at, double nose, {Bogey? self}) {
+  double _trainTrafficLimit() {
+    if (berthing) return double.infinity;
+    final path = track;
     var limit = double.infinity;
-    void see(RailPath route, double center, RailStock stock) {
-      final mapped = _centerOn(path, route, center, stock.nose, stock.tail);
-      if (mapped == null) return;
+    for (final unit in contacts) {
+      if (!unit.alive || !unit.onRails) continue;
+      final route = unit.route;
+      final stock = unit.railStock!;
+      final mapped = _centerOn(
+        path,
+        route,
+        unit.progress,
+        stock.nose,
+        stock.tail,
+      );
+      if (mapped == null) continue;
       final approachingMerge =
           !identical(route, path) &&
           mapped + stock.nose >= mission.railJoinAt(path) &&
-          at + nose < mission.railJoinAt(path);
-      if (mapped < at && !approachingMerge) return;
-      final safelyBehind = mapped - stock.tail - nose - _railGap;
+          distance + _playerNose < mission.railJoinAt(path);
+      if (mapped < distance && !approachingMerge) continue;
+      final safelyBehind = mapped - stock.tail - _playerNose - _railGap;
       // A vehicle on a different branch can approach its merge signal even
       // while the other route is occupied. It needs room to enter the trunk.
       final boundary = approachingMerge
-          ? math.max(mission.railJoinAt(path) - nose - .5, safelyBehind)
+          ? math.max(mission.railJoinAt(path) - _playerNose - .5, safelyBehind)
           : safelyBehind;
       limit = math.min(limit, boundary);
     }
 
-    for (final unit in contacts) {
-      if (!unit.alive || !unit.onRails || identical(unit, self)) continue;
-      see(unit.route, unit.progress, unit.railStock!);
-    }
     return limit;
   }
-
-  double _trainTrafficLimit() =>
-      berthing ? double.infinity : _railHeadway(track, distance, _playerNose);
 
   void _leaveRailWreck(Bogey unit) =>
       _railWrecks.add(RailWreck(unit.type, unit.route, unit.progress));
@@ -367,12 +375,13 @@ extension RailEngagement on Operation {
       wreck.remaining -= dt;
     }
     _railWrecks.removeWhere((wreck) => wreck.remaining <= 0);
-    final traffic =
-        contacts.where((unit) => unit.alive && unit.onRails).toList()
-          ..sort((a, b) {
-            final order = a.distanceToGate.compareTo(b.distanceToGate);
-            return order == 0 ? a.id.compareTo(b.id) : order;
-          });
+    final traffic = contacts
+        .where((unit) => unit.alive && unit.onRails)
+        .toList();
+    traffic.sort((a, b) {
+      final order = a.distanceToGate.compareTo(b.distanceToGate);
+      return order == 0 ? a.id.compareTo(b.id) : order;
+    });
     for (final unit in traffic) {
       if (trainHull == 0 || integrity == 0) break;
       _advanceRailUnit(unit, dt);
@@ -383,12 +392,6 @@ extension RailEngagement on Operation {
     final stock = unit.railStock!;
     final route = unit.route;
     unit.reload = math.max(0.0, unit.reload - dt);
-    final otherLimit = _railHeadway(
-      route,
-      unit.progress,
-      stock.nose,
-      self: unit,
-    );
     final player = _railTrainCenter(route);
     final follows = player != null && player >= unit.progress;
     final sharedApproach =
@@ -404,36 +407,34 @@ extension RailEngagement on Operation {
     final playerLimit = sharedApproach
         ? math.max(mission.railJoinAt(route) - stock.nose - .5, attackCap)
         : attackCap;
-    final lead =
-        !unit.railCutoff &&
-        follows &&
-        !sharedApproach &&
-        attackCap <= otherLimit;
+    final canAttackTrain = !unit.railCutoff && follows && !sharedApproach;
     final armed = !unit.disabled && unit.tetherRemaining == 0;
-    final host = lead && armed && stock == RailStock.pursuit;
-    if (!host) unit.railAttackingTrain = false;
 
-    if (stock == RailStock.battery) {
-      if (!unit.railCutoff && armed && _aimRailBattery(unit, dt)) return;
+    final aiming = switch (stock) {
+      RailStock.battery =>
+        !unit.railCutoff && armed && _aimRailBattery(unit, dt),
+      RailStock.pursuit => canAttackTrain && armed && _aimRailPursuit(unit, dt),
+      _ => false,
+    };
+    if (!aiming) {
       unit.demolitionTarget = null;
-      unit.windup = 0;
-    } else if (stock == RailStock.pursuit) {
-      if (host && _aimRailPursuit(unit, dt)) return;
       unit.railAttackingTrain = false;
       unit.windup = 0;
     }
 
     final end = route.total - stock.nose;
-    final limit = math.min(end, math.min(playerLimit, otherLimit));
+    final limit = math.min(end, playerLimit);
+    final speed =
+        unit.type.speed * unit.driveFactor * (aiming ? _railAimSpeedFactor : 1);
     final next = math.max(
       unit.progress,
-      math.min(limit, unit.progress + unit.type.speed * unit.driveFactor * dt),
+      math.min(limit, unit.progress + speed * dt),
     );
     unit.motionSpeed = dt > 0 ? (next - unit.progress) / dt : 0;
     unit.progress = next;
 
     if (stock.contactDamage > 0 &&
-        lead &&
+        canAttackTrain &&
         attackCap <= end &&
         next >= attackCap - .001) {
       final damage = unit.disabled
@@ -449,6 +450,7 @@ extension RailEngagement on Operation {
   }
 
   bool _aimRailPursuit(Bogey unit, double dt) {
+    if (unit.reload > 0) return false;
     final stock = unit.railStock!;
     final origin = railGunOrigin(unit);
     final target = coachPose(1).$1;
@@ -456,7 +458,6 @@ extension RailEngagement on Operation {
         !_railClearShot(unit, origin, target)) {
       return false;
     }
-    if (unit.reload > 0) return true;
     if (!unit.railAttackingTrain) {
       _notify('Rail gun lining up on the rear coach', null, target);
     }
@@ -511,22 +512,15 @@ extension RailEngagement on Operation {
     return true;
   }
 
-  bool _railClearShot(
-    Bogey shooter,
-    Offset origin,
-    Offset target,
-  ) => !contacts.any((unit) {
-    if (!unit.alive || !unit.onRails || identical(unit, shooter)) return false;
-    return _flightEntry(origin, target, unit.at, unit.type.radius).isFinite ||
-        unit.railStock!.carOffsets.any(
-          (offset) => _flightEntry(
-            origin,
-            target,
-            unit.route.sample(unit.progress - offset).$1,
-            9,
-          ).isFinite,
+  bool _railClearShot(Bogey shooter, Offset origin, Offset target) =>
+      !contacts.any((unit) {
+        if (!unit.alive || !unit.onRails || identical(unit, shooter)) {
+          return false;
+        }
+        return unit.bodies.any(
+          (body) => _flightEntry(origin, target, body.$1, body.$2).isFinite,
         );
-  });
+      });
 
   void _railTrainHit(Bogey unit, int damage, {bool crash = false}) {
     final coach = coachPose(1).$1;

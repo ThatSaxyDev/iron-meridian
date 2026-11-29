@@ -681,6 +681,7 @@ void _playLeg(
     for (final pad in buildPads) {
       final gun = switch ((run.mission.id, pad, pad % 6)) {
         _ when pad == depotPad => Gun.flechette,
+        ('long-grade', 10, _) => Gun.mortar,
         ('cinder-pass', 15, _) => Gun.mortar,
         ('cinder-pass', 16, _) => Gun.lance,
         ('aster-station', 11, _) => Gun.repeater,
@@ -688,7 +689,7 @@ void _playLeg(
         ('viaduct', 16, _) => Gun.lance,
         ('blackout-terminal', 17, _) => Gun.lance,
         ('blackout-terminal', 13, _) => Gun.flechette,
-        ('aster-station', 2, _) => Gun.flechette,
+        ('aster-station', 2, _) => Gun.repeater,
         ('aster-station', _, _) when pad == backstop.first => Gun.lance,
         ('viaduct', 25 || 27, _) => Gun.repeater,
         _ when backstop.contains(pad) => Gun.mortar,

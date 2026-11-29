@@ -1012,6 +1012,7 @@ class Operation {
   int _inWave = 0;
   final _rearArrivals = <RearArrival>[];
   final _railArrivals = <RailArrival>[];
+  double _nextRailDeparture = 0;
   final _railWrecks = <RailWreck>[];
   Iterable<RailArrival> get railArrivals => _railArrivals;
   Iterable<RailWreck> get railWrecks => _railWrecks;
