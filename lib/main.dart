@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'campaign_finale.dart';
 import 'campaign_front.dart';
 import 'campaign_progress.dart';
 import 'console_map.dart';
@@ -1926,6 +1927,23 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _overlay() {
     final completed = run.terminal && !map.helpOpen && !abortPrompt;
+    if (completed &&
+        run.phase == Phase.won &&
+        run.mission.to == destinationStation &&
+        widget.leg != null &&
+        widget.onContinue != null) {
+      return CampaignFinale(
+        legs: widget.leg! + 1,
+        hull: run.trainHull,
+        terminal: run.integrity,
+        elapsed: _clock(run.elapsed),
+        intercepted: run.destroyed,
+        disabled: run.drivesDisabled,
+        onViewRoute: widget.onContinue!,
+        onMainMenu: widget.onMenu,
+        saveWarning: widget.saveWarning,
+      );
+    }
     final title = abortPrompt
         ? 'Restart run?'
         : map.helpOpen

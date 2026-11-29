@@ -340,6 +340,8 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
             child: LayoutBuilder(
               builder: (context, bounds) {
                 final size = bounds.biggest;
+                final textScale =
+                    MediaQuery.textScalerOf(context).scale(14) / 14;
                 final landscape =
                     size.width >= 550 && size.width > size.height * 1.15;
                 final compact = size.height < 540;
@@ -369,7 +371,7 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                       _atlasHeader(
                         checkpoint,
                         compact: compact,
-                        narrow: size.width < 410,
+                        narrow: size.width < 410 * math.max(1, textScale),
                         scale: scale,
                       ),
                       SizedBox(height: gap),
@@ -528,11 +530,27 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                           height: 1.35,
                         ),
                       ),
-                    ] else if (checkpoint.complete)
-                      Text(
-                        'Relay core delivered to Aster Station.',
-                        style: consoleTitle.copyWith(fontSize: 24 * scale),
+                    ] else if (checkpoint.complete) ...[
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Campaign complete',
+                          style: consoleTitle.copyWith(
+                            color: campaignRouteInk,
+                            fontSize: (compact ? 21 : 30) * scale,
+                          ),
+                        ),
                       ),
+                      SizedBox(height: 7 * scale),
+                      Text(
+                        'The relay is online. Select a cleared operation to replay it.',
+                        style: TextStyle(
+                          color: consoleMuted,
+                          fontSize: 14 * scale,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
                     if (selected != null && !compact) ...[
                       SizedBox(height: 22 * scale),
                       ConsoleLabel('RAIL & APPROACHES', size: 10 * scale),

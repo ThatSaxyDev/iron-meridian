@@ -205,6 +205,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('only the live delivery shows the campaign finale', (
+    tester,
+  ) async {
+    var checkpoint = initialCampaign;
+    while (checkpoint.leg < 8) {
+      checkpoint = checkpoint.finish(checkpoint.open()..phase = Phase.won);
+    }
+    for (final replaying in [false, true]) {
+      var routeOpened = false;
+      final arrival = checkpoint.open()..phase = Phase.won;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            key: ValueKey(replaying),
+            createRun: () => arrival,
+            onMenu: () {},
+            leg: checkpoint.leg,
+            onContinue: replaying ? null : () => routeOpened = true,
+          ),
+        ),
+      );
+      await tester.pump();
+      if (replaying) {
+        expect(find.text('Relay core delivered'), findsOneWidget);
+        expect(find.text('CAMPAIGN COMPLETE'), findsNothing);
+      } else {
+        expect(find.text('CAMPAIGN COMPLETE'), findsOneWidget);
+        await tester.tap(find.text('View completed route'));
+        expect(routeOpened, isTrue);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('restart is available mid-campaign and requires confirmation', (
     tester,
   ) async {
