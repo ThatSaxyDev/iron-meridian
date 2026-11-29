@@ -27,7 +27,7 @@ flutter:
     - assets/rail_audio/
     - assets/branding/godkiishi_wordmark_v1.png
     - assets/fonts/Oxanium-OFL.txt
-    - assets/fonts/Barlow-OFL.txt
+    - assets/fonts/ChakraPetch-OFL.txt
   fonts:
     - family: Oxanium
       fonts:
@@ -35,9 +35,13 @@ flutter:
           weight: 500
         - asset: assets/fonts/Oxanium-Bold.ttf
           weight: 700
-    - family: Barlow
+    - family: Chakra Petch
       fonts:
-        - asset: assets/fonts/Barlow-Regular.ttf
+        - asset: assets/fonts/ChakraPetch-Regular.ttf
           weight: 400
-        - asset: assets/fonts/Barlow-SemiBold.ttf
+        - asset: assets/fonts/ChakraPetch-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/ChakraPetch-SemiBold.ttf
           weight: 600
+        - asset: assets/fonts/ChakraPetch-Bold.ttf
+          weight: 700

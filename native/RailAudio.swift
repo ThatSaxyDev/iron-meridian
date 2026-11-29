@@ -13,6 +13,7 @@ final class RailAudio: NSObject {
   private var loops: [String: AVAudioPlayer] = [:]
   private var effects: [String: [AVAudioPlayer]] = [:]
   private var current: [Int: AVAudioPlayer] = [:]
+  private var currentConsole: [Int: AVAudioPlayer] = [:]
   private var sessionActive = false
   private var interrupted = false
 
@@ -61,7 +62,10 @@ final class RailAudio: NSObject {
         if call.method == "loop" {
           try setLoop(name, gain: Float(gain), rate: Float(args["rate"] as? Double ?? 1), pan: pan)
         } else if canPlay, let id = args["id"] as? Int {
-          try playEffect(name, id: id, gain: Float(gain), pan: pan)
+          try playEffect(
+            name, id: id, gain: Float(gain), pan: pan,
+            isConsole: args["console"] as? Bool ?? false
+          )
         }
       case "spatial":
         current = current.filter { $0.value.isPlaying }
@@ -145,9 +149,17 @@ final class RailAudio: NSObject {
     }
   }
 
-  private func playEffect(_ name: String, id: Int, gain: Float, pan: Float) throws {
-    current = current.filter { $0.value.isPlaying }
-    if current.count >= 18 { return }
+  private func playEffect(
+    _ name: String, id: Int, gain: Float, pan: Float, isConsole: Bool
+  ) throws {
+    if isConsole {
+      currentConsole = currentConsole.filter { $0.value.isPlaying }
+      let limit = name == "train_critical" ? 5 : 4
+      if currentConsole.count >= limit { return }
+    } else {
+      current = current.filter { $0.value.isPlaying }
+      if current.count >= 18 { return }
+    }
     var voices = effects[name] ?? []
     let voice: AVAudioPlayer
     if let available = voices.first(where: { !$0.isPlaying }) {
@@ -163,12 +175,19 @@ final class RailAudio: NSObject {
     voice.currentTime = 0
     voice.volume = gain
     voice.pan = pan
-    if voice.play() { current[id] = voice }
+    guard voice.play() else { return }
+    if isConsole {
+      currentConsole[id] = voice
+    } else {
+      current[id] = voice
+    }
   }
 
   private func stopEffects() {
     current.values.forEach { $0.stop() }
     current.removeAll()
+    currentConsole.values.forEach { $0.stop() }
+    currentConsole.removeAll()
   }
 
   #if os(iOS)

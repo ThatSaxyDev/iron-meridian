@@ -892,6 +892,65 @@
       "rail_stop_far.wav": "7cebf5d35a152b7af60bb8ffaf932d0d87bba551ac17534363de7c8bc1bc9646"
     }
   },
+  "rail_warning": {
+    "recipe": "heavy-truck-horn",
+    "masterSha256": "0b091f1a401c70e389b52415556dd535b6099332acf66be9da3123ac66baa585",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Truck Horn",
+        "author": "danlucaz",
+        "url": "https://freesound.org/people/danlucaz/sounds/513741/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rail_warning.wav": "02b13b50b7c107a039ea5251ff96c22095cd47b4c1b111dd03ffe9ee655f7745"
+    }
+  },
+  "rail_fire": {
+    "recipe": "arcade-cannon-reservoir-discharge",
+    "masterSha256": "290f89688be3dd8ee7c5173d7e7d13c2a5bd689741fa7a363135db1a7d2af1c0",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "rail_fire.wav": "0fc004aa4cb9b4755490e3c9c4183b88d39244481ba76921b7c5f50cd9cc0dc6",
+      "rail_fire_far.wav": "339e085b99f357adce73c6654cbbd6f34fcdc90aaf60ec187c8a5ca6c87bed87"
+    }
+  },
+  "rail_crash": {
+    "recipe": "derelict-boxcar-blast-followed-by-falling-debris",
+    "masterSha256": "0e0c6b4811009c392a495f229e3c50e6a909a390807dafc67721ed3d193f31ac",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "Explosion in a can",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587887/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Scrap metal dropping / crashing",
+        "author": "SamsterBirdies",
+        "url": "https://freesound.org/people/SamsterBirdies/sounds/587443/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      },
+      {
+        "title": "Big Metal Chain",
+        "author": "qubodup",
+        "url": "https://freesound.org/people/qubodup/sounds/199282/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "rail_crash.wav": "7ef5fe6405091220637bbc360351be240721648254bd08ac8914a55e94aeab67",
+      "rail_crash_far.wav": "6e581ef7ddd2d0969488ec1ba943397bb9c2b15abf909f10e3dea3230231a64b"
+    }
+  },
   "jam": {
     "recipe": "broken-relay-chatters-then-dies",
     "masterSha256": "2ec27c3a9ae7303c460fa714393e4568483d75ba37c2b81ddd7d4e657dd59754",
@@ -1017,6 +1076,33 @@
     ],
     "assetSha256": {
       "bastion_drive.wav": "debab60b467f9f9f0067d9dcab291a67703d6bc8bfb4bd33919b031a7fa0b70d"
+    }
+  },
+  "locomotive_idle": {
+    "recipe": "diesel-truck-idle-loop",
+    "masterSha256": "84b027f5dcbca7eda3b05beda49c5aa132b0080da5eb349acdb80f3355c7dcf7",
+    "qaVariants": 4,
+    "credits": [
+      {
+        "title": "FORD LTL 9000_engine start and idle.wav",
+        "author": "YellowJacketStudios",
+        "url": "https://freesound.org/people/YellowJacketStudios/sounds/435656/",
+        "license": "CC0-1.0",
+        "verifiedOn": "2026-11-21"
+      }
+    ],
+    "assetSha256": {
+      "locomotive_idle.wav": "8774429bce3b0f7f08c371e111fc04a1feb0f22dd7233fae3a03c06b210dd090",
+      "locomotive_idle_far.wav": "bf1f9ff61df4554ebac79e98755a45b4d66203c4d8e5ff54620e9803d35a9f22"
+    }
+  },
+  "train_critical": {
+    "recipe": "radar-hard-lock-warning-dry-double-burst",
+    "masterSha256": "0b00235a804bf3737e39eee230f54f1da79f51b85d18b5c2b6dcce093d6fe818",
+    "qaVariants": 4,
+    "credits": [],
+    "assetSha256": {
+      "train_critical.wav": "744011b2150b241035f47e2542951b17c402aaa85714a2ccd224d43986a1325a"
     }
   }
 }

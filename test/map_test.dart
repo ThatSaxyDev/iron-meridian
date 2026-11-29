@@ -28,6 +28,13 @@ void main() {
           isTrue,
           reason: mission.name,
         );
+        if (mission != saltland) {
+          expect(
+            mission.pads.where((pad) => (pad - origin).distance < 270).length,
+            lessThanOrEqualTo(2),
+            reason: mission.name,
+          );
+        }
         for (final road in mission.raidEntrances.expand(
           (pair) => pair.values,
         )) {
@@ -54,6 +61,20 @@ void main() {
         expect(layouts, isNot(contains(equals(shape))), reason: mission.name);
         layouts.add(shape);
       }
+    },
+  );
+
+  test(
+    'the yard branches rejoin early and Harrow stays split across the ravine',
+    () {
+      expect(
+        switchyard.sharedRailRunIn / switchyard.track.total,
+        greaterThan(.36),
+      );
+      expect(
+        viaduct.sharedRailRunIn / viaduct.track.total,
+        inExclusiveRange(0, .15),
+      );
     },
   );
 

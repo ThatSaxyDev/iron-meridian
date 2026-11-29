@@ -236,6 +236,9 @@ void main() {
 
     expect(shotsToDestroy(Contact.scout, 1), 2);
     expect(shotsToDestroy(Contact.scout, 2), 1);
+    expect(shotsToDestroy(Contact.scout, 3, hull: 76), 2);
+    expect(shotsToDestroy(Contact.armor, 1, hull: 216), 3);
+    expect(shotsToDestroy(Contact.armor, 3, hull: 216), 2);
     expect(shotsToDestroy(Contact.interceptor, 2, hull: 66), 2);
     expect(shotsToDestroy(Contact.interceptor, 3), 1);
     expect(shotsToDestroy(Contact.armor, 1, hull: 166), 3);
@@ -399,7 +402,18 @@ void main() {
     run.distance = run.track.total - .1;
     run.tick(.02);
     run.tick(.02);
+    expect(run.berthing, isTrue);
+    expect(run.docked, isFalse);
+    expect(run.visibleTrainMarker, run.coachPose(0).$1);
+    expect(
+      run.audioEvents.where((event) => event.cue == Cue.railStop),
+      isEmpty,
+    );
+    for (var frame = 0; frame < 480 && !run.docked; frame++) {
+      run.tick(1 / 60);
+    }
     expect(run.docked, isTrue);
+    expect(run.visibleTrainMarker, isNull);
     expect(
       run.audioEvents.where((event) => event.cue == Cue.railStop),
       hasLength(1),

@@ -83,7 +83,9 @@ void main() {
       expect(assets.where((path) => path.startsWith('assets/audio/')), isEmpty);
       for (final name in [
         ...prepared,
-        'machine_ambience',
+        'title_theme',
+        'locomotive_idle',
+        'locomotive_idle_far',
         'traction',
         'traction_far',
         'turret_swivel',
@@ -92,7 +94,46 @@ void main() {
       ]) {
         expect(assets, contains('assets/rail_audio/$name.wav'));
       }
-      final run = Operation()..dispatch();
+      audio.menu();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(calls.where((call) => call.method == 'loop'), isEmpty);
+      Map lastLoop(String name) =>
+          calls
+                  .lastWhere(
+                    (call) =>
+                        call.method == 'loop' &&
+                        (call.arguments as Map)['name'] == name,
+                  )
+                  .arguments
+              as Map;
+
+      audio.menu(title: true);
+      audio.console(ConsoleSound.open);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(lastLoop('title_theme')['gain'], greaterThan(0));
+      final titleClick = calls.singleWhere((call) => call.method == 'play');
+      expect(titleClick.arguments, containsPair('console', true));
+      calls.remove(titleClick);
+
+      final run = Operation();
+      audio.operation(
+        run,
+        active: false,
+        paused: false,
+        listener: listener(run.train.$1),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(lastLoop('title_theme')['gain'], 0);
+      expect(lastLoop('locomotive_idle')['gain'], greaterThan(.4));
+      expect(
+        calls.where(
+          (call) =>
+              call.method == 'loop' &&
+              (call.arguments as Map)['name'] == 'traction',
+        ),
+        isEmpty,
+      );
+      run.dispatch();
       run.distance = 400;
       run.speed = run.driveLimit;
       final source = run.train.$1;
@@ -174,11 +215,38 @@ void main() {
           calls.lastWhere((call) => call.method == 'play').arguments as Map;
       expect(ui['name'], 'console_select');
       expect(ui['pan'], -.3);
-      expect(ui['gain'], closeTo(.12, .001));
+      expect(ui['gain'], closeTo(.34, .001));
+      expect(ui['console'], isTrue);
+      expect(start.containsKey('console'), isFalse);
+      final offscreen = source + const Offset(1700, 900);
+      audio.play(Cue.trainHit, source: offscreen);
+      audio.play(Cue.trainCritical, source: offscreen);
+      await Future<void>.delayed(Duration.zero);
+      final warningCues = calls
+          .where((call) => call.method == 'play')
+          .map((call) => call.arguments as Map)
+          .where((cue) => (cue['name'] as String).startsWith('train_'))
+          .toList();
+      expect(warningCues.map((cue) => cue['name']), [
+        'train_hit',
+        'train_critical',
+      ]);
+      expect(warningCues.map((cue) => cue['gain']), [.72, .63]);
+      expect(warningCues.every((cue) => cue['console'] == true), isTrue);
 
+      expect(
+        calls
+            .where((call) => call.method == 'loop')
+            .map((call) => (call.arguments as Map)['name']),
+        isNot(contains('machine_ambience')),
+      );
+      final plays = calls.where((call) => call.method == 'play').length;
       audio.muted = true;
+      audio.console(ConsoleSound.close);
       await Future<void>.delayed(Duration.zero);
       expect(calls.any((call) => call.method == 'stopEffects'), isTrue);
+      expect(calls.where((call) => call.method == 'play'), hasLength(plays));
+      expect(lastLoop('locomotive_idle')['gain'], 0);
     },
     skip: !Platform.isMacOS,
   );

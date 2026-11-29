@@ -2,12 +2,16 @@
 
 Deliver the Aster relay core across the continent. The train follows the rails on its own. You command the defenses, decide where to spend salvage, and switch power between the train and its heavy guns. A leg ends in defeat if the train's hull or the terminal's integrity reaches zero.
 
+Train hull is green above 45%, yellow from 16–45%, and red at 15% or lower.
+Hits show how much hull was lost and sound from the HUD even off-screen.
+Critical hull pulses red around the HUD and sounds a separate alarm.
+
 ## Start a journey
 
 1. Open **Campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
 2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad, then tap **Build**. On a computer, choose the gun and click an empty **+**.
 3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
-4. Watch the raid markers. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
+4. Watch the raid markers. Use the first district supplies to cover the depot pad. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
 5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
 
 **Training** is a standalone evacuation in Saltland. It teaches the guns, power modes, and floodgate in a shorter operation.
@@ -20,6 +24,7 @@ Deliver the Aster relay core across the continent. The train follows the rails o
 | Red roads | Enemies advance along these approaches. Most damage the terminal if they reach it. Select a pad to highlight the stretches your gun can cover. |
 | Raid diamond | An announced entry point. The countdown tells you when the formation starts to arrive. |
 | Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and follow the track toward the last wagon. Each column has its own entry, countdown, and contact count. Reserves can arrive if you linger in a quiet district. |
+| Rail column | Hostile trains enter at the starting depot. A **bypass** warning means some will take the unused branch at the junction and head for the terminal. |
 | Line to the train or a pad | A hostile unit is lining up its attack. A firing countdown gives you time to interrupt it. |
 | Off-screen alert | Tap or click the arrow to jump to the threat. |
 
@@ -39,16 +44,28 @@ its remaining hull and concentrate fire.
 | **Repair tender** | Repairs one wounded ally at a time from a limited reserve. Tether it or disable its drive to interrupt repairs. |
 | **Ram** | Speeds up at half hull. Use a Tether Winch or a Rail Lance aimed at its drive to slow the charge. |
 
+| Rail enemy | What it does |
+| --- | --- |
+| **Ram Engine** | Catches the rear coach and explodes on contact. |
+| **Pursuit Gun Train** | Stops at firing distance and lines up a shot at the last coach. |
+| **Battery Train** | Fires sideways at exposed gun pads, even when other trains are ahead. |
+| **Armored Breaker** | Resists mortar splash with roof plating and rams for greater damage. Use a Rail Lance against it. |
+
+Living rail enemies move single file. Trains pass through wrecks as they fade. The depot pad
+covers the pursuit route. Rail waves begin on raid three. Each later raid interval sends 20–30 trains in three groups, including pursuit while the player train travels to the next raid. Keep aft guns to
+cover the chase and build another defense near the terminal. Once the last coach
+clears the terminal entrance, any remaining rail enemies can breach the terminal.
+
 ## Guns and salvage
 
 | Key | Gun | Build / Mk II / Mk III | Job | Field setup |
 | --- | --- | --- | --- | --- |
-| **1** | Repeater | 30 / 24 / 36 | Fast fire against light contacts and hunters. | 2s |
+| **1** | Repeater | 30 / 24 / 36 | Fast fire against light contacts and hunters. Sustained Drive fire can briefly stagger a target. | 2s |
 | **2** | Rail Lance | 60 / 48 / 72 | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
-| **3** | Mortar | 45 / 36 / 54 | Delayed bursts against clustered enemies. | 3s |
+| **3** | Mortar | 45 / 36 / 54 | Delayed bursts against clusters. The inner ring is its blind spot. | 3s |
 | **4** | Arc Projector | 40 / 32 / 48 | Chains between contacts and disrupts jammers and shield carriers. Needs Weapons power. | 3s |
-| **5** | Flechette Rack | 35 / 28 / 42 | Fires three straight darts. Short range and weak against Bastions. Refit to tighten the spread. | 2s |
-| **6** | Tether Winch | 50 / 40 / 60 | Slows one target and interrupts shield or repair support. Refit to extend the hold. | 3s |
+| **5** | Flechette Rack | 35 / 28 / 42 | Fires three darts. Drive tightens their spread and can stagger a target hit by multiple darts from one volley. | 2s |
+| **6** | Tether Winch | 50 / 40 / 60 | Holds one, two, or three enemies at Mk I, II, or III. Hull holds longer. Drive checks movement more sharply. | 3s |
 | **7** | Rocket Battery | 80 / 64 / 96 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
@@ -66,14 +83,21 @@ Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more 
 | Inspect an enemy and prioritize it | Tap its symbol. Tap again to clear it. | Click its symbol. Click again to clear it. |
 | Build | Select a gun, tap a pad, then tap **Build**. | Select **1–7**, then click an empty pad. |
 | Jump to a sector | Use the map. | **Shift+1–4** |
+| Change aim | Tap **Aim Hull** or **Aim Drive**. | **X** |
 | Change power | Tap **Drive** or **Weapons**. | **D** or **C** |
 | Change tracks | Tap the route control or the marked switch. | **R** or click the switch. |
 | Use a facility | Tap its map marker or the action when available. | **G** or click the marker. |
+| Change game speed | Tap **Speed** to cycle 1×, 2× and 3×. | Click **Speed** or press **T**. |
 | Pause | Tap **Pause**. | **Esc** |
 
 ## Across the continent
 
 The campaign includes 12 operations. Your choices at three junctions determine which nine you play. The operation briefing explains what you can do there. Floodworks has a powered gate, Relay Ridge can extend future warnings, and Dry Docks offers an optional stop for supplies. Power the terminal relay at Blackout Terminal to continue. At Aster Station, hold both approaches until the core transfer finishes.
+
+Enemy hull rises more steeply toward the closing raids and the final stations.
+A final-wave Skiff at Aster has 76 hull, compared with 48 in the opening raid at Switchyard.
+Bastions reach 216 hull at Aster. Shield carriers can cover nearby units, so mixed batteries and target priority matter in the final defense.
+
 
 | Operation | Placement choice |
 | --- | --- |
@@ -91,6 +115,6 @@ The campaign includes 12 operations. Your choices at three junctions determine w
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. At certain stations you can spend salvage on one train repair. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. Repair between legs at **Ravine Exchange** or **Mason Depot** from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Bring at least 130 salvage so you have 95 left for the next leg. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
 To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

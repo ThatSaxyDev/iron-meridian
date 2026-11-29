@@ -2,54 +2,109 @@ part of 'operation.dart';
 
 enum Facility { flood, scan, load, requiredScan }
 
+const _campaignLongitudinalScale = 1.16;
+
 class Mission {
   Mission({
     required this.id,
     required this.name,
     required this.from,
     required this.to,
-    required this.chart,
-    required this.track,
-    required this.approaches,
-    required this.pads,
-    required this.waves,
-    required this.sectors,
-    this.bypass,
+    required Rect chart,
+    required RailPath track,
+    required List<RailPath> approaches,
+    required List<Offset> pads,
+    required List<Wave> waves,
+    required List<(String, Offset)> sectors,
+    RailPath? bypass,
     this.switchNode,
     this.routeLabels = const ('Direct line', 'Bypass'),
     this.waveEntries,
-    this.sluice,
+    this.longitudinalScale = 1,
+    Offset? sluice,
     this.interceptNode = 2,
-    this.supplyStops = const [],
+    List<double> supplyStops = const [],
     this.supplyValue = 80,
     this.brief = 'Defend the train and keep the terminal intact.',
     this.warning = 4,
     this.velocity = 15.2,
     this.coast = 4.3,
     this.facility,
-    this.facilityPoint,
+    Offset? facilityPoint,
     this.transferTime = 0,
-  });
+  }) : _authoredChart = chart,
+       authoredTrack = track,
+       authoredBypass = bypass,
+       authoredApproaches = approaches,
+       _authoredPads = pads,
+       _authoredWaves = waves,
+       _authoredSectors = sectors,
+       _authoredSluice = sluice,
+       _authoredSupplies = supplyStops,
+       _authoredFacility = facilityPoint;
 
   final String id, name, from, to;
-  final Rect chart;
-  final RailPath track;
-  final RailPath? bypass;
+  final Rect _authoredChart;
+  final RailPath authoredTrack;
+  final RailPath? authoredBypass;
+  final List<RailPath> authoredApproaches;
+  final List<Offset> _authoredPads;
+  final List<Wave> _authoredWaves;
+  final List<(String, Offset)> _authoredSectors;
+  final List<double> _authoredSupplies;
+  final Offset? _authoredSluice, _authoredFacility;
   final int? switchNode;
   final (String, String) routeLabels;
-  final List<RailPath> approaches;
-  final List<Offset> pads;
-  final List<Wave> waves;
-  final List<(String, Offset)> sectors;
   final List<List<int>>? waveEntries;
-  final Offset? sluice;
   final int interceptNode;
-  final List<double> supplyStops;
   final int supplyValue;
   final String brief;
-  final double warning, velocity, coast, transferTime;
+  final double warning, velocity, coast, transferTime, longitudinalScale;
   final Facility? facility;
-  final Offset? facilityPoint;
+
+  // Expand the campaign's longitudinal distance without moving its
+  // authored sector anchors relative to the corresponding rail segment.
+  Offset _project(Offset at) => Offset(at.dx * longitudinalScale, at.dy);
+  late final Rect chart = Rect.fromPoints(
+    _project(_authoredChart.topLeft),
+    _project(_authoredChart.bottomRight),
+  );
+  late final RailPath track = authoredTrack._stretchX(longitudinalScale);
+  late final RailPath? bypass = authoredBypass?._stretchX(longitudinalScale);
+  late final List<RailPath> approaches = [
+    for (final road in authoredApproaches) road._stretchX(longitudinalScale),
+  ];
+  late final List<Offset> pads = _authoredPads
+      .map(_project)
+      .toList(growable: false);
+  late final List<(String, Offset)> sectors = [
+    for (final (label, at) in _authoredSectors) (label, _project(at)),
+  ];
+  late final List<double> supplyStops = [
+    for (final stop in _authoredSupplies)
+      authoredTrack._remapDistance(stop, track),
+  ];
+  late final List<Wave> waves = !usesSectorRaids
+      ? _authoredWaves
+      : [
+          for (final (stage, wave) in _authoredWaves.indexed)
+            Wave(
+              authoredTrack._remapDistance(wave.at, track),
+              wave.name,
+              wave.contacts,
+              bypassContacts: wave.bypassContacts,
+              rear: wave.rear,
+              rail: stage < 2
+                  ? const []
+                  : _campaignRailGroups(this, stage, wave.rail),
+            ),
+        ];
+  late final Offset? sluice = _authoredSluice == null
+      ? null
+      : _project(_authoredSluice);
+  late final Offset? facilityPoint = _authoredFacility == null
+      ? null
+      : _project(_authoredFacility);
 
   bool get usesSectorRaids => waveEntries != null;
   late final raidEntrances = [
@@ -82,6 +137,46 @@ class Mission {
   }
 
   Offset get exit => track.points.last;
+  late final RailPath berth = _terminalBerth();
+  late final double sharedRailRunIn = _sharedRailSuffix();
+
+  RailPath _terminalBerth() {
+    final (_, heading) = track.sample(track.total);
+    return RailPath([exit, exit + Offset.fromDirection(heading, 72)]);
+  }
+
+  double _sharedRailSuffix() {
+    final other = bypass;
+    if (other == null) return 0;
+    var mainIndex = track._drawingPoints.length - 1;
+    var alternateIndex = other._drawingPoints.length - 1;
+    while (mainIndex > 0 &&
+        alternateIndex > 0 &&
+        (track._drawingPoints[mainIndex - 1] -
+                    other._drawingPoints[alternateIndex - 1])
+                .distanceSquared <
+            1e-8) {
+      mainIndex--;
+      alternateIndex--;
+    }
+    final commonLength = track.total - track._distances[mainIndex];
+    if (mainIndex == 0 || alternateIndex == 0) return commonLength;
+
+    // Curves can leave the same tangent at different distances. Count the
+    // overlap of their remaining straight segments into the shared trunk.
+    final main =
+        track._drawingPoints[mainIndex] - track._drawingPoints[mainIndex - 1];
+    final alternate =
+        other._drawingPoints[alternateIndex] -
+        other._drawingPoints[alternateIndex - 1];
+    final cross = main.dx * alternate.dy - main.dy * alternate.dx;
+    final dot = main.dx * alternate.dx + main.dy * alternate.dy;
+    return dot > 0 && cross.abs() < 1e-5 * main.distance * alternate.distance
+        ? commonLength + math.min(main.distance, alternate.distance)
+        : commonLength;
+  }
+
+  double railJoinAt(RailPath route) => route.total - sharedRailRunIn;
   Offset? get switchPoint =>
       switchNode == null ? null : track.sample(switchDistance).$1;
   double get switchDistance =>
@@ -126,14 +221,15 @@ const _westPortal = Offset(3920, 640);
 
 final switchyard = Mission(
   id: 'switchyard',
+  longitudinalScale: _campaignLongitudinalScale,
   routeLabels: ('Yard main', 'Service loop'),
   name: 'Switchyard',
-  brief: 'Defend the train at the crossing and keep an aft gun for the rear raid. Secure Harrow Junction.',
+  brief: 'Stage a crossfire at the freight apron. The short service loop rejoins at the loading sheds, before the shared loop around the export sheds.',
   from: 'Port Kestrel',
   to: 'Harrow Junction',
   chart: const Rect.fromLTWH(0, 0, 4100, 1500),
   switchNode: 3,
-  supplyStops: const [350, 1020, 1800, 2500, 3150],
+  supplyStops: const [135, 1020, 1800, 2500, 3150, 3700, 4230],
   interceptNode: 1,
   track: RailPath(
     const [
@@ -144,9 +240,13 @@ final switchyard = Mission(
       Offset(1230, 475),
       Offset(1740, 475),
       Offset(2050, 615),
-      Offset(2540, 615),
-      Offset(2880, 760),
-      Offset(3330, 760),
+      Offset(2420, 615),
+      Offset(2590, 845),
+      Offset(2490, 1110),
+      Offset(2680, 1335),
+      Offset(2995, 1305),
+      Offset(3205, 1105),
+      Offset(3300, 850),
       Offset(3520, 640),
       _westPortal,
     ],
@@ -159,13 +259,18 @@ final switchyard = Mission(
       Offset(430, 925),
       Offset(650, 725),
       _junction,
-      Offset(1140, 950),
-      Offset(1520, 1130),
-      Offset(1900, 1130),
-      Offset(2340, 1000),
-      Offset(2630, 820),
-      Offset(2880, 760),
-      Offset(3330, 760),
+      Offset(1135, 855),
+      Offset(1470, 935),
+      Offset(1770, 912),
+      Offset(1960, 792),
+      Offset(2050, 615),
+      Offset(2420, 615),
+      Offset(2590, 845),
+      Offset(2490, 1110),
+      Offset(2680, 1335),
+      Offset(2995, 1305),
+      Offset(3205, 1105),
+      Offset(3300, 850),
       Offset(3520, 640),
       _westPortal,
     ],
@@ -213,6 +318,12 @@ final switchyard = Mission(
     Offset(3340, 847),
     Offset(3670, 565),
     Offset(3660, 730),
+    Offset(2520, 782),
+    Offset(2565, 1045),
+    Offset(2700, 1242),
+    Offset(2940, 1218),
+    Offset(3072, 1035),
+    Offset(512, 856),
   ],
   supplyValue: 72,
   waves: const [
@@ -224,19 +335,14 @@ final switchyard = Mission(
       (7, Lane.upper, Contact.interceptor),
       (12, Lane.lower, Contact.jammer),
     ]),
-    Wave(
-      515,
-      'JUNCTION SKIRMISH',
-      [
-        (0, Lane.upper, Contact.interceptor),
-        (2, Lane.lower, Contact.armor),
-        (3, Lane.lower, Contact.scout),
-        (4, Lane.lower, Contact.scout),
-        (7, Lane.upper, Contact.scout),
-        (11, Lane.upper, Contact.scout),
-      ],
-      rear: [RearColumn(4, Lane.upper, 0, 2), RearColumn(7, Lane.lower, 1, 2)],
-    ),
+    Wave(515, 'JUNCTION SKIRMISH', [
+      (0, Lane.upper, Contact.interceptor),
+      (2, Lane.lower, Contact.armor),
+      (3, Lane.lower, Contact.scout),
+      (4, Lane.lower, Contact.scout),
+      (7, Lane.upper, Contact.scout),
+      (11, Lane.upper, Contact.scout),
+    ]),
     Wave(
       1130,
       'FREIGHT DISTRICT',
@@ -255,7 +361,7 @@ final switchyard = Mission(
       ],
     ),
     Wave(
-      1830,
+      1930,
       'PURSUIT GROUP',
       [
         (0, Lane.upper, Contact.jammer),
@@ -266,15 +372,12 @@ final switchyard = Mission(
         (9, Lane.upper, Contact.scout),
         (10, Lane.upper, Contact.scout),
       ],
-      rear: [
-        RearColumn(3, Lane.upper, 0, 2),
-        RearColumn(6, Lane.lower, 0.48, 2),
-        RearColumn(8, Lane.upper, 0.96, 1),
-      ],
+      rear: [RearColumn(3, Lane.upper, 0, 2)],
+      rail: [RailColumn(5, _railBatteryColumn, splitAfter: 11)],
     ),
     Wave(
-      2600,
-      'HARROW APPROACH',
+      3000,
+      'EXPORT GROUNDS RAID',
       [
         (0, Lane.upper, Contact.scout),
         (1, Lane.upper, Contact.scout),
@@ -290,7 +393,7 @@ final switchyard = Mission(
       ],
     ),
     Wave(
-      3270,
+      4010,
       'TERMINAL ASSAULT',
       [
         (0, Lane.upper, Contact.armor),
@@ -322,30 +425,35 @@ final switchyard = Mission(
   sectors: const [
     ('PORT KESTREL', Offset(430, 545)),
     ('FREIGHT DISTRICT', Offset(1800, 795)),
-    ('HARROW JUNCTION', Offset(3450, 390)),
+    ('EXPORT GROUNDS', Offset(2780, 1440)),
   ],
 );
 
 final viaduct = Mission(
   id: 'viaduct',
+  longitudinalScale: _campaignLongitudinalScale,
   routeLabels: ('North Span', 'Low Ford'),
   name: 'Harrow Viaduct',
   from: 'Harrow Junction',
   to: 'Ravine Exchange',
-  brief: 'Commit to the short North Span or follow the river down to Low Ford. Build on the banks and cover the shared exit above Ravine Exchange.',
-  chart: const Rect.fromLTRB(3770, -160, 7140, 1765),
+  brief: 'Hold the entrance bank and then commit to the North Span or Low Ford. The crossings separate before the ravine and meet again at Ravine Exchange.',
+  chart: const Rect.fromLTRB(3770, -430, 7140, 2250),
   interceptNode: 1,
   switchNode: 2,
-  supplyStops: const [330, 905, 1480, 2150, 2690, 3120],
+  supplyStops: const [135, 715, 1480, 2150, 2690, 3350, 3850],
   track: RailPath(
     const [
       _westPortal,
-      Offset(4250, 640),
+      Offset(4230, 696),
       Offset(4620, 703),
       Offset(4850, 446),
-      Offset(5110, 322),
-      Offset(5710, 322),
-      Offset(5970, 439),
+      Offset(5075, 157),
+      Offset(5010, -137),
+      Offset(5275, -241),
+      Offset(5630, -232),
+      Offset(5860, -64),
+      Offset(5925, 297),
+      Offset(6065, 485),
       Offset(6250, 725),
       Offset(6570, 1000),
       Offset(6940, 1000),
@@ -357,14 +465,16 @@ final viaduct = Mission(
   bypass: RailPath(
     const [
       _westPortal,
-      Offset(4250, 640),
+      Offset(4230, 696),
       Offset(4620, 703),
       Offset(4840, 989),
       Offset(5000, 1245),
-      Offset(5280, 1390),
-      Offset(5700, 1390),
-      Offset(6080, 1260),
-      Offset(6330, 1155),
+      Offset(5110, 1670),
+      Offset(5270, 2040),
+      Offset(5670, 2110),
+      Offset(6020, 1920),
+      Offset(6205, 1270),
+      Offset(6385, 1140),
       Offset(6570, 1000),
       Offset(6940, 1000),
     ],
@@ -388,11 +498,11 @@ final viaduct = Mission(
     RailPath(const [
       Offset(3835, 830),
       Offset(4220, 808),
-      Offset(4530, 851),
+      Offset(4470, 794),
       Offset(4740, 1080),
       Offset(4920, 1400),
       Offset(5350, 1548),
-      Offset(5820, 1540),
+      Offset(5700, 1870),
       Offset(6140, 1395),
       Offset(6580, 1220),
       Offset(6940, 1000),
@@ -400,11 +510,11 @@ final viaduct = Mission(
   ],
   pads: const [
     Offset(4086, 534),
-    Offset(4100, 747),
-    Offset(4530, 608),
+    Offset(4226, 758),
+    Offset(4530, 659),
     Offset(4510, 781),
     Offset(4760, 410),
-    Offset(4780, 970),
+    Offset(4745, 884),
     Offset(5100, 239),
     Offset(4990, 1344),
     Offset(5700, 240),
@@ -417,6 +527,17 @@ final viaduct = Mission(
     Offset(6635, 1126),
     Offset(6820, 922),
     Offset(6805, 1069),
+    Offset(5120, 81),
+    Offset(5105, -103),
+    Offset(5415, -154),
+    Offset(5775, -37),
+    Offset(5050, 1442),
+    Offset(5200, 1675),
+    Offset(5340, 1940),
+    Offset(5690, 2030),
+    Offset(5975, 1830),
+    Offset(5500, 2020),
+    Offset(4410, 755),
   ],
   supplyValue: 72,
   waves: const [
@@ -427,18 +548,13 @@ final viaduct = Mission(
       (7, Lane.upper, Contact.interceptor),
       (12, Lane.lower, Contact.jammer),
     ]),
-    Wave(
-      445,
-      'CROSSING THREATS',
-      [
-        (0, Lane.lower, Contact.interceptor),
-        (3, Lane.upper, Contact.scout),
-        (4, Lane.upper, Contact.scout),
-        (6, Lane.lower, Contact.armor),
-        (8, Lane.lower, Contact.scout),
-      ],
-      rear: [RearColumn(4, Lane.lower, 0, 2), RearColumn(8, Lane.upper, 1, 2)],
-    ),
+    Wave(445, 'CROSSING THREATS', [
+      (0, Lane.lower, Contact.interceptor),
+      (3, Lane.upper, Contact.scout),
+      (4, Lane.upper, Contact.scout),
+      (6, Lane.lower, Contact.armor),
+      (8, Lane.lower, Contact.scout),
+    ]),
     Wave(
       1080,
       'RAVINE PATROL',
@@ -449,6 +565,7 @@ final viaduct = Mission(
         (6, Lane.upper, Contact.armor),
         (7, Lane.upper, Contact.scout),
       ],
+      rail: [RailColumn(5, _railArmorColumn, splitAfter: 12)],
       rear: [
         RearColumn(5, Lane.upper, 0, 2),
         RearColumn(9, Lane.lower, 0.72, 2),
@@ -462,8 +579,8 @@ final viaduct = Mission(
       ],
     ),
     Wave(
-      1750,
-      'EXCHANGE APPROACH',
+      2200,
+      'RAVINE CROSSING',
       [
         (0, Lane.lower, Contact.jammer),
         (2, Lane.upper, Contact.armor),
@@ -472,11 +589,7 @@ final viaduct = Mission(
         (6, Lane.lower, Contact.scout),
         (9, Lane.upper, Contact.interceptor),
       ],
-      rear: [
-        RearColumn(4, Lane.lower, 0, 2),
-        RearColumn(8, Lane.upper, 0.48, 1),
-        RearColumn(10, Lane.lower, 0.9, 1),
-      ],
+      rear: [RearColumn(4, Lane.lower, 0, 2)],
       bypassContacts: [
         (0, Lane.lower, Contact.jammer),
         (2, Lane.lower, Contact.armor),
@@ -487,7 +600,7 @@ final viaduct = Mission(
       ],
     ),
     Wave(
-      2540,
+      3260,
       'EXCHANGE ASSAULT',
       [
         (0, Lane.upper, Contact.armor),
@@ -512,9 +625,9 @@ final viaduct = Mission(
   ],
   sectors: const [
     ('WEST ABUTMENT', Offset(4470, 337)),
-    ('NORTH SPAN', Offset(5480, 71)),
-    ('LOW FORD', Offset(5460, 1680)),
-    ('RAVINE EXCHANGE', Offset(6500, 1480)),
+    ('NORTH SPAN', Offset(5430, -247)),
+    ('LOW FORD', Offset(5460, 2025)),
+    ('EAST ABUTMENT', Offset(6560, 1450)),
   ],
 );
 

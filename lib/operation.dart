@@ -4,6 +4,7 @@ import 'dart:ui';
 part 'campaign_maps.dart';
 part 'campaign_expansion.dart';
 part 'arsenal.dart';
+part 'rail_combat.dart';
 
 const gate = Offset(1220, 350);
 const field = Rect.fromLTWH(0, 0, 1320, 700);
@@ -13,8 +14,17 @@ const floodDuration = 9.0;
 const floodCooldown = 34.0;
 const maxGate = 100;
 const maxTrainHull = 100;
+
+enum HullCondition { sound, damaged, critical }
+
+HullCondition hullCondition(int hull) => switch (hull) {
+  <= 15 => HullCondition.critical,
+  <= 45 => HullCondition.damaged,
+  _ => HullCondition.sound,
+};
 const interceptRange = 83.0;
 const prefire = 1.20;
+const mortarMinimumRange = 72.0;
 double mortarBlastRadius(int mark) => 52 + 6.0 * (mark - 1);
 const driveSpeed = 8.4;
 const coastSpeed = 2.35;
@@ -39,7 +49,12 @@ enum Gun {
     222,
     'Pierces heavy armor or disables drives. Uses Weapons power.',
   ),
-  mortar('Mortar', 45, 255, 'Delayed blast. Place where contacts bunch up.'),
+  mortar(
+    'Mortar',
+    45,
+    255,
+    'Delayed blast · clusters at range. Needs close cover.',
+  ),
   arc(
     'Arc projector',
     40,
@@ -63,16 +78,19 @@ enum Gun {
   const Gun(this.label, this.cost, this.range, this.description);
   final String label, description;
   bool get needsWeapons => this == lance || this == arc || this == rocket;
+  bool get supportsDriveAim =>
+      this == lance || this == repeater || this == flechette || this == tether;
+
   final int cost;
   final double range;
 
   double cycle({required bool powered, int mark = 1}) => switch (this) {
     Gun.lance => 2.8,
     Gun.repeater => (powered ? .42 : .62) * (1 - .07 * (mark - 1)),
-    Gun.mortar => powered ? 2.5 : 3.35,
+    Gun.mortar => powered ? 2.8 : 3.65,
     Gun.arc => 1.65,
     Gun.flechette => powered ? .82 : 1.06,
-    Gun.tether => 2.5,
+    Gun.tether => 2.5 / mark,
     Gun.rocket => 3.6,
   };
 
@@ -82,7 +100,7 @@ enum Gun {
     Gun.mortar => 'Wider blast',
     Gun.arc => 'Longer chains and disruption',
     Gun.flechette => 'Tighter spread',
-    Gun.tether => 'Longer hold',
+    Gun.tether => 'Another cable and longer hold',
     Gun.rocket => 'Wider blast',
   };
 }
@@ -129,7 +147,11 @@ enum Cue {
   flood,
   intercept,
   trainHit,
+  trainCritical,
   gunHit,
+  railWarning,
+  railFire,
+  railCrash,
 }
 
 enum Contact {
@@ -140,7 +162,11 @@ enum Contact {
   demolition('Demolition', 88, 34, 13, 15, 13),
   ward('Shield carrier', 74, 30, 14, 16, 13),
   tender('Repair tender', 64, 34, 12, 15, 12),
-  ram('Ram', 92, 31, 24, 21, 14);
+  ram('Ram', 92, 31, 24, 21, 14),
+  railRam('Ram Engine', 105, 58, 13, 6, 13),
+  railPursuit('Pursuit Gun Train', 145, 45, 15, 9, 15),
+  railBattery('Battery Train', 175, 41, 17, 11, 16),
+  railBreaker('Armored Breaker', 245, 35, 24, 15, 18);
 
   const Contact(
     this.label,
@@ -153,6 +179,15 @@ enum Contact {
   final String label;
   final double hp, speed, radius;
   final int breach, salvage;
+  bool get heavyArmor => this == armor || this == railBreaker;
+
+  RailStock? get railStock => switch (this) {
+    railRam => RailStock.ram,
+    railPursuit => RailStock.pursuit,
+    railBattery => RailStock.battery,
+    railBreaker => RailStock.breaker,
+    _ => null,
+  };
 
   String get fieldNote => switch (this) {
     scout => 'Fast, light terminal attacker.',
@@ -164,6 +199,11 @@ enum Contact {
     ward => 'Shields nearby allies. Arc and tether hits cut the field.',
     tender => 'Repairs one nearby ally at a time until its reserves run out.',
     ram => 'Charges at half hull. Disable its drive or slow it with a tether.',
+    railRam => 'Fast engine that detonates against the last coach.',
+    railPursuit =>
+      'Brakes behind the train and lines up a shot at the rear coach.',
+    railBattery => 'Targets exposed gun pads from a side-mounted battery car.',
+    railBreaker => 'Roof plating resists mortars. Rams the train or terminal.',
   };
 }
 
@@ -215,6 +255,36 @@ class RailPath {
     }
     _add(points.last);
     _nodeLengths.add(total);
+  }
+
+  RailPath._projected(this.points, RailPath source, double scale)
+    : _curved = source._curved {
+    _turnoutSample = source._turnoutSample;
+    for (final point in source._drawingPoints) {
+      _add(Offset(point.dx * scale, point.dy));
+    }
+    for (final length in source._nodeLengths) {
+      _nodeLengths.add(source._remapDistance(length, this));
+    }
+  }
+
+  RailPath _stretchX(double scale) => scale == 1
+      ? this
+      : RailPath._projected(
+          [for (final point in points) Offset(point.dx * scale, point.dy)],
+          this,
+          scale,
+        );
+
+  double _remapDistance(double distance, RailPath projected) {
+    if (identical(this, projected)) return distance;
+    if (distance >= total) return projected.total;
+    final segment = _segment(distance);
+    final original = _distances[segment - 1];
+    final projectedStart = projected._distances[segment - 1];
+    final fraction = (distance - original) / (_distances[segment] - original);
+    return projectedStart +
+        (projected._distances[segment] - projectedStart) * fraction;
   }
 
   final List<Offset> points;
@@ -391,48 +461,63 @@ const waves = [
     (12.5, Lane.upper, Contact.scout),
     (15, Lane.lower, Contact.scout),
   ]),
-  Wave(62, 'SIGNAL JAM', [
-    (0, Lane.upper, Contact.jammer),
-    (1.5, Lane.lower, Contact.jammer),
-    (4, Lane.upper, Contact.interceptor),
-    (5, Lane.lower, Contact.scout),
-    (7, Lane.upper, Contact.interceptor),
-    (9, Lane.lower, Contact.armor),
-    (11, Lane.upper, Contact.interceptor),
-    (14, Lane.upper, Contact.armor),
-    (15, Lane.lower, Contact.scout),
-    (17, Lane.lower, Contact.jammer),
-  ]),
-  Wave(98, 'BREACH GROUP', [
-    (0, Lane.upper, Contact.ram),
-    (1.4, Lane.lower, Contact.armor),
-    (4, Lane.upper, Contact.jammer),
-    (5, Lane.lower, Contact.scout),
-    (6, Lane.upper, Contact.interceptor),
-    (8, Lane.lower, Contact.tender),
-    (10, Lane.upper, Contact.scout),
-    (11, Lane.lower, Contact.scout),
-    (14, Lane.upper, Contact.armor),
-    (16, Lane.lower, Contact.armor),
-    (18, Lane.upper, Contact.scout),
-    (18.4, Lane.lower, Contact.scout),
-  ]),
-  Wave(135, 'LAST ASSAULT', [
-    (0, Lane.upper, Contact.armor),
-    (1, Lane.lower, Contact.armor),
-    (2, Lane.upper, Contact.armor),
-    (4, Lane.lower, Contact.jammer),
-    (5, Lane.upper, Contact.jammer),
-    (6, Lane.lower, Contact.scout),
-    (8, Lane.upper, Contact.scout),
-    (10, Lane.lower, Contact.armor),
-    (11, Lane.upper, Contact.interceptor),
-    (12, Lane.lower, Contact.scout),
-    (13, Lane.upper, Contact.armor),
-    (15, Lane.lower, Contact.armor),
-    (16.5, Lane.upper, Contact.jammer),
-    (18, Lane.lower, Contact.scout),
-  ]),
+  Wave(
+    62,
+    'SIGNAL JAM',
+    [
+      (0, Lane.upper, Contact.jammer),
+      (1.5, Lane.lower, Contact.jammer),
+      (4, Lane.upper, Contact.interceptor),
+      (5, Lane.lower, Contact.scout),
+      (7, Lane.upper, Contact.interceptor),
+      (9, Lane.lower, Contact.armor),
+      (11, Lane.upper, Contact.interceptor),
+      (14, Lane.upper, Contact.armor),
+      (15, Lane.lower, Contact.scout),
+      (17, Lane.lower, Contact.jammer),
+    ],
+    rail: [RailColumn(6, _railScouts)],
+  ),
+  Wave(
+    98,
+    'BREACH GROUP',
+    [
+      (0, Lane.upper, Contact.ram),
+      (1.4, Lane.lower, Contact.armor),
+      (4, Lane.upper, Contact.jammer),
+      (5, Lane.lower, Contact.scout),
+      (6, Lane.upper, Contact.interceptor),
+      (8, Lane.lower, Contact.tender),
+      (10, Lane.upper, Contact.scout),
+      (11, Lane.lower, Contact.scout),
+      (14, Lane.upper, Contact.armor),
+      (16, Lane.lower, Contact.armor),
+      (18, Lane.upper, Contact.scout),
+      (18.4, Lane.lower, Contact.scout),
+    ],
+    rail: [RailColumn(8, _railArmorColumn)],
+  ),
+  Wave(
+    135,
+    'LAST ASSAULT',
+    [
+      (0, Lane.upper, Contact.armor),
+      (1, Lane.lower, Contact.armor),
+      (2, Lane.upper, Contact.armor),
+      (4, Lane.lower, Contact.jammer),
+      (5, Lane.upper, Contact.jammer),
+      (6, Lane.lower, Contact.scout),
+      (8, Lane.upper, Contact.scout),
+      (10, Lane.lower, Contact.armor),
+      (11, Lane.upper, Contact.interceptor),
+      (12, Lane.lower, Contact.scout),
+      (13, Lane.upper, Contact.armor),
+      (15, Lane.lower, Contact.armor),
+      (16.5, Lane.upper, Contact.jammer),
+      (18, Lane.lower, Contact.scout),
+    ],
+    rail: [RailColumn(6, _railArmorColumn)],
+  ),
 ];
 
 class Wave {
@@ -441,6 +526,7 @@ class Wave {
     this.name,
     this.contacts, {
     this.rear = const [],
+    this.rail = const [],
     this.bypassContacts,
   });
 
@@ -449,6 +535,7 @@ class Wave {
   final List<(double, Lane, Contact)> contacts;
   final List<(double, Lane, Contact)>? bypassContacts;
   final List<RearColumn> rear;
+  final List<RailColumn> rail;
 
   List<(double, Lane, Contact)> contactsOn({required bool bypass}) =>
       bypass ? bypassContacts ?? contacts : contacts;
@@ -484,11 +571,13 @@ class Bogey {
     this.lane,
     this.type, {
     RailPath? path,
+    this._railRoute,
+    this.railCutoff = false,
     this.interceptAfter,
     this.paysSalvage = true,
     this.rearRailDistance,
     double? hull,
-  }) : route = path ?? approaches[lane.index],
+  }) : _route = path ?? approaches[lane.index],
        maxHp = hull ?? type.hp,
        hp = hull ?? type.hp;
   final int id;
@@ -498,6 +587,9 @@ class Bogey {
   final bool paysSalvage;
   double? rearRailDistance;
   bool get rearPursuit => rearRailDistance != null;
+  RailStock? get railStock => type.railStock;
+  bool get onRails => railStock != null;
+  bool railAttackingTrain = false;
   Tower? demolitionTarget;
   double progress = 0;
   final double maxHp;
@@ -508,13 +600,22 @@ class Bogey {
   double suppressed = 0;
   double tetherRemaining = 0;
   Offset? tetherPost;
+  Tower? tetherOwner;
+  bool tetherDrive = false;
+  double driveStress = 0;
+  double driveStagger = 0;
+  double driveRecovery = 0;
+  Offset get drivePoint =>
+      at - Offset.fromDirection(pose.$2, type.radius * .58);
   double repairDelay = 0;
   double repairReserve = 24;
   bool surged = false;
   double get driveFactor => disabled
       ? .38
       : tetherRemaining > 0
-      ? .48
+      ? (tetherDrive ? .31 : .48)
+      : driveStagger > 0
+      ? .60
       : surged
       ? 1.65
       : 1;
@@ -524,14 +625,42 @@ class Bogey {
   double reload = 0;
   bool disabled = false;
   bool alive = true;
-  final RailPath route;
+  final RailPath _route;
+  final RailPath Function()? _railRoute;
+  final bool railCutoff;
+  RailPath get route => _railRoute?.call() ?? _route;
   (Offset, double) get pose {
     final point = pursuit;
     return point == null ? route.sample(progress) : (point, pursuitHeading);
   }
 
   Offset get at => pose.$1;
-  double get distanceToGate => route.total - progress;
+  Iterable<(Offset, double)> get bodies sync* {
+    yield (at, type.radius);
+    if (railStock case final stock?) {
+      for (final offset in stock.carOffsets) {
+        yield (route.sample(progress - offset).$1, stock.carRadius);
+      }
+    }
+  }
+
+  Offset hitPointFrom(Offset source, {double advance = 0}) {
+    if (railStock case final stock?) {
+      var distance = (at - source).distanceSquared;
+      var closest = progress;
+      for (final offset in stock.carOffsets) {
+        final candidate =
+            (route.sample(progress - offset).$1 - source).distanceSquared;
+        if (candidate >= distance) continue;
+        distance = candidate;
+        closest = progress - offset;
+      }
+      return route.sample(closest + advance).$1;
+    }
+    return at;
+  }
+
+  double get distanceToGate => route.total - progress - (railStock?.nose ?? 0);
   String get fieldNote => rearPursuit && type == Contact.scout
       ? 'Light escort. Chases and fires on the last wagon.'
       : type.fieldNote;
@@ -618,10 +747,14 @@ class Round {
     this.damageScale = 1,
     this.bearing,
     this.mark = 1,
+    this.mount,
+    this.dartHits,
+    this.muzzleOffset = 0,
+    this.launchHeading = 0,
   }) : endpoint = landing ?? target.at,
        point = origin,
        course = bearing ?? (target.at - origin).direction,
-       guidance = target.at;
+       guidance = landing ?? target.at;
   final Offset origin;
   final Bogey target;
   final Gun gun;
@@ -630,6 +763,9 @@ class Round {
   final Offset endpoint;
   final double? bearing;
   final int mark;
+  final Tower? mount;
+  final Map<Bogey, int>? dartHits;
+  final double muzzleOffset, launchHeading;
   Offset point, guidance;
   double course;
   double time = 0;
@@ -666,6 +802,8 @@ class Signal {
     Cue.mortarImpact || Cue.rocketImpact => .68,
     Cue.arcLink => .32,
     Cue.tetherLatch || Cue.screenHit || Cue.repairLink || Cue.ramSurge => .45,
+    Cue.railFire => .40,
+    Cue.railCrash => .85,
     Cue.hit => heavy ? .40 : .17,
     Cue.build || Cue.upgrade || Cue.recover || Cue.supplies => .60,
     _ => .28,
@@ -689,8 +827,29 @@ class Operation {
   final Mission mission;
   final int campaignLeg;
 
-  double _contactHull(Contact type, int stage) =>
-      (type.hp * (1 + .025 * campaignLeg + .02 * stage)).roundToDouble();
+  double _contactHull(Contact type, int stage) {
+    // Preserve the opening stats, then put more of the added hull in the late
+    // campaign and in the closing raids of each leg.
+    final leg = (campaignLeg / 8).clamp(0.0, 1.0);
+    final raid = (stage / math.max(1, mission.waves.length - 1)).clamp(
+      0.0,
+      1.0,
+    );
+    final journey = leg * (.55 + .45 * leg);
+    final encounter = raid * (.55 + .45 * raid);
+    final (journeyGain, encounterGain) = switch (type) {
+      Contact.scout || Contact.interceptor => (.36, .22),
+      Contact.jammer || Contact.ward || Contact.tender => (.30, .24),
+      Contact.demolition || Contact.ram => (.35, .25),
+      Contact.armor => (.40, .29),
+      Contact.railRam || Contact.railPursuit => (.28, .20),
+      Contact.railBattery => (.31, .22),
+      Contact.railBreaker => (.34, .25),
+    };
+    return (type.hp * (1 + journeyGain * journey + encounterGain * encounter))
+        .roundToDouble();
+  }
+
   bool bypass = false;
   RailPath get track =>
       bypass ? mission.bypass ?? mission.track : mission.track;
@@ -716,15 +875,32 @@ class Operation {
   int integrity = maxGate;
   int trainHull;
   double trainHitFor = 0;
-  int get pursuing =>
-      contacts.where((enemy) => enemy.alive && enemy.pursuit != null).length;
+  int get pursuing => contacts
+      .where(
+        (enemy) =>
+            enemy.alive &&
+            (enemy.pursuit != null || enemy.onRails && huntsTrain(enemy)),
+      )
+      .length;
   static const coachOffsets = [25.5, 49.5];
+  (Offset, double) _trainPose(double at) => at <= track.total
+      ? track.sample(at)
+      : mission.berth.sample(at - track.total);
   (Offset, double) coachPose(int index) =>
-      track.sample(distance - coachOffsets[index]);
+      _trainPose(distance - coachOffsets[index]);
+  Offset? get visibleTrainMarker {
+    if (docked) return null;
+    if (distance < track.total) return train.$1;
+    for (final (index, offset) in coachOffsets.indexed) {
+      if (distance - offset < track.total) return coachPose(index).$1;
+    }
+    return null;
+  }
+
   Offset get trainTarget => coachPose(0).$1;
   Offset pursuitTarget(Bogey unit) => docked
       ? mission.exit
-      : unit.rearPursuit
+      : unit.rearPursuit || unit.onRails
       ? coachPose(1).$1
       : trainTarget;
 
@@ -835,6 +1011,10 @@ class Operation {
   int _supplyStops = 0;
   int _inWave = 0;
   final _rearArrivals = <RearArrival>[];
+  final _railArrivals = <RailArrival>[];
+  final _railWrecks = <RailWreck>[];
+  Iterable<RailArrival> get railArrivals => _railArrivals;
+  Iterable<RailWreck> get railWrecks => _railWrecks;
   Iterable<RearArrival> get rearArrivals =>
       _rearArrivals.where((arrival) => arrival.remaining > 0);
   RaidEntrance? reserveEntrance;
@@ -872,7 +1052,13 @@ class Operation {
       ? null
       : math.max(0, mission.waves[raidIndex!].at - distance);
   bool huntsTrain(Bogey unit) =>
-      (unit.rearPursuit || unit.type == Contact.interceptor) && !docked;
+      !docked &&
+      (unit.rearPursuit ||
+          unit.type == Contact.interceptor ||
+          unit.onRails &&
+              !unit.railCutoff &&
+              (_railTrainCenter(unit.route) ?? double.negativeInfinity) >=
+                  unit.progress);
   int wave = 0;
   int _id = 0;
   late double _backup;
@@ -886,20 +1072,25 @@ class Operation {
   double noticeFor = 0;
 
   bool get terminal => phase == Phase.won || phase == Phase.lost;
-  bool get docked => distance >= track.total;
+  double get berthEnd => track.total + mission.berth.total;
+  bool get berthing => distance >= track.total && !docked;
+  bool get docked => distance >= berthEnd;
   bool get weaponsOnline => docked || power == Power.guns;
-  double get trainProgress => distance / track.total;
+  double get trainProgress => (distance / track.total).clamp(0.0, 1.0);
   int get alive => contacts.length;
   double? get nextWave =>
       _waveCursor < mission.waves.length ? mission.waves[_waveCursor].at : null;
   String get waveName => wave == 0 ? 'STANDBY' : mission.waves[wave - 1].name;
-  (Offset, double) get train => track.sample(distance);
+  (Offset, double) get train => _trainPose(distance);
   double get eta => (track.total - distance) / driveLimit;
 
   void dispatch() {
     if (phase != Phase.staging) return;
     phase = Phase.running;
     _notify('Dispatch confirmed', Cue.dispatch, train.$1);
+    if (hullCondition(trainHull) == HullCondition.critical) {
+      _emit(Cue.trainCritical, train.$1);
+    }
   }
 
   bool place(int pad, Gun gun) {
@@ -1023,20 +1214,23 @@ class Operation {
     if (!docked) {
       final target = loading
           ? 0.0
-          : (power == Power.drive ? driveLimit : coastLimit) *
+          : (berthing
+                    ? 14.0
+                    : power == Power.drive
+                    ? driveLimit
+                    : coastLimit) *
                 (trainHitFor > 0 ? .66 : 1);
       final response = power == Power.drive ? 2.9 : 1.8;
       speed += (target - speed).clamp(-response * dt, response * dt);
       if (power == Power.guns) weaponsTime += dt;
-      distance = math.min(track.total, distance + speed * dt);
+      final candidate = math.min(berthEnd, distance + speed * dt);
+      final limit = _trainTrafficLimit();
+      if (candidate > limit) speed = 0;
+      distance = math.max(distance, math.min(candidate, limit));
       if (docked) {
         speed = 0;
         _transferUntil = elapsed + mission.transferTime;
-        _notify(
-          'Train docked · full weapons power',
-          Cue.railStop,
-          mission.exit,
-        );
+        _notify('Train docked · full weapons power', Cue.railStop, train.$1);
       }
     }
     while (_supplyStops < mission.supplyStops.length &&
@@ -1063,7 +1257,9 @@ class Operation {
       _loadingRaid = null;
     }
     _pursuitReserve();
+    _releaseRailArrivals();
     _advanceContacts(dt);
+    _advanceRailTraffic(dt);
     if (integrity <= 0 || trainHull <= 0) {
       phase = Phase.lost;
       _emit(Cue.defeat, trainHull == 0 ? train.$1 : mission.exit);
@@ -1090,6 +1286,7 @@ class Operation {
         transferRemaining == 0 &&
         (mission.facility != Facility.requiredScan || relayOnline) &&
         _waveCursor == mission.waves.length &&
+        _railArrivals.isEmpty &&
         contacts.isEmpty) {
       phase = Phase.won;
       _emit(
@@ -1126,8 +1323,11 @@ class Operation {
               ? 'Raid forming · ${entry.name.toLowerCase()}'
               : 'Wave $wave · ${entry.name.toLowerCase()}',
           Cue.wave,
-          mission.raidEntrances[_waveCursor][scheduled.first.$2]!.at,
+          scheduled.isEmpty
+              ? mission.exit
+              : mission.raidEntrances[_waveCursor][scheduled.first.$2]!.at,
         );
+        _scheduleRailColumns(entry.rail, _waveCursor);
       }
       final activeFor = elapsed - _raidStarted! - _currentRaidLead;
       for (final arrival in rearArrivals) {
@@ -1212,7 +1412,7 @@ class Operation {
       );
       return;
     }
-    if (contacts.isNotEmpty) {
+    if (contacts.isNotEmpty || _railArrivals.isNotEmpty) {
       _clearSince = null;
       return;
     }
@@ -1295,8 +1495,22 @@ class Operation {
       enemy.motionSpeed = 0;
       enemy.flash = math.max(0, enemy.flash - dt);
       enemy.suppressed = math.max(0, enemy.suppressed - dt);
-      enemy.tetherRemaining = math.max(0, enemy.tetherRemaining - dt);
-      if (enemy.tetherRemaining == 0) enemy.tetherPost = null;
+      enemy.driveStagger = math.max(0, enemy.driveStagger - dt);
+      enemy.driveRecovery = math.max(0, enemy.driveRecovery - dt);
+      enemy.driveStress = math.max(0, enemy.driveStress - dt * .60);
+      final owner = enemy.tetherOwner;
+      enemy.tetherRemaining =
+          enemy.disabled ||
+              owner != null &&
+                  (!identical(towers[owner.pad], owner) || owner.recovering)
+          ? 0
+          : math.max(0, enemy.tetherRemaining - dt);
+      if (enemy.tetherRemaining == 0) {
+        enemy.tetherPost = null;
+        enemy.tetherOwner = null;
+        enemy.tetherDrive = false;
+      }
+      if (enemy.onRails) continue;
       if (enemy.type == Contact.tender) _repairAlly(enemy, dt);
       if (enemy.pursuit != null) {
         _intercept(enemy, dt);
@@ -1358,28 +1572,49 @@ class Operation {
     }
     enemy.windup += dt;
     if (enemy.windup >= demolitionWindup) {
-      target.hull = math.max(0, target.hull - 30);
-      final destroyed = target.hull == 0;
-      if (destroyed) towers.remove(target.pad);
-      _notify(
-        destroyed
-            ? 'Gun destroyed'
-            : 'Gun hit · ${target.hull}/${Tower.maxHull} hull',
-        null,
-        target.at,
-      );
-      _emit(
-        Cue.gunHit,
-        target.at,
-        from: enemy.at,
-        heavy: destroyed,
-        value: -30,
-      );
+      final destroyed = _hitPad(target, 30, enemy.at);
       enemy.windup = 0;
       enemy.demolitionTarget = null;
       enemy.reload = destroyed ? 1.8 : 0;
     }
     return true;
+  }
+
+  bool _hitPad(Tower tower, int damage, Offset source) {
+    tower.hull = math.max(0, tower.hull - damage);
+    final destroyed = tower.hull == 0;
+    if (destroyed) towers.remove(tower.pad);
+    _notify(
+      destroyed
+          ? 'Gun destroyed'
+          : 'Gun hit · ${tower.hull}/${Tower.maxHull} hull',
+      null,
+      tower.at,
+    );
+    _emit(Cue.gunHit, tower.at, from: source, heavy: destroyed, value: -damage);
+    return destroyed;
+  }
+
+  void _hitTrain(int damage, int coach, Offset source, {double slowFor = .55}) {
+    final wasCritical = hullCondition(trainHull) == HullCondition.critical;
+    final lost = math.min(trainHull, damage);
+    trainHull -= lost;
+    trainHitFor = math.max(trainHitFor, slowFor);
+    notice = 'Train hit · $trainHull% hull remaining';
+    noticeFor = 2.2;
+    _emit(
+      Cue.trainHit,
+      coachPose(coach).$1,
+      from: source,
+      heavy: true,
+      value: -lost,
+      coachIndex: coach,
+    );
+    if (!wasCritical &&
+        trainHull > 0 &&
+        hullCondition(trainHull) == HullCondition.critical) {
+      _emit(Cue.trainCritical, coachPose(coach).$1);
+    }
   }
 
   void _breachGate(Bogey enemy) {
@@ -1392,7 +1627,8 @@ class Operation {
     _emit(
       Cue.breach,
       mission.exit,
-      heavy: enemy.type == Contact.armor,
+      heavy: enemy.type.heavyArmor,
+      contact: enemy.type,
       value: -damage,
     );
   }
@@ -1428,24 +1664,13 @@ class Operation {
         final damage = enemy.rearPursuit
             ? (enemy.disabled ? (rearDamage / 2).ceil() : rearDamage)
             : (enemy.disabled ? 8 : enemy.type.breach);
-        trainHull = math.max(0, trainHull - damage);
-        trainHitFor = .55;
+        _hitTrain(damage, enemy.rearPursuit ? 1 : 0, enemy.at);
         enemy.windup = 0;
         enemy.reload = mission == saltland
             ? (enemy.disabled ? 5.6 : 3.7)
             : enemy.rearPursuit
             ? (enemy.disabled ? 15.0 : 11.0)
             : (enemy.disabled ? 11.0 : 7.0);
-        notice = 'Train hit · $trainHull% hull remaining';
-        noticeFor = 2.2;
-        _emit(
-          Cue.trainHit,
-          target,
-          from: enemy.at,
-          heavy: true,
-          value: -damage,
-          coachIndex: enemy.rearPursuit ? 1 : 0,
-        );
       }
       return;
     } else {
@@ -1486,11 +1711,29 @@ class Operation {
     if (tower.jammed && !wasJammed) _emit(Cue.jam, tower.at);
     final gun = tower.kind;
     final preferred = priority;
-    final target = tower.assembling
+    final tetherReady =
+        gun != Gun.tether ||
+        contacts
+                    .where((unit) => unit.alive && unit.tetherOwner == tower)
+                    .length +
+                rounds
+                    .where((shot) => shot.mount == tower && shot.target.alive)
+                    .length <
+            tower.level;
+    bool eligible(Bogey unit) =>
+        unit.alive &&
+        _inRange(tower, unit) &&
+        (gun != Gun.tether ||
+            (!unit.disabled &&
+                unit.tetherRemaining == 0 &&
+                !rounds.any(
+                  (shot) => shot.gun == Gun.tether && shot.target == unit,
+                )));
+    final target = tower.assembling || !tetherReady
         ? null
-        : preferred != null && preferred.alive && _inRange(tower, preferred)
+        : preferred != null && eligible(preferred)
         ? preferred
-        : _findTarget(tower);
+        : _findTarget(tower, eligible);
     tower.tracking = target;
     final flight = switch (gun) {
       Gun.lance => .13,
@@ -1500,9 +1743,28 @@ class Operation {
       Gun.tether => .33,
       Gun.rocket => 1.65,
       Gun.repeater =>
-        target == null ? .06 : .06 + (target.at - tower.at).distance / 1100,
+        target == null
+            ? .06
+            : .06 + (target.hitPointFrom(tower.at) - tower.at).distance / 1100,
     };
-    final landing = target == null ? null : _aimPoint(target, gun, flight);
+    final order =
+        gun.supportsDriveAim &&
+            railOrder == Order.drive &&
+            target?.disabled == false
+        ? Order.drive
+        : Order.hull;
+    var landing = target == null
+        ? null
+        : _aimPoint(target, gun, flight, tower.at, order);
+    if (gun == Gun.mortar && landing != null) {
+      final predicted = landing - tower.at;
+      if (predicted.distanceSquared < mortarMinimumRange * mortarMinimumRange) {
+        final bearing = predicted == Offset.zero
+            ? (target!.hitPointFrom(tower.at) - tower.at).direction
+            : predicted.direction;
+        landing = tower.at + Offset.fromDirection(bearing, mortarMinimumRange);
+      }
+    }
     final delta = landing == null ? null : landing - tower.at;
     final mismatch = tower.slewToward(
       delta == null ? null : math.atan2(delta.dy, delta.dx),
@@ -1540,15 +1802,23 @@ class Operation {
     tower.kick = gun == Gun.lance || gun == Gun.mortar || gun == Gun.rocket
         ? .27
         : .11;
-    final spread = .105 - .012 * (tower.level - 1);
+    final spread =
+        (.105 - .012 * (tower.level - 1)) * (order == Order.drive ? .76 : 1);
+    final dartHits = gun == Gun.flechette && order == Order.drive
+        ? <Bogey, int>{}
+        : null;
     for (final angle in gun == Gun.flechette ? [-spread, 0.0, spread] : [0.0]) {
       rounds.add(
         Round(
           tower.at,
           target,
           gun,
-          railOrder,
+          order,
           flight,
+          mount: gun == Gun.tether ? tower : null,
+          dartHits: dartHits,
+          launchHeading: tower.aim,
+          muzzleOffset: gun == Gun.flechette ? angle.sign * 6.5 : 0,
           landing: landing,
           damageScale: tower.damageScale,
           bearing: tower.aim + angle,
@@ -1575,7 +1845,32 @@ class Operation {
     );
   }
 
-  Offset _aimPoint(Bogey target, Gun gun, double flight) {
+  Offset _aimPoint(
+    Bogey target,
+    Gun gun,
+    double flight,
+    Offset source,
+    Order order,
+  ) {
+    if (order == Order.drive) {
+      return target.drivePoint +
+          Offset.fromDirection(
+            target.pose.$2,
+            gun == Gun.flechette ? target.motionSpeed * .11 : 0,
+          );
+    }
+    if (target.onRails) {
+      return target.hitPointFrom(
+        source,
+        advance:
+            target.motionSpeed *
+            (gun == Gun.mortar
+                ? flight
+                : gun == Gun.flechette
+                ? .11
+                : 0),
+      );
+    }
     if (gun == Gun.flechette) {
       final heading = target.pose.$2;
       return target.at +
@@ -1593,17 +1888,21 @@ class Operation {
         .$1;
   }
 
-  bool _inRange(Tower tower, Bogey enemy) =>
-      (enemy.at - tower.at).distanceSquared <= tower.range * tower.range;
+  bool _inRange(Tower tower, Bogey enemy) {
+    final distance = (enemy.hitPointFrom(tower.at) - tower.at).distanceSquared;
+    return distance <= tower.range * tower.range &&
+        (tower.kind != Gun.mortar ||
+            distance >= mortarMinimumRange * mortarMinimumRange);
+  }
 
-  Bogey? _findTarget(Tower tower) {
+  Bogey? _findTarget(Tower tower, bool Function(Bogey) eligible) {
     Bogey? target;
     double best = double.infinity;
     for (final enemy in contacts) {
-      if (!enemy.alive || !_inRange(tower, enemy)) continue;
+      if (!eligible(enemy)) continue;
       final armorPreference =
           (tower.kind == Gun.lance || tower.kind == Gun.rocket) &&
-              enemy.type == Contact.armor
+              enemy.type.heavyArmor
           ? 72
           : 0;
       final threat =
@@ -1646,6 +1945,10 @@ class Operation {
               Contact.ward => 61,
               Contact.tender => 49,
               Contact.ram => 70,
+              Contact.railRam => 60,
+              Contact.railPursuit => 82,
+              Contact.railBattery => 90,
+              Contact.railBreaker => 117,
             };
             _damage(
               enemy,
@@ -1658,10 +1961,12 @@ class Operation {
           case Gun.repeater:
             _damage(
               enemy,
-              (enemy.type == Contact.armor ? 3 : 10) * round.damageScale,
+              (enemy.type.heavyArmor ? 3 : 10) * round.damageScale,
               gun: round.gun,
               from: round.origin,
+              impact: round.order == Order.drive ? enemy.drivePoint : null,
             );
+            if (round.order == Order.drive) _pressureDrive(enemy, round.origin);
           case Gun.arc:
             _conduct(round, enemy);
           case Gun.tether:
@@ -1682,12 +1987,20 @@ class Operation {
     _emit(Cue.mortarImpact, point, heavy: true, mark: round.mark);
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
-      final distance = (enemy.at - point).distance;
+      final distance = (enemy.hitPointFrom(point) - point).distance;
       if (distance > radius) continue;
-      final falloff = 1 - .50 * distance / radius;
+      final falloff = 1 - .75 * distance / radius;
+      final damage = switch (enemy.type) {
+        Contact.railRam => 34,
+        Contact.railPursuit => 27,
+        Contact.railBattery => 20,
+        Contact.railBreaker => 12,
+        Contact.armor => 26,
+        _ => 42,
+      };
       _damage(
         enemy,
-        (enemy.type == Contact.armor ? 33 : 46) * falloff * round.damageScale,
+        damage * falloff * round.damageScale,
         gun: Gun.mortar,
         from: point,
         heavy: true,
@@ -1732,7 +2045,7 @@ class Operation {
       }
       _damage(
         enemy,
-        damage * round.damageScale * (enemy.type == Contact.armor ? .65 : 1),
+        damage * round.damageScale * (enemy.type.heavyArmor ? .65 : 1),
         gun: Gun.arc,
         from: origin,
       );
@@ -1744,6 +2057,7 @@ class Operation {
     double amount, {
     bool heavy = false,
     bool disableDrive = false,
+    Offset? impact,
     required Gun gun,
     required Offset from,
   }) {
@@ -1753,14 +2067,14 @@ class Operation {
       _emit(Cue.screenHit, enemy.at, from: screen.at);
     }
     enemy.flash = heavy ? .24 : .105;
-    if (disableDrive) {
+    if (disableDrive && enemy.hp > 0) {
       enemy.disabled = true;
       enemy.demolitionTarget = null;
       if (enemy.type == Contact.demolition) enemy.windup = 0;
       drivesDisabled++;
       _emit(
         Cue.disable,
-        enemy.at,
+        enemy.drivePoint,
         heavy: true,
         from: from,
         heading: enemy.pose.$2,
@@ -1775,13 +2089,14 @@ class Operation {
     }
     if (enemy.hp == 0) {
       enemy.alive = false;
+      if (enemy.onRails) _leaveRailWreck(enemy);
       destroyed++;
       final reward = enemy.paysSalvage ? enemy.type.salvage : 0;
       salvage += reward;
       _emit(
         Cue.kill,
         enemy.at,
-        heavy: enemy.type == Contact.armor,
+        heavy: enemy.type.heavyArmor,
         value: reward,
         gun: gun,
         contact: enemy.type,
@@ -1791,7 +2106,7 @@ class Operation {
     } else {
       _emit(
         Cue.hit,
-        enemy.at,
+        impact ?? (disableDrive ? enemy.drivePoint : enemy.at),
         heavy: heavy,
         from: from,
         gun: gun,

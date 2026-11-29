@@ -122,6 +122,99 @@ void main() {
     );
   });
 
+  for (final mark in [1, 2, 3]) {
+    for (final order in Order.values) {
+      test(
+        'a Mk $mark winch holds $mark distinct contacts in ${order.name} aim',
+        () {
+          final run = Operation(supplies: 220)..place(0, Gun.tether);
+          final tower = run.towers[0]!;
+          tower.level = mark;
+          final targets = [
+            for (var i = 0; i < 4; i++)
+              contact(
+                90 + i,
+                Contact.armor,
+                tower.at + Offset(64.0, (i - 1) * 4.0),
+              ),
+          ];
+          run.contacts.addAll(targets);
+          run
+            ..railOrder = order
+            ..dispatch()
+            ..designate(targets.first);
+          tower.charge = 1;
+          var peak = 0;
+          for (var i = 0; i < 360; i++) {
+            run.contacts.removeWhere((unit) => !targets.contains(unit));
+            run.tick(1 / 90);
+            final held = targets
+                .where((unit) => unit.tetherOwner == tower)
+                .length;
+            if (held > peak) peak = held;
+            final reserved = run.rounds
+                .where((round) => round.mount == tower)
+                .length;
+            expect(held + reserved, lessThanOrEqualTo(mark));
+          }
+          expect(peak, mark);
+          run.recover(tower.pad);
+          run.tick(.02);
+          expect(targets.every((unit) => unit.tetherPost == null), isTrue);
+        },
+      );
+    }
+  }
+
+  test(
+    'Repeater Drive aim retains damage and temporarily staggers a survivor',
+    () {
+      for (final order in Order.values) {
+        final run = Operation()..dispatch();
+        final survivor = contact(91, Contact.armor, const Offset(350, 350));
+        run.contacts.add(survivor);
+        for (var i = 0; i < 4; i++) {
+          run.rounds.add(
+            Round(
+              survivor.at - const Offset(15, 0),
+              survivor,
+              Gun.repeater,
+              order,
+              .01,
+            ),
+          );
+          run.tick(.02);
+        }
+        expect(survivor.hp, survivor.maxHp - 12);
+        expect(survivor.disabled, isFalse);
+        expect(survivor.driveFactor, order == Order.drive ? .60 : 1);
+        advance(run, .7);
+        expect(survivor.driveFactor, 1);
+      }
+    },
+  );
+
+  test('Flechette drive volleys can stagger without changing dart damage', () {
+    for (final order in Order.values) {
+      final run = Operation()..place(0, Gun.flechette);
+      final tower = run.towers[0]!;
+      final survivor = contact(
+        91,
+        Contact.armor,
+        tower.at + const Offset(47, 0),
+      );
+      run.contacts.add(survivor);
+      run
+        ..railOrder = order
+        ..dispatch()
+        ..designate(survivor);
+      tower.charge = 1;
+      advance(run, .15);
+      expect(survivor.hp, survivor.maxHp - 15);
+      expect(survivor.driveStagger > 0, order == Order.drive);
+    }
+  });
+
   test('a tether slows a charging ram and a refit holds it longer', () {
     final run = Operation()..dispatch();
     final survivingRam = contact(91, Contact.ram, const Offset(350, 350))

@@ -1,6 +1,9 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+
+import 'display_scale.dart';
 
 const consoleBackground = Color(0xff000000);
 const consoleSurface = Color(0xff080808);
@@ -13,6 +16,8 @@ const consoleWarning = Color(0xffdedede);
 const consoleDanger = Color(0xffeeeeee);
 
 const consoleKeySurface = Color(0xb8000000);
+
+const consoleUiFont = 'Chakra Petch';
 
 const consoleTitle = TextStyle(
   fontFamily: 'Oxanium',
@@ -60,11 +65,11 @@ class ConsoleLabel extends StatelessWidget {
     maxLines: maxLines,
     overflow: TextOverflow.ellipsis,
     style: TextStyle(
-      fontFamily: 'Oxanium',
+      fontFamily: consoleUiFont,
       fontSize: size,
       fontWeight: FontWeight.w500,
       color: color,
-      letterSpacing: 1.15,
+      letterSpacing: .95,
     ),
   );
 }
@@ -81,6 +86,8 @@ class CommandButton extends StatelessWidget {
     this.quiet = false,
     this.autofocus = false,
     this.height = 44,
+    this.labelSize = 14,
+    this.labelLines = 1,
   });
 
   final String label;
@@ -88,10 +95,12 @@ class CommandButton extends StatelessWidget {
   final IconData? icon;
   final String hint;
   final bool primary, selected, quiet, autofocus;
-  final double height;
+  final double height, labelSize;
+  final int labelLines;
 
   @override
   Widget build(BuildContext context) {
+    final scale = (labelSize / 14).clamp(1.0, 2.55);
     final ink = primary
         ? consoleDarkInk
         : selected
@@ -115,13 +124,16 @@ class CommandButton extends StatelessWidget {
               disabledBackgroundColor: Colors.transparent,
               minimumSize: Size(44, height),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              padding: EdgeInsets.symmetric(
+                horizontal: 12 * scale,
+                vertical: 7 * scale,
+              ),
               shape: const RoundedRectangleBorder(
                 borderRadius: BorderRadius.all(Radius.circular(2)),
               ),
-              textStyle: const TextStyle(
-                fontFamily: 'Barlow',
-                fontSize: 14,
+              textStyle: TextStyle(
+                fontFamily: consoleUiFont,
+                fontSize: labelSize,
                 fontWeight: FontWeight.w600,
               ),
             ).copyWith(
@@ -143,24 +155,28 @@ class CommandButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, size: 17),
-              const SizedBox(width: 8),
+              Icon(icon, size: 17 * scale),
+              SizedBox(width: 8 * scale),
             ],
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: labelLines,
                 overflow: TextOverflow.ellipsis,
-                style: selected
-                    ? const TextStyle(decoration: TextDecoration.underline)
-                    : null,
+                style: TextStyle(
+                  fontFamily: consoleUiFont,
+                  fontSize: labelSize,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: .12,
+                  decoration: selected ? TextDecoration.underline : null,
+                ),
               ),
             ),
             if (hint.isNotEmpty) ...[
-              const SizedBox(width: 8),
+              SizedBox(width: 8 * scale),
               ConsoleLabel(
                 hint,
-                size: 10,
+                size: 10 * scale,
                 color: primary ? consoleDarkInk : consoleMuted,
               ),
             ],
@@ -179,12 +195,14 @@ class ConsoleReading extends StatelessWidget {
     this.progress,
     this.color = consoleText,
     this.compact = false,
+    this.scale = 1,
   });
 
   final String label, value;
   final double? progress;
   final Color color;
   final bool compact;
+  final double scale;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -194,14 +212,17 @@ class ConsoleReading extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ConsoleLabel(label, size: compact ? 9 : 10),
+        ConsoleLabel(label, size: (compact ? 9 : 10) * scale),
         const SizedBox(height: 3),
         Text(
           value,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: consoleTitle.copyWith(
-            fontSize: compact ? 17 : 24,
+          style: TextStyle(
+            fontFamily: consoleUiFont,
+            fontWeight: FontWeight.w600,
+            height: 1.04,
+            fontSize: (compact ? 17 : 24) * scale,
             color: color,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -230,12 +251,14 @@ class ConsoleOverlay extends StatelessWidget {
     required this.body,
     this.actions = const [],
     this.onDismiss,
+    this.scaleDesktopPanel = false,
   });
 
   final String label, title;
   final Widget body;
   final List<Widget> actions;
   final VoidCallback? onDismiss;
+  final bool scaleDesktopPanel;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -253,58 +276,83 @@ class ConsoleOverlay extends StatelessWidget {
             final side =
                 bounds.maxWidth >= 570 && bounds.maxWidth >= bounds.maxHeight;
             final compact = bounds.maxHeight < 470;
-            final width = side
+            final largeDesktop =
+                scaleDesktopPanel &&
+                bounds.maxWidth >= 920 &&
+                bounds.maxHeight >= 540;
+            final scale = largeDesktop ? desktopMenuScale(bounds.biggest) : 1.0;
+            final width = largeDesktop
+                ? math.min(bounds.maxWidth * .48, 450 * scale)
+                : side
                 ? (bounds.maxWidth * .48).clamp(350.0, 480.0)
                 : bounds.maxWidth;
-            final inset = compact ? 18.0 : 28.0;
+            final inset = compact ? 18.0 : 28 * scale;
 
-            return Align(
+            return Container(
+              padding: largeDesktop
+                  ? const EdgeInsets.only(right: 28)
+                  : EdgeInsets.zero,
               alignment: side ? Alignment.centerRight : Alignment.bottomCenter,
               child: Listener(
                 behavior: HitTestBehavior.opaque,
                 child: SizedBox(
                   width: width,
-                  height: side ? bounds.maxHeight : null,
+                  height: side && !largeDesktop ? bounds.maxHeight : null,
                   child: ChartSurface(
                     key: const ValueKey('console-overlay-panel'),
-                    density: .87,
-                    child: Padding(
-                      padding: EdgeInsets.all(inset),
-                      child: Column(
-                        mainAxisSize: side
-                            ? MainAxisSize.max
-                            : MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Flexible(
-                            child: SingleChildScrollView(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ConsoleLabel(label, color: consoleAccent),
-                                  const SizedBox(height: 8),
-                                  Semantics(
-                                    header: true,
-                                    child: Text(
-                                      title,
-                                      style: consoleTitle.copyWith(
-                                        fontSize: compact ? 27 : 37,
+                    density: largeDesktop ? .97 : .87,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: largeDesktop
+                            ? Border.all(color: const Color(0xff37322b))
+                            : null,
+                      ),
+                      child: Padding(
+                        padding: EdgeInsets.all(inset),
+                        child: Column(
+                          mainAxisSize: side && !largeDesktop
+                              ? MainAxisSize.max
+                              : MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Flexible(
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    ConsoleLabel(
+                                      label,
+                                      color: consoleAccent,
+                                      size: 11 * scale,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        title,
+                                        style: consoleTitle.copyWith(
+                                          fontSize: compact ? 27 : 37 * scale,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 13),
-                                  body,
-                                ],
+                                    const SizedBox(height: 13),
+                                    body,
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          if (actions.isNotEmpty) ...[
-                            const SizedBox(height: 14),
-                            Wrap(spacing: 8, runSpacing: 6, children: actions),
+                            if (actions.isNotEmpty) ...[
+                              const SizedBox(height: 14),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: actions,
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),

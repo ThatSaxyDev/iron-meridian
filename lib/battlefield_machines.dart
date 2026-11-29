@@ -100,11 +100,16 @@ final _coachPlans = [
 ];
 
 final _contactSymbols = {
-  for (final type in Contact.values) type: _contactOutline(type),
+  for (final type in Contact.values.where((kind) => kind.railStock == null))
+    type: _contactOutline(type),
 };
 
 Path _contactOutline(Contact type) {
   final hull = switch (type) {
+    Contact.railRam ||
+    Contact.railPursuit ||
+    Contact.railBattery ||
+    Contact.railBreaker => throw ArgumentError.value(type, 'type'),
     Contact.scout => <(double, double)>[
       (-8, -4),
       (-2, -5.4),
@@ -205,12 +210,21 @@ Path _contactOutline(Contact type) {
 
 // The same contact symbol is used on the chart, in inspection and on wrecks.
 void drawRadarContact(Canvas canvas, Contact type, Color ink) {
+  if (type.railStock != null) {
+    _railEngine(canvas, type, ink);
+    return;
+  }
   _radarOutline(canvas, _contactSymbols[type]!, ink, 1.55);
   final line = Paint()
     ..color = ink.withValues(alpha: ink.a * .72)
     ..strokeWidth = 1.05
     ..strokeCap = StrokeCap.square;
   switch (type) {
+    case Contact.railRam:
+    case Contact.railPursuit:
+    case Contact.railBattery:
+    case Contact.railBreaker:
+      return;
     case Contact.scout:
       canvas.drawLine(const Offset(-3, 0), const Offset(4, 0), line);
     case Contact.interceptor:
@@ -337,6 +351,9 @@ void drawGunMark(
       _steelRect(canvas, body, muzzle - 4, -2.3, 4, 4.6);
       _steelRect(canvas, recess, -7 - step, -2.3, 9 + step, 4.6);
       _steelRect(canvas, color, -5 - step, -1.15, 4, 2.3);
+      for (var i = 0; i < 4; i++) {
+        _steelRect(canvas, face, 4 + i * 2.0, -2.9, .9, 5.8);
+      }
       if (level == 3) _steelRect(canvas, face, -10, 4, 9, 4.5);
     case Gun.lance:
       _plate(canvas, face, [
@@ -354,6 +371,9 @@ void drawGunMark(
         _steelRect(canvas, face, muzzle - 4, y - 1.8, 4, 3.6);
       }
       _steelRect(canvas, load, -7 - step, -1.1, 6 + charge * 10, 2.2);
+      for (final x in [6.0, 12.0, muzzle - 4]) {
+        _steelRect(canvas, body, x, -4.4, 1.8, 8.8);
+      }
       if (level == 3) _steelRect(canvas, load, -11, -5.7, 8, 1.6);
     case Gun.mortar:
       for (final y in [-7.5 - step, 4.8 + step]) {
@@ -364,6 +384,10 @@ void drawGunMark(
       canvas.drawCircle(center, 6 + step * .85, tube);
       canvas.drawCircle(center, 4.1 + step * .65, tube..color = recess);
       canvas.drawCircle(center, 1.5, tube..color = load);
+      for (var i = 0; i < 6; i++) {
+        final brace = Offset.fromDirection(i * math.pi / 3, 7 + step * .8);
+        canvas.drawCircle(center + brace, .9, tube..color = face);
+      }
       if (level == 3) _steelRect(canvas, face, -10, -5, 4, 10);
     case Gun.arc:
       _plate(canvas, face, [
@@ -390,6 +414,16 @@ void drawGunMark(
             ..strokeWidth = 2.1 + step * .5,
         );
         _steelRect(canvas, load, muzzle - 4, side * (6 + step) - 1, 3.5, 2);
+        for (var i = 0; i < 3; i++) {
+          _steelRect(
+            canvas,
+            face,
+            8 + i * 2.1,
+            side * (7 + step) - 1.7,
+            1.1,
+            3.4,
+          );
+        }
         if (level == 3) {
           _steelRect(canvas, face, -9, side * 6 - 1.8, 8, 3.6);
         }
@@ -406,20 +440,26 @@ void drawGunMark(
       for (final y in [-6.5, 0.0, 6.5]) {
         _steelRect(canvas, edge, -2, y - 1.5, muzzle + 2, 3);
         _steelRect(canvas, recess, muzzle - 3, y - 1.1, 3, 2.2);
+        _steelRect(canvas, face, muzzle - 7, y - 2, 1.5, 4);
         _steelRect(canvas, steel(_dartInk), -8, y - 1.1, 4 + step, 2.2);
       }
     case Gun.tether:
-      for (final y in [-5.0, 5.0]) {
-        canvas.drawCircle(
-          Offset(-4, y),
-          4.7 + step * .45,
-          Paint()..color = face,
-        );
-        canvas.drawCircle(Offset(-4, y), 2.6, Paint()..color = recess);
-        canvas.drawCircle(
-          Offset(-4, y),
-          1.25,
-          Paint()..color = steel(_tetherInk),
+      _steelRect(canvas, body, -10 - step, -6, 13 + step, 12);
+      final winding = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = load
+        ..strokeWidth = .85;
+      for (var i = 0; i < level; i++) {
+        final y = (i - (level - 1) / 2) * 5;
+        final drum = Offset(-5 - step, y);
+        canvas.drawCircle(drum, 2.55, Paint()..color = edge);
+        canvas.drawCircle(drum, 1.45, Paint()..color = recess);
+        canvas.drawArc(
+          Rect.fromCircle(center: drum, radius: 2.0),
+          charge * 4.5,
+          2.9,
+          false,
+          winding,
         );
       }
       _steelRect(canvas, edge, 0, -2, muzzle, 4);
@@ -438,6 +478,9 @@ void drawGunMark(
         ]);
         _steelRect(canvas, face, -9, y - 2.8, muzzle + 7, 5.6);
         _steelRect(canvas, recess, muzzle - 4, y - 2.6, 4, 5.2);
+        for (final x in [-3.0, 7.0]) {
+          _steelRect(canvas, edge, x, y - 3, 1.8, 6);
+        }
         _steelRect(canvas, steel(_rocketInk), -3, y - 2.8, 2 + step, 5.6);
       }
       _steelRect(canvas, base, -12, -2, 17, 4);

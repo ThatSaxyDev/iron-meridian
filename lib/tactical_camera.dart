@@ -36,10 +36,26 @@ extension TacticalChart on ConsoleMap {
     for (final unit in run.contacts) {
       if (!unit.alive) continue;
       if (unit.demolitionTarget case final target?) {
-        yield TacticalAlert(target.at, 'Gun targeted');
+        yield TacticalAlert(
+          target.at,
+          unit.onRails ? 'Rail battery aiming' : 'Gun targeted',
+          rear: unit.onRails,
+        );
+      } else if (unit.railAttackingTrain) {
+        yield TacticalAlert(unit.at, 'Rail gun aiming', rear: true);
       }
     }
 
+    for (final arrival in run.railArrivals.take(1)) {
+      final seconds = arrival.opensIn(run.elapsed).ceil();
+      final label = arrival.splits ? 'Depot wave / bypass' : 'Depot rail wave';
+      yield TacticalAlert(
+        arrival.at,
+        seconds == 0 ? '$label entering' : '$label · ${seconds}s',
+        rear: true,
+        approach: arrival.route,
+      );
+    }
     final columns = run.rearArrivals.toList()
       ..sort(
         (a, b) => a.opensIn(run.elapsed).compareTo(b.opensIn(run.elapsed)),
@@ -84,7 +100,16 @@ extension TacticalChart on ConsoleMap {
       if (!unit.alive || unit.rearPursuit) continue;
       yield TacticalAlert(
         unit.at,
-        run.huntsTrain(unit) ? 'Train hunter' : 'Terminal attacker',
+        unit.onRails
+            ? unit.railCutoff
+                  ? 'Cutoff train → terminal'
+                  : run.huntsTrain(unit)
+                  ? 'Rail pursuit'
+                  : 'Rail attacker'
+            : run.huntsTrain(unit)
+            ? 'Train hunter'
+            : 'Terminal attacker',
+        rear: unit.onRails && run.huntsTrain(unit),
         approach: unit.route,
       );
     }
@@ -121,9 +146,13 @@ extension TacticalChart on ConsoleMap {
 
   bool trainAt(Offset at) {
     final radius = 23 / magnification;
-    if ((run.train.$1 - at).distance < radius) return true;
+    final marker = run.visibleTrainMarker;
+    if (marker == null) return false;
+    if ((marker - at).distance < radius) return true;
     return Operation.coachOffsets.indexed.any(
-      (coach) => (run.coachPose(coach.$1).$1 - at).distance < radius,
+      (coach) =>
+          run.distance - coach.$2 < run.track.total &&
+          (run.coachPose(coach.$1).$1 - at).distance < radius,
     );
   }
 }

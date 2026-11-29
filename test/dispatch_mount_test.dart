@@ -51,6 +51,161 @@ class _ConsoleTrace extends DispatchAudio {
 
 void main() {
   testWidgets(
+    'train damage remains readable at 3× and critical hull keeps its warning',
+    (tester) async {
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final audio = _ConsoleTrace();
+      addTearDown(audio.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            createRun: initialCampaign.open,
+            audio: audio,
+            onMenu: () {},
+            leg: 0,
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final game = tester
+          .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
+          .game!;
+      final run = game.run;
+      const warning = ValueKey('train-hull-warning');
+      expect(
+        tester.widget<Text>(find.text('100%').first).style?.color,
+        const Color(0xff86d79f),
+      );
+      run
+        ..dispatch()
+        ..trainHull = 16
+        ..distance = 325;
+      game.update(.1);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.text('16%')).style?.color,
+        const Color(0xffffcc68),
+      );
+
+      game.cycleSimulationSpeed();
+      game.cycleSimulationSpeed();
+      run.contacts.add(
+        Bogey(999, Lane.upper, Contact.railRam, path: run.track)
+          ..progress = run.distance - 80,
+      );
+      game.update(.1);
+      await tester.pump();
+      expect(
+        tester.widget<Text>(find.text('7%')).style?.color,
+        const Color(0xffff625e),
+      );
+      expect(find.textContaining('TRAIN HIT · −9 HULL'), findsOneWidget);
+      expect(find.byKey(warning), findsOneWidget);
+      expect(find.byKey(warning).hitTestable(), findsNothing);
+
+      for (var step = 0; step < 20; step++) {
+        game.update(.1);
+      }
+      await tester.pump();
+      expect(find.textContaining('TRAIN HIT · −9 HULL'), findsNothing);
+      expect(find.text('CRITICAL HULL'), findsOneWidget);
+      expect(find.byKey(warning), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.iOS}),
+  );
+
+  testWidgets(
+    'the live speed control cycles through three rates and pauses cleanly',
+    (tester) async {
+      final mobile = ThemeData().platform == TargetPlatform.iOS;
+      tester.view.physicalSize = mobile
+          ? const Size(844, 390)
+          : const Size(1200, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final audio = _ConsoleTrace();
+      addTearDown(audio.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            createRun: initialCampaign.open,
+            audio: audio,
+            onMenu: () {},
+            leg: 0,
+          ),
+        ),
+      );
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final game = tester
+          .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
+          .game!;
+      game.run.dispatch();
+
+      void expectElapsed(double seconds) {
+        final before = game.run.elapsed;
+        for (var frame = 0; frame < 10; frame++) {
+          game.update(.05);
+        }
+        expect(game.run.elapsed - before, closeTo(seconds, 1 / 90));
+      }
+
+      final speed1 = find.text('Speed 1×');
+      final speed2 = find.text('Speed 2×');
+      final speed3 = find.text('Speed 3×');
+      expect(speed1.hitTestable(), findsOneWidget);
+      expectElapsed(.5);
+      await tester.tap(speed1);
+      await tester.pump();
+      expect(speed2.hitTestable(), findsOneWidget);
+      expectElapsed(1);
+      if (mobile) {
+        await tester.tap(speed2);
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyT);
+      }
+      await tester.pump();
+      expect(speed3.hitTestable(), findsOneWidget);
+      expectElapsed(1.5);
+
+      if (mobile) {
+        await tester.tap(find.text('Pause'));
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      }
+      await tester.pump();
+      expect(speed3, findsNothing);
+      expect(game.run.paused, isTrue);
+      expectElapsed(0);
+      await tester.tap(find.text('Resume'));
+      await tester.pump();
+      expect(speed3.hitTestable(), findsOneWidget);
+      await tester.tap(speed3);
+      await tester.pump();
+      expect(speed1.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets(
     'trackpad pinches stay anchored and a quick pan glides until touched',
     (tester) async {
       mockAudio(tester);
@@ -292,7 +447,7 @@ void main() {
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),
   );
   testWidgets(
-    'a mobile rear alert flies to the battery and returns without pinching',
+    'a mobile depot wave alert flies to the battery and returns without pinching',
     (tester) async {
       tester.view.physicalSize = const Size(844, 390);
       tester.view.devicePixelRatio = 1;
@@ -305,24 +460,21 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       mockAudio(tester);
-      final run = initialCampaign.open()
-        ..place(0, Gun.repeater)
+      final run = initialCampaign.open();
+      final depotPad = run.mission.pads.length - 1;
+      run
+        ..place(depotPad, Gun.repeater)
         ..dispatch();
+      for (var stage = 0; stage < 2; stage++) {
+        run.distance = run.mission.waves[stage].at;
+        for (var step = 0; step < 90; step++) {
+          run.tick(.25);
+          run.contacts.clear();
+        }
+      }
       run.distance = run.track.total * .62;
-      final battery = run.towers[0]!.at;
-      final approach = RailPath([
-        battery + const Offset(-56, -70),
-        battery + const Offset(80, -96),
-      ]);
-      run.contacts.add(
-        Bogey(
-          10000,
-          Lane.upper,
-          Contact.interceptor,
-          path: approach,
-          rearRailDistance: 70,
-        ),
-      );
+      run.tick(.01);
+      final battery = run.towers[depotPad]!.at;
       await tester.pumpWidget(
         MaterialApp(
           home: DispatchScreen(createRun: () => run, onMenu: () {}, leg: 0),
@@ -339,7 +491,7 @@ void main() {
       game.update(.1);
       await tester.pump();
       final origin = game.cameraView;
-      final alert = find.bySemanticsLabel('Focus Rear pursuit');
+      final alert = find.bySemanticsLabel(RegExp(r'^Focus Depot rail wave'));
       expect(alert, findsOneWidget);
       await tester.tap(alert);
       expect(game.cameraView, origin);
@@ -349,14 +501,14 @@ void main() {
       game.update(.5);
       await tester.pump();
       expect(game.visibleField.contains(battery), isTrue);
-      expect(game.visibleField.contains(run.contacts.first.at), isTrue);
+      expect(game.visibleField.contains(run.track.points.first), isTrue);
 
       await tester.tapAt(game.origin + battery * game.magnification);
       await tester.pump();
-      expect(game.selectedPad, 0);
+      expect(game.selectedPad, depotPad);
       await tester.tap(find.text('Upgrade · 24'));
       await tester.pump();
-      expect(run.towers[0]!.level, 2);
+      expect(run.towers[depotPad]!.level, 2);
       await tester.tap(find.text('Return'));
       expect(game.cameraCenter, isNot(origin.center));
       game.update(.7);
@@ -368,8 +520,9 @@ void main() {
       game.update(.7);
       await tester.pump();
       expect(game.zoom, 1);
-      final raider = run.contacts.first;
-      await tester.tapAt(game.origin + raider.at * game.magnification);
+      await tester.tapAt(
+        game.origin + run.track.points.first * game.magnification,
+      );
       game.update(.16);
       expect(game.zoom, greaterThan(1));
       final gesture = await tester.startGesture(const Offset(400, 190));

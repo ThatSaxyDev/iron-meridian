@@ -1,11 +1,16 @@
 import 'package:iron_meridian/campaign_front.dart';
 import 'package:flutter/material.dart';
+
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import 'dart:math' as math;
 
 import 'package:iron_meridian/campaign_progress.dart';
+import 'package:iron_meridian/main.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iron_meridian/console_map.dart';
 import 'package:iron_meridian/operation.dart';
 import 'package:flame/game.dart';
@@ -75,6 +80,60 @@ void main() {
     }
   });
 
+  testWidgets('campaign keeps the menu score playing until deployment', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.ironmeridian/rail_audio');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final gains = <double>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final values = call.arguments;
+      if (call.method == 'loop' &&
+          values is Map &&
+          values['name'] == 'title_theme') {
+        gains.add(values['gain'] as double);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    await tester.pumpWidget(
+      IronMeridian(
+        initialProgress: initialCampaign,
+        prefs: _CampaignTestPreferences(),
+      ),
+    );
+    final flame = find.byKey(const ValueKey('startup-flame'));
+    for (var attempt = 0; attempt < 10 && flame.evaluate().isEmpty; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump();
+    }
+    expect(flame, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4200));
+    await tester.pump();
+
+    expect(gains, hasLength(1));
+    expect(gains.single, greaterThan(0));
+    await tester.tap(find.text('Campaign'));
+    await tester.pump();
+    expect(find.text('Enter operation'), findsOneWidget);
+    expect(gains, hasLength(1));
+
+    await tester.tap(find.text('Main menu'));
+    await tester.pump();
+    await tester.tap(find.text('Campaign'));
+    await tester.pump();
+    expect(gains, hasLength(1));
+
+    await tester.tap(find.text('Enter operation'));
+    await tester.pump();
+    expect(gains, hasLength(2));
+    expect(gains.last, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, skip: !Platform.isMacOS);
+
   testWidgets('campaign chart fills the phone and keeps deployment reachable', (
     tester,
   ) async {
@@ -108,12 +167,39 @@ void main() {
 
     final chart = find.byKey(const ValueKey('full-screen-campaign-chart'));
     expect(tester.getRect(chart), const Rect.fromLTWH(0, 0, 844, 390));
-    await tester.tap(find.byTooltip('Freight Belt'));
+    await tester.tap(find.text('Freight Belt'));
     await tester.pump();
     final deploy = find.text('Enter operation');
     expect(tester.getRect(deploy).bottom, lessThan(369));
     await tester.tap(deploy);
     expect(entered?.id, 'freight-belt');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the globe rotates and recenters on the train', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CampaignAtlas(
+          progress: initialCampaign,
+          onDeploy: (_) {},
+          onReplay: (_) {},
+          onRepair: () {},
+          onRestart: () {},
+          onBack: () {},
+        ),
+      ),
+    );
+    final globe = find.byKey(const ValueKey('campaign-network'));
+    final chartCenter = tester.getCenter(globe);
+    final currentLeg = find.byTooltip('Switchyard');
+    final origin = tester.getCenter(currentLeg);
+    expect(find.byTooltip('Center globe on train'), findsNothing);
+    await tester.dragFrom(chartCenter, const Offset(57, 0));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect((tester.getCenter(currentLeg) - origin).distance, greaterThan(15));
+    await tester.tap(find.byTooltip('Center globe on train'));
+    await tester.pumpAndSettle();
+    expect((tester.getCenter(currentLeg) - origin).distance, lessThan(.5));
     expect(tester.takeException(), isNull);
   });
 
@@ -189,6 +275,29 @@ void main() {
     },
   );
 
+  test(
+    'longer campaign rails retain station connections and berth clearance',
+    () {
+      for (final mission in campaignMissions) {
+        expect(mission.track.total, greaterThan(4100), reason: mission.id);
+        if (mission.bypass case final alternate?) {
+          expect(alternate.total, greaterThan(4100), reason: mission.id);
+          expect(mission.bypass!.points.last, mission.exit);
+        }
+        expect(mission.berth.points.first, mission.exit);
+        expect(
+          mission.berth.total,
+          greaterThan(Operation.coachOffsets.last + 10.5),
+        );
+        expect(
+          mission.berth.points.every(mission.chart.contains),
+          isTrue,
+          reason: mission.id,
+        );
+      }
+    },
+  );
+
   test('both switch routes share a prefix and lock at the junction', () {
     for (final mission in campaignMissions.where((m) => m.bypass != null)) {
       final operation = Operation(mission: mission);
@@ -219,7 +328,7 @@ void main() {
             maxChange,
             math.atan2(math.sin(delta), math.cos(delta)).abs(),
           );
-          coachesArticulate |= (run.coachPose(1).$2 - heading).abs() > .15;
+          coachesArticulate |= (run.coachPose(1).$2 - heading).abs() > .1;
         }
         expect(maxChange, lessThan(.075), reason: mission.name);
         expect(coachesArticulate, isTrue, reason: mission.name);
@@ -255,10 +364,8 @@ void main() {
             for (final unit in run.contacts.where((unit) => unit.rearPursuit)) {
               usedRoutes.add(unit.route);
               if (feeders.any((source) => source.path == unit.route)) {
-                expect(
-                  unit.maxHp,
-                  (unit.type.hp * (1 + .02 * (finalWave - 1))).roundToDouble(),
-                );
+                // Reopened access roads use the closing raid's hull curve.
+                expect(unit.maxHp, unit.type == Contact.interceptor ? 76 : 59);
               }
               if (unit.pursuit != null && unit.rearRailDistance! > 800) {
                 expect(unit.at, run.track.sample(unit.rearRailDistance!).$1);
@@ -277,7 +384,7 @@ void main() {
           ..sort();
         expect(merges.length, 4);
         expect(merges.take(2), everyElement(lessThan(300)));
-        expect(merges[2], inInclusiveRange(1200, 2100));
+        expect(merges[2], inInclusiveRange(1800, 2600));
         expect(merges.last, greaterThan(2800));
         expect(usedRoutes, containsAll(feeders.map((source) => source.path)));
         for (final source in feeders) {
@@ -341,9 +448,48 @@ void main() {
     final expected = switchyard.raidEntrances[stage][Lane.upper]!;
     expect(added.route, same(expected.path));
     expect((added.at - expected.at).distance, lessThan(2));
-    expect(added.maxHp, (added.type.hp * 1.02).roundToDouble());
+    expect(added.maxHp, 64);
     expect(added.hullFraction, 1);
     expect(run.huntsTrain(added), isTrue);
+  });
+
+  test('all regular hull scaling applies when contacts enter the field', () {
+    final aster = campaignMissions.singleWhere((m) => m.id == 'aster-station');
+    Map<(int, Contact), Bogey> sampleRaids(Operation run) {
+      final observed = <(int, Contact), Bogey>{};
+      run.dispatch();
+      final lastRaid = run.mission.waves.length;
+      for (var frame = 0; frame < 2400 && !run.terminal; frame++) {
+        run.tick(.1);
+        for (final unit in run.contacts) {
+          final key = (run.wave, unit.type);
+          if (unit.maxHp > (observed[key]?.maxHp ?? 0)) observed[key] = unit;
+        }
+        run.contacts.clear();
+        run.audioEvents.clear();
+        if (observed.containsKey((1, Contact.scout))) {
+          run.distance = math.max(run.distance, run.mission.waves.last.at);
+        }
+        if (observed.containsKey((lastRaid, Contact.ward)) &&
+            run.railArrivals.isEmpty) {
+          break;
+        }
+      }
+      return observed;
+    }
+
+    final early = sampleRaids(Operation(mission: switchyard));
+    final late = sampleRaids(Operation(mission: aster, campaignLeg: 8));
+    expect(early[(1, Contact.scout)]!.maxHp, 48);
+    expect(early[(switchyard.waves.length, Contact.scout)]!.maxHp, 59);
+    expect(late[(1, Contact.scout)]!.maxHp, 65);
+    expect(late[(aster.waves.length, Contact.scout)]!.maxHp, 76);
+    expect(late[(aster.waves.length, Contact.armor)]!.maxHp, 216);
+    expect(late[(aster.waves.length, Contact.ward)]!.maxHp, 114);
+    expect(
+      late.values.where((unit) => unit.type == Contact.railBreaker).last.maxHp,
+      390,
+    );
   });
 
   for (final chooseAlternative in [false, true]) {
@@ -382,7 +528,15 @@ void main() {
         expect(progress.station, destinationStation);
         expect(
           encountered,
-          containsAll([Contact.ward, Contact.tender, Contact.ram]),
+          containsAll([
+            Contact.ward,
+            Contact.tender,
+            Contact.ram,
+            Contact.railRam,
+            Contact.railPursuit,
+            Contact.railBattery,
+            Contact.railBreaker,
+          ]),
         );
         expect(played[2], chooseAlternative ? 'freight-belt' : 'salt-causeway');
         expect(played[4], chooseAlternative ? 'black-tunnel' : 'relay-ridge');
@@ -413,7 +567,7 @@ void main() {
       expect(run.campaignLeg, 2);
       expect(run.contacts, isNotEmpty);
       final first = run.contacts.first;
-      expect(first.maxHp, (first.type.hp * 1.05).roundToDouble());
+      expect(first.maxHp, 51);
       expect(restored.replay(viaduct).campaignLeg, 1);
       expect(restored.canRepair, false);
       expect(() => restored.choose(viaduct), throwsStateError);
@@ -471,11 +625,37 @@ void _playLeg(
         }
       }
     }
-    for (var pad = 2; pad < run.mission.pads.length; pad++) {
+    final backstop = switch (run.mission.id) {
+      'switchyard' => const [14, 15],
+      'viaduct' || 'blackout-terminal' => const [16, 17],
+      _ => [run.mission.pads.length - 3, run.mission.pads.length - 2],
+    };
+    final coverTerminal =
+        run.wave >=
+        (run.mission.id == 'switchyard' || run.mission.id == 'aster-station'
+            ? 2
+            : 3);
+    final depotPad = run.mission.pads.length - 1;
+    final buildPads = [
+      depotPad,
+      if (coverTerminal) ...backstop,
+      for (var pad = 2; pad < run.mission.pads.length; pad++)
+        if (pad != depotPad && (!coverTerminal || !backstop.contains(pad))) pad,
+    ];
+    for (final pad in buildPads) {
       final gun = switch ((run.mission.id, pad, pad % 6)) {
+        _ when pad == depotPad => Gun.flechette,
         ('cinder-pass', 15, _) => Gun.mortar,
         ('cinder-pass', 16, _) => Gun.lance,
+        ('aster-station', 11, _) => Gun.repeater,
         ('aster-station', 16, _) => Gun.lance,
+        ('viaduct', 16, _) => Gun.lance,
+        ('blackout-terminal', 17, _) => Gun.lance,
+        ('blackout-terminal', 13, _) => Gun.flechette,
+        ('aster-station', 2, _) => Gun.flechette,
+        ('aster-station', _, _) when pad == backstop.first => Gun.lance,
+        ('viaduct', 25 || 27, _) => Gun.repeater,
+        _ when backstop.contains(pad) => Gun.mortar,
         (_, _, 0 || 2) => Gun.lance,
         (_, _, 3) => Gun.arc,
         (_, _, 1 || 5) => Gun.mortar,
@@ -490,9 +670,15 @@ void _playLeg(
       if (run.raidIndex == null && (run.train.$1 - position).distance > 450) {
         continue;
       }
+      if (coverTerminal &&
+          backstop.contains(pad) &&
+          !run.towers.containsKey(pad) &&
+          run.salvage < gun.cost) {
+        break;
+      }
       if (!run.towers.containsKey(pad) &&
           run.salvage >= gun.cost &&
-          ((run.wave >= 2 && coversExit) ||
+          ((coverTerminal && coversExit) ||
               (run.train.$1 - position).distance < 180 ||
               run.contacts.any(
                 (unit) => (unit.at - position).distance < gun.range + 35,
@@ -532,7 +718,7 @@ void _playLeg(
     );
     final underFire = run.contacts.any(
       (unit) =>
-          unit.pursuit != null &&
+          (unit.pursuit != null || unit.onRails && run.huntsTrain(unit)) &&
           (unit.at - run.pursuitTarget(unit)).distance < 125 &&
           run.towers.values.any(
             (tower) =>
@@ -545,13 +731,17 @@ void _playLeg(
     for (final unit in run.contacts) {
       final danger = unit.windup > 0
           ? 2 + unit.windup
+          : unit.onRails &&
+                run.huntsTrain(unit) &&
+                (unit.at - run.pursuitTarget(unit)).distance < 185
+          ? 1.5
           : unit.pursuit == null && unit.distanceToGate < 170
           ? 1 - unit.distanceToGate / 170
           : 0.0;
       if (danger > highest &&
           run.towers.values.any(
             (tower) =>
-                (unit.at - tower.at).distanceSquared <
+                (unit.hitPointFrom(tower.at) - tower.at).distanceSquared <
                 tower.range * tower.range,
           )) {
         urgent = unit;
@@ -562,7 +752,9 @@ void _playLeg(
     run.railOrder =
         urgent != null &&
             !urgent.disabled &&
-            (urgent.type == Contact.armor || urgent.type == Contact.demolition)
+            (urgent.type.heavyArmor ||
+                urgent.type == Contact.demolition ||
+                urgent.onRails && run.huntsTrain(urgent))
         ? Order.drive
         : Order.hull;
     final site = run.mission.facilityPoint;
@@ -576,6 +768,7 @@ void _playLeg(
       needWeapons || underFire || useRelay ? Power.guns : Power.drive,
     );
     if (run.canUseFacility &&
+        run.mission.facility != Facility.load &&
         (run.mission.facility != Facility.flood || run.spillwayContacts > 0)) {
       run.useFacility();
     }
@@ -585,4 +778,12 @@ void _playLeg(
       run.audioEvents.clear();
     }
   }
+}
+
+class _CampaignTestPreferences implements SharedPreferencesAsync {
+  @override
+  Future<void> setString(String key, String value) async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 
 PROJECT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,18 @@ def mac_tile(image):
     return tile
 
 
+def mac_composer_layer(image):
+    # Blend the artwork into the black Icon Composer canvas.
+    inset = 72
+    matte = Image.new("L", (SIZE, SIZE))
+    ImageDraw.Draw(matte).rounded_rectangle(
+        (inset, inset, SIZE - inset - 1, SIZE - inset - 1), radius=140, fill=255
+    )
+    layer = image.convert("RGBA")
+    layer.putalpha(matte.filter(ImageFilter.GaussianBlur(24)))
+    return layer
+
+
 def android_foreground(image):
     # The launcher displays the center 72dp of the 108dp foreground layer.
     layer = Image.new("RGBA", (432, 432))
@@ -44,6 +56,9 @@ def main():
     tile = mac_tile(artwork)
     for path in mac.glob("app_icon_*.png"):
         save_icon(tile, path, int(path.stem.rsplit("_", 1)[1]))
+
+    composer = PROJECT / "macos/Runner/AppIcon.icon/Assets/Locomotive.png"
+    save_icon(mac_composer_layer(artwork), composer, SIZE)
 
     ios = PROJECT / "ios/Runner/Assets.xcassets/AppIcon.appiconset"
     for entry in json.loads((ios / "Contents.json").read_text())["images"]:

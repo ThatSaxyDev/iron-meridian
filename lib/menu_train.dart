@@ -55,7 +55,10 @@ class _MenuTrainState extends State<MenuTrain>
 class _RailShot {
   _RailShot(Size viewport)
     : center = Offset(
-        viewport.width * (viewport.width >= 820 ? .72 : .56),
+        viewport.width >= 820
+            ? viewport.width / 2 +
+                  math.min(viewport.width * .23, viewport.height * .47)
+            : viewport.width * .56,
         viewport.height * (viewport.width >= 820 ? .54 : .27),
       ),
       assembly = Size(

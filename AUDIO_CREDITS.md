@@ -2,15 +2,15 @@
 
 The game ships the Lumina SFX palette in `assets/rail_audio/`. The palette
 covers console feedback, weapons and impacts, railway events, operation alerts
-and outcomes, and five motion or ambience loops. World cues have filtered
+and outcomes, plus motion loops. The title screen plays an original 40-second score. The campaign chart has no background track. Before dispatch and at stops, the train uses spatial near and far diesel-idle cues. The former continuous machinery room tone is disabled. World cues have filtered
 distance takes. The chart camera controls gain and stereo position. Overview
-keeps the width of the battle audible with a broader field, reduced room tone,
-and filtered cues. Zooming in favors the nearby fight.
+keeps the width of the battle audible with a broader field and filtered cues. Zooming in favors the nearby fight.
 
 Regenerate the game WAVs with Node.js and FFmpeg installed:
 
 ```sh
 python3 tool/lumina_audio.py ~/.agents/skills/lumina-sfx
+python3 tool/menu_music.py
 ```
 
 The [Lumina SFX license](https://github.com/LuminaBench/lumina-sfx/blob/main/LICENSE)

@@ -4,8 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
+import 'campaign_globe.dart';
 import 'campaign_progress.dart';
-import 'console_map.dart';
 import 'display_scale.dart';
 import 'dispatch_audio.dart';
 import 'menu_train.dart';
@@ -37,8 +37,19 @@ class CampaignFront extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, bounds) {
                 final wide = bounds.maxWidth >= 820;
-                final scale = desktopInterfaceScale(bounds.biggest);
-                final edge = wide ? 62 * scale : 22.0;
+                final desktop = wide && bounds.maxHeight >= 520;
+                final scale = desktop ? desktopMenuScale(bounds.biggest) : 1.0;
+                final frameWidth = math.min(
+                  bounds.maxWidth,
+                  bounds.maxHeight * 2.1,
+                );
+                final edge = desktop
+                    ? (bounds.maxWidth - frameWidth) / 2 + 57 * scale
+                    : wide
+                    ? 42.0
+                    : 22.0;
+                final commandHeight = desktop ? 44 * scale : 49.0;
+                final commandSize = desktop ? 16 * scale : 14.0;
                 final footerGap = bounds.maxHeight < 450 ? 12.0 : 18.0;
                 return Stack(
                   children: [
@@ -51,18 +62,27 @@ class CampaignFront extends StatelessWidget {
                             ? Icons.volume_off_outlined
                             : Icons.volume_up_outlined,
                         onPressed: onToggleMute,
+                        height: desktop ? 41 * scale : 44,
+                        labelSize: commandSize,
                         quiet: true,
                       ),
                     ),
                     Positioned(
                       left: edge,
-                      right: wide ? bounds.maxWidth * .40 : edge,
-                      top: 62,
-                      bottom: wide
-                          ? math.max(footerGap + 36, bounds.maxHeight * .14)
-                          : footerGap + 34,
+                      right: desktop
+                          ? math.max(
+                              edge,
+                              bounds.maxWidth - edge - frameWidth * .46,
+                            )
+                          : wide
+                          ? bounds.maxWidth * .40
+                          : edge,
+                      top: desktop ? 72 * scale : 62,
+                      bottom: desktop ? 60 * scale : footerGap + 34,
                       child: Align(
-                        alignment: Alignment.bottomLeft,
+                        alignment: desktop
+                            ? const Alignment(-1, .30)
+                            : Alignment.bottomLeft,
                         child: SingleChildScrollView(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +98,13 @@ class CampaignFront extends StatelessWidget {
                                   child: Text(
                                     'IRON\nMERIDIAN',
                                     style: consoleTitle.copyWith(
-                                      fontSize: (wide ? 96 : 65) * scale,
+                                      fontSize:
+                                          (desktop
+                                              ? 94
+                                              : wide
+                                              ? 84
+                                              : 65) *
+                                          scale,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: -2.8,
                                       height: .86,
@@ -87,34 +113,64 @@ class CampaignFront extends StatelessWidget {
                                 ),
                               ),
                               SizedBox(height: 25 * scale),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  CommandButton(
-                                    'Campaign',
-                                    icon: Icons.east_rounded,
-                                    primary: true,
-                                    autofocus: true,
-                                    onPressed: onPlan,
-                                    height: 49,
+                              if (desktop)
+                                SizedBox(
+                                  width: 224 * scale,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      CommandButton(
+                                        'Campaign',
+                                        icon: Icons.east_rounded,
+                                        primary: true,
+                                        autofocus: true,
+                                        onPressed: onPlan,
+                                        height: commandHeight,
+                                        labelSize: commandSize,
+                                      ),
+                                      SizedBox(height: 8 * scale),
+                                      CommandButton(
+                                        'Training',
+                                        icon: Icons.my_location_rounded,
+                                        onPressed: onTraining,
+                                        height: commandHeight,
+                                        labelSize: commandSize,
+                                      ),
+                                    ],
                                   ),
-                                  CommandButton(
-                                    'Training',
-                                    icon: Icons.my_location_rounded,
-                                    onPressed: onTraining,
-                                    height: 49,
-                                  ),
-                                ],
-                              ),
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    CommandButton(
+                                      'Campaign',
+                                      icon: Icons.east_rounded,
+                                      primary: true,
+                                      autofocus: true,
+                                      onPressed: onPlan,
+                                      height: commandHeight,
+                                    ),
+                                    CommandButton(
+                                      'Training',
+                                      icon: Icons.my_location_rounded,
+                                      onPressed: onTraining,
+                                      height: commandHeight,
+                                    ),
+                                  ],
+                                ),
                             ],
                           ),
                         ),
                       ),
                     ),
                     Positioned(
-                      left: edge,
-                      right: edge,
+                      left: 22,
+                      right: desktop
+                          ? 24 * desktopInterfaceScale(bounds.biggest)
+                          : edge,
                       bottom: footerGap,
                       child: Align(
                         alignment: Alignment.centerRight,
@@ -275,102 +331,80 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
         inspected ?? (checkpoint.complete ? null : checkpoint.mission);
     return Scaffold(
       backgroundColor: consoleBackground,
-      body: LayoutBuilder(
-        builder: (context, bounds) {
-          final size = bounds.biggest;
-          final safe = MediaQuery.paddingOf(context);
-          final compact = size.height < 520;
-          final side = size.width >= 560 && size.width > size.height;
-          final left = safe.left + 12;
-          final right = safe.right + 12;
-          final top = safe.top + 8;
-          final bottom = safe.bottom + 10;
-          final usableWidth = math.max(120.0, size.width - left - right);
-          final panelWidth = side
-              ? (usableWidth * .34).clamp(224.0, 348.0)
-              : usableWidth;
-          final panelHeight = side
-              ? math.max(130.0, size.height - top - bottom - 56)
-              : math.max(130.0, (size.height - top - bottom - 52) * .43);
-          // Keep route pins in the exposed area. The same chart continues
-          // through the safe-area insets and under the translucent controls.
-          final projection = _AtlasProjection(
-            Rect.fromLTRB(
-              left + 9,
-              top + 54,
-              math.max(
-                left + 65,
-                size.width - right - (side ? panelWidth + 14 : 0),
-              ),
-              math.max(
-                top + 93,
-                size.height - bottom - (side ? 5 : panelHeight + 8),
-              ),
+      body: Stack(
+        key: const ValueKey('full-screen-campaign-chart'),
+        fit: StackFit.expand,
+        children: [
+          SafeArea(
+            minimum: const EdgeInsets.all(12),
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final size = bounds.biggest;
+                final landscape =
+                    size.width >= 550 && size.width > size.height * 1.15;
+                final compact = size.height < 540;
+                final scale = desktopInterfaceScale(size);
+                final gap = compact ? 10.0 : 16 * scale;
+                final inset = compact ? 0.0 : 12 * scale;
+                final sidebar = (size.width * .29).clamp(222.0, 300 * scale);
+                final chart = CampaignGlobe(
+                  progress: checkpoint,
+                  selected: selected,
+                  scale: scale,
+                  onInspect: (mission, pan) => _inspectRoute(mission, pan: pan),
+                );
+                final briefing = _restartOpen
+                    ? const SizedBox.shrink()
+                    : _briefing(
+                        checkpoint,
+                        selected,
+                        compact: compact || !landscape,
+                        scale: landscape && !compact ? scale : 1,
+                      );
+                return Padding(
+                  padding: EdgeInsets.all(inset),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _atlasHeader(
+                        checkpoint,
+                        compact: compact,
+                        narrow: size.width < 410,
+                        scale: scale,
+                      ),
+                      SizedBox(height: gap),
+                      Expanded(
+                        child: landscape
+                            ? Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: chart),
+                                  SizedBox(width: gap),
+                                  SizedBox(width: sidebar, child: briefing),
+                                ],
+                              )
+                            : Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(child: chart),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    height: (size.height * .35).clamp(
+                                      138.0,
+                                      264.0,
+                                    ),
+                                    child: briefing,
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-          );
-          return Stack(
-            fit: StackFit.expand,
-            children: [
-              CustomPaint(
-                key: const ValueKey('full-screen-campaign-chart'),
-                painter: _ContinentalPlot(checkpoint, selected, projection),
-              ),
-              for (final route in campaignMissions)
-                if (checkpoint.available.contains(route) ||
-                    checkpoint.completed.contains(route.id))
-                  Positioned(
-                    left: projection.screen(_routePoint(route)).dx - 22,
-                    top: projection.screen(_routePoint(route)).dy - 22,
-                    width: 44,
-                    height: 44,
-                    child: IconButton(
-                      tooltip: route.name,
-                      padding: EdgeInsets.zero,
-                      iconSize: 17,
-                      onPressed: () => _inspectRoute(
-                        route,
-                        pan:
-                            (projection.screen(_routePoint(route)).dx /
-                                    math.max(1, size.width) -
-                                .5) *
-                            .72,
-                      ),
-                      icon: Icon(
-                        selected == route
-                            ? Icons.radio_button_checked
-                            : Icons.adjust,
-                        color: selected == route ? consoleAccent : consoleMuted,
-                        semanticLabel: route.name,
-                      ),
-                    ),
-                  ),
-              Positioned(
-                left: left,
-                right: right,
-                top: top,
-                child: _atlasHeader(
-                  checkpoint,
-                  compact: compact,
-                  narrow: usableWidth < 530,
-                ),
-              ),
-              if (!_restartOpen)
-                Positioned(
-                  right: right,
-                  bottom: bottom,
-                  width: panelWidth,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: panelHeight),
-                    child: _briefing(
-                      checkpoint,
-                      selected,
-                      compact: compact || !side,
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
+          ),
+        ],
       ),
     );
   }
@@ -379,6 +413,7 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
     CampaignProgress checkpoint, {
     required bool compact,
     required bool narrow,
+    required double scale,
   }) => Row(
     children: [
       Expanded(
@@ -386,7 +421,7 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
           'Campaign',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: consoleTitle.copyWith(fontSize: compact ? 23 : 31),
+          style: consoleTitle.copyWith(fontSize: compact ? 24 : 30 * scale),
         ),
       ),
       if (!_restartOpen) ...[
@@ -405,7 +440,8 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
               'Restart campaign',
               onPressed: _confirmRestart,
               quiet: true,
-              height: 44,
+              height: 44 * scale,
+              labelSize: 14 * scale,
             ),
         if (narrow)
           IconButton(
@@ -418,7 +454,8 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
             'Main menu',
             icon: Icons.west_rounded,
             onPressed: widget.onBack,
-            height: 44,
+            height: 44 * scale,
+            labelSize: 14 * scale,
           ),
       ],
     ],
@@ -428,143 +465,156 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
     CampaignProgress checkpoint,
     Mission? selected, {
     required bool compact,
+    required double scale,
   }) {
     final available = checkpoint.available;
     final past = selected != null && checkpoint.completed.contains(selected.id);
     final canDepart = selected != null && available.contains(selected);
-    return ChartSurface(
-      density: .65,
+    final padding = (compact ? 12.0 : 18.0) * scale;
+    return DecoratedBox(
+      key: const ValueKey('campaign-briefing'),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xff25221e)),
+        color: const Color(0xff0a0908),
+      ),
       child: Padding(
-        padding: EdgeInsets.all(compact ? 12 : 20),
+        padding: EdgeInsets.all(padding),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Flexible(
+            Expanded(
               child: SingleChildScrollView(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ConsoleLabel(
                       checkpoint.station.toUpperCase(),
-                      color: consoleAccent,
-                      maxLines: 2,
+                      color: campaignRouteInk,
+                      size: 11 * scale,
                     ),
-                    SizedBox(height: compact ? 7 : 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ConsoleReading(
-                            'TRAIN HULL',
-                            '${checkpoint.hull}%',
-                            compact: compact,
-                          ),
-                        ),
-                        Expanded(
-                          child: ConsoleReading(
-                            'SALVAGE',
-                            '${checkpoint.supplies}',
-                            compact: compact,
-                          ),
-                        ),
-                        Expanded(
-                          child: ConsoleReading(
-                            compact ? 'LEGS' : 'LEGS CLEARED',
-                            '${checkpoint.leg}/9',
-                            compact: compact,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: compact ? 10 : 23),
+                    SizedBox(height: compact ? 5 : 15 * scale),
                     if (available.length > 1) ...[
-                      const ConsoleLabel('AVAILABLE ROUTES'),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 5,
-                        runSpacing: 5,
+                      Row(
                         children: [
-                          for (final route in available)
-                            CommandButton(
-                              route.name,
-                              selected: route == selected,
-                              onPressed: () => _inspectRoute(route),
-                              height: 44,
+                          for (final (index, route) in available.indexed) ...[
+                            if (index != 0) const SizedBox(width: 6),
+                            Expanded(
+                              child: CommandButton(
+                                route.name,
+                                selected: route == selected,
+                                labelLines: 2,
+                                labelSize: (compact ? 13 : 14) * scale,
+                                onPressed: () => _inspectRoute(route),
+                              ),
                             ),
+                          ],
                         ],
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 8),
                     ],
                     if (selected != null) ...[
                       Text(
                         selected.name,
                         style: consoleTitle.copyWith(
-                          fontSize: compact ? 21 : 29,
+                          fontSize: compact ? 21 : 30 * scale,
                         ),
                       ),
                       const SizedBox(height: 5),
                       Text(
                         selected.brief,
                         style: TextStyle(
-                          fontSize: compact ? 14 : 16,
+                          fontSize: compact ? 14 : 15 * scale,
                           color: consoleMuted,
-                          height: 1.32,
+                          height: 1.35,
                         ),
                       ),
                     ] else if (checkpoint.complete)
                       Text(
                         'Relay core delivered to Aster Station.',
-                        style: consoleTitle.copyWith(
-                          fontSize: 24,
-                          color: consoleAccent,
-                        ),
+                        style: consoleTitle.copyWith(fontSize: 24 * scale),
                       ),
                     if (selected != null && !compact) ...[
-                      const SizedBox(height: 24),
-                      const ConsoleLabel('RAIL & APPROACHES', size: 10),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 22 * scale),
+                      ConsoleLabel('RAIL & APPROACHES', size: 10 * scale),
+                      SizedBox(height: 9 * scale),
+                      Text(
+                        '${selected.from} to ${selected.to}',
+                        style: TextStyle(
+                          color: consoleMuted,
+                          fontSize: 13 * scale,
+                        ),
+                      ),
+                      SizedBox(height: 8 * scale),
                       ClipRect(
                         child: SizedBox(
-                          width: double.infinity,
-                          height: 146,
+                          height: 135 * scale,
                           child: CustomPaint(
                             painter: _OperationPreview(selected),
                           ),
                         ),
                       ),
                     ],
+                    if (checkpoint.canRepair)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: CommandButton(
+                            'Repair +25 hull · 35 salvage',
+                            icon: Icons.build_outlined,
+                            onPressed: widget.onRepair,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
-            SizedBox(height: compact ? 8 : 14),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+            SizedBox(height: compact ? 5 : 16 * scale),
+            const Divider(color: Color(0xff302a23), height: 1),
+            SizedBox(height: compact ? 6 : 12 * scale),
+            Row(
               children: [
-                if (canDepart)
-                  CommandButton(
-                    'Enter operation',
-                    icon: Icons.east_rounded,
-                    onPressed: () => widget.onDeploy(selected),
-                    primary: true,
-                    autofocus: true,
+                Expanded(
+                  child: ConsoleReading(
+                    'HULL',
+                    '${checkpoint.hull}%',
+                    compact: compact,
+                    scale: scale,
                   ),
-                if (past)
-                  CommandButton(
-                    'Replay operation',
-                    icon: Icons.replay_rounded,
-                    onPressed: () => widget.onReplay(selected),
-                    primary: true,
+                ),
+                Expanded(
+                  child: ConsoleReading(
+                    'SALVAGE',
+                    '${checkpoint.supplies}',
+                    compact: compact,
+                    scale: scale,
                   ),
-                if (checkpoint.canRepair)
-                  CommandButton(
-                    'Repair +25 hull · 35 salvage',
-                    icon: Icons.build_outlined,
-                    onPressed: widget.onRepair,
+                ),
+                Expanded(
+                  child: ConsoleReading(
+                    'LEGS',
+                    '${checkpoint.leg}/9',
+                    compact: compact,
+                    scale: scale,
                   ),
+                ),
               ],
             ),
+            if (canDepart || past) ...[
+              SizedBox(height: compact ? 6 : 12 * scale),
+              CommandButton(
+                canDepart ? 'Enter operation' : 'Replay operation',
+                icon: canDepart ? Icons.east_rounded : Icons.replay_rounded,
+                onPressed: canDepart
+                    ? () => widget.onDeploy(selected)
+                    : () => widget.onReplay(selected),
+                primary: true,
+                height: 44 * scale,
+                labelSize: 15 * scale,
+                autofocus: true,
+              ),
+            ],
           ],
         ),
       ),
@@ -632,329 +682,4 @@ class _OperationPreview extends CustomPainter {
 
   @override
   bool shouldRepaint(_OperationPreview old) => old.mission != mission;
-}
-
-const _stationPoints = {
-  'Port Kestrel': Offset(128, 420),
-  'Harrow Junction': Offset(209, 342),
-  'Ravine Exchange': Offset(317, 317),
-  'Brine Locks': Offset(441, 387),
-  'Signal Divide': Offset(537, 316),
-  'Kettle Bay': Offset(601, 431),
-  'Divide Junction': Offset(698, 375),
-  'Mason Depot': Offset(790, 306),
-  'Aster Approach': Offset(878, 271),
-  'Aster Station': Offset(970, 200),
-};
-
-Offset _routePoint(Mission mission) {
-  final mid = Offset.lerp(
-    _stationPoints[mission.from]!,
-    _stationPoints[mission.to]!,
-    .5,
-  )!;
-  return mid +
-      Offset(0, switch (mission.id) {
-        'salt-causeway' || 'relay-ridge' || 'long-grade' => -54,
-        'freight-belt' || 'black-tunnel' || 'cinder-pass' => 54,
-        _ => 0,
-      });
-}
-
-class _AtlasProjection {
-  _AtlasProjection(this.routeArea);
-
-  final Rect routeArea;
-  double get xScale => routeArea.width / 925;
-  double get yScale => math.min(xScale, routeArea.height / 418);
-  Offset get origin => routeArea.center - Offset(549 * xScale, 317 * yScale);
-  Offset screen(Offset point) =>
-      origin + Offset(point.dx * xScale, point.dy * yScale);
-}
-
-class _ContinentalPlot extends CustomPainter {
-  _ContinentalPlot(this.progress, this.selected, this.projection);
-  final CampaignProgress progress;
-  final Mission? selected;
-  final _AtlasProjection projection;
-
-  static final _land = _recordAtlasRelief();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawColor(consoleBackground, BlendMode.srcOver);
-    final grid = Paint()
-      ..color = const Color(0xff202020)
-      ..strokeWidth = .65;
-    final spacing = (80 * projection.xScale).clamp(34.0, 86.0);
-    for (var x = projection.origin.dx % spacing; x < size.width; x += spacing) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
-    for (
-      var y = projection.origin.dy % spacing;
-      y < size.height;
-      y += spacing
-    ) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    canvas.save();
-    canvas.translate(projection.origin.dx, projection.origin.dy);
-    canvas.scale(projection.xScale, projection.yScale);
-    canvas.drawPicture(_land);
-    final available = progress.available;
-    for (final route in campaignMissions) {
-      final start = _stationPoints[route.from]!;
-      final end = _stationPoints[route.to]!;
-      final mid = _routePoint(route);
-      final traveled = progress.completed.contains(route.id);
-      final reachable = available.contains(route);
-      final ink = selected == route
-          ? consoleAccent
-          : traveled
-          ? consoleText
-          : reachable
-          ? consoleMuted
-          : const Color(0xff484848);
-      final control = mid * 2 - (start + end) / 2;
-      final trackWidth = selected == route
-          ? 2.15
-          : traveled
-          ? 1.8
-          : 1.15;
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(control.dx, control.dy, end.dx, end.dy);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = trackWidth
-          ..strokeCap = StrokeCap.round
-          ..color = ink,
-      );
-    }
-    canvas.restore();
-    if (available.length > 1 && projection.routeArea.width > 650) {
-      for (final (i, route) in available.indexed) {
-        final at = projection.screen(_routePoint(route));
-        final label = TextPainter(
-          text: TextSpan(
-            text: route.name.toUpperCase(),
-            style: TextStyle(
-              color: selected == route ? consoleAccent : consoleMuted,
-              fontSize: 12,
-              fontFamily: 'Oxanium',
-              letterSpacing: 1,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        final position = at + Offset(-label.width / 2, i == 0 ? -31 : 16);
-        canvas.drawRect(
-          (position & label.size).inflate(3),
-          Paint()..color = const Color(0xec080808),
-        );
-        label.paint(canvas, position);
-        label.dispose();
-      }
-    }
-    for (final entry in _stationPoints.entries) {
-      final at = projection.screen(entry.value);
-      final here = entry.key == progress.station;
-      final passed = progress.completed.any(
-        (id) => CampaignProgress.operations[id]!.from == entry.key,
-      );
-      final destination = entry.key == destinationStation;
-      final ink = here
-          ? consoleAccent
-          : passed || destination
-          ? consoleText
-          : consoleMuted;
-      canvas.drawCircle(at, 8, Paint()..color = voidColor);
-      canvas.drawCircle(
-        at,
-        here ? 11 : 7,
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = here ? 2 : 1.4,
-      );
-      if (here || passed) {
-        canvas.drawRect(
-          Rect.fromCenter(center: at, width: 6, height: 6),
-          Paint()..color = ink,
-        );
-      }
-      if (here) {
-        canvas.drawPath(
-          Path()..addPolygon([
-            at - const Offset(8, 19),
-            at + const Offset(8, -19),
-            at + const Offset(0, -32),
-          ], true),
-          Paint()..color = consoleText,
-        );
-      }
-      final label = TextPainter(
-        text: TextSpan(
-          text: entry.key.toUpperCase(),
-          style: TextStyle(
-            color: ink,
-            fontFamily: 'Oxanium',
-            fontWeight: FontWeight.w500,
-            letterSpacing: .65,
-            fontSize: (projection.xScale * 10.8).clamp(9.0, 15.0),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final x = (at.dx - label.width / 2).clamp(
-        0.0,
-        math.max(0.0, size.width - label.width),
-      );
-      final position = Offset(x.toDouble(), at.dy + (here ? 14 : 11));
-      canvas.drawRect(
-        (position & label.size).inflate(2),
-        Paint()..color = const Color(0xeb090909),
-      );
-      label.paint(canvas, position);
-      label.dispose();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_ContinentalPlot oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.selected != selected ||
-      oldDelegate.projection.routeArea != projection.routeArea;
-}
-
-ui.Picture _recordAtlasRelief() {
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  const bounds = Rect.fromLTWH(0, 0, 1040, 700);
-  const coast = [
-    Offset(48, 42),
-    Offset(153, 15),
-    Offset(271, 64),
-    Offset(343, 32),
-    Offset(490, 19),
-    Offset(618, 64),
-    Offset(751, 33),
-    Offset(934, 103),
-    Offset(991, 190),
-    Offset(965, 270),
-    Offset(884, 294),
-    Offset(891, 330),
-    Offset(819, 375),
-    Offset(851, 401),
-    Offset(784, 455),
-    Offset(802, 511),
-    Offset(679, 555),
-    Offset(698, 616),
-    Offset(576, 636),
-    Offset(507, 701),
-    Offset(396, 689),
-    Offset(360, 627),
-    Offset(271, 619),
-    Offset(231, 546),
-    Offset(155, 518),
-    Offset(132, 442),
-    Offset(68, 399),
-    Offset(94, 332),
-    Offset(30, 275),
-    Offset(75, 201),
-    Offset(31, 148),
-  ];
-
-  final coastPath = Path();
-  for (var i = 0; i < coast.length; i++) {
-    final corner = coast[i];
-    final before = Offset.lerp(
-      coast[(i - 1 + coast.length) % coast.length],
-      corner,
-      .73,
-    )!;
-    final after = Offset.lerp(corner, coast[(i + 1) % coast.length], .27)!;
-    if (i == 0) {
-      coastPath.moveTo(before.dx, before.dy);
-    } else {
-      coastPath.lineTo(before.dx, before.dy);
-    }
-    coastPath.quadraticBezierTo(corner.dx, corner.dy, after.dx, after.dy);
-  }
-  coastPath.close();
-
-  canvas.drawPath(coastPath, Paint()..color = const Color(0xff101010));
-  canvas.save();
-  canvas.clipPath(coastPath);
-  const summits = [
-    (173.0, 215.0, 103.0, 162.0, -.3, 10.0),
-    (293.0, 150.0, 145.0, 48.0, .37, 7.8),
-    (422.0, 253.0, 115.0, 75.0, -.5, 8.9),
-    (567.0, 485.0, 155.0, 100.0, -.32, 11.9),
-    (727.0, 180.0, 149.0, 58.0, .28, 12.8),
-    (811.0, 283.0, 120.0, 52.0, -.38, 6.8),
-  ];
-  double elevation(double x, double y) {
-    final xx = x + 14 * math.sin(y * .045) + 9 * math.sin((x + y) * .070);
-    final yy = y + 12 * math.sin(x * .028) + 8 * math.sin((x - y) * .041);
-    var h = 1.3 * math.sin(xx * .022 + yy * .014);
-    for (final (cx, cy, width, height, angle, peak) in summits) {
-      final dx = xx - cx;
-      final dy = yy - cy;
-      final u = (dx * math.cos(angle) + dy * math.sin(angle)) / width;
-      final v = (dy * math.cos(angle) - dx * math.sin(angle)) / height;
-      h += peak * math.exp(-u * u - v * v);
-    }
-    return h;
-  }
-
-  const step = 7;
-  final heights = [
-    for (var y = 0; y <= bounds.height; y += step)
-      [
-        for (var x = 0; x <= bounds.width; x += step)
-          elevation(x.toDouble(), y.toDouble()),
-      ],
-  ];
-  for (var level = 0; level < 13; level++) {
-    canvas.drawPath(
-      terrainContour(heights, level + .6, step),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..color = level % 4 == 0
-            ? const Color(0xff353535)
-            : const Color(0xff262626)
-        ..strokeWidth = level % 4 == 0 ? .82 : .53,
-    );
-  }
-  final river = Path()
-    ..moveTo(278, 396)
-    ..cubicTo(328, 383, 351, 483, 426, 458)
-    ..cubicTo(467, 446, 492, 453, 513, 508)
-    ..cubicTo(560, 617, 613, 544, 647, 643);
-  canvas.drawPath(
-    river,
-    Paint()
-      ..color = const Color(0xff101010)
-      ..strokeWidth = 7
-      ..style = PaintingStyle.stroke,
-  );
-  canvas.drawPath(
-    river,
-    Paint()
-      ..color = const Color(0xff3b3b3b)
-      ..strokeWidth = 1.45
-      ..style = PaintingStyle.stroke,
-  );
-  canvas.restore();
-  canvas.drawPath(
-    coastPath,
-    Paint()
-      ..color = const Color(0xff515151)
-      ..strokeWidth = .95
-      ..style = PaintingStyle.stroke,
-  );
-  return recorder.endRecording();
 }

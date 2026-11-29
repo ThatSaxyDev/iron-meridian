@@ -18,12 +18,12 @@ enum ConsoleSound { open, close, select, plot, hold, resume }
 typedef _CueMix = (String asset, double gain, int gapMs);
 
 const _consoleMix = <ConsoleSound, _CueMix>{
-  ConsoleSound.open: ('console_open', .140, 120),
-  ConsoleSound.close: ('console_close', .115, 110),
-  ConsoleSound.select: ('console_select', .120, 80),
-  ConsoleSound.plot: ('plot_course', .145, 150),
-  ConsoleSound.hold: ('console_hold', .125, 130),
-  ConsoleSound.resume: ('console_resume', .125, 140),
+  ConsoleSound.open: ('console_open', .32, 120),
+  ConsoleSound.close: ('console_close', .28, 110),
+  ConsoleSound.select: ('console_select', .34, 50),
+  ConsoleSound.plot: ('plot_course', .32, 150),
+  ConsoleSound.hold: ('console_hold', .30, 130),
+  ConsoleSound.resume: ('console_resume', .30, 140),
 };
 
 const _fieldMix = <Cue, _CueMix>{
@@ -44,7 +44,8 @@ const _fieldMix = <Cue, _CueMix>{
   Cue.disable: ('drive_out', .49, 180),
   Cue.kill: ('kill', .38, 150),
   Cue.breach: ('breach', .65, 185),
-  Cue.trainHit: ('train_hit', .69, 180),
+  Cue.trainHit: ('train_hit', .72, 160),
+  Cue.trainCritical: ('train_critical', .63, 1150),
   Cue.gunHit: ('gun_hit', .63, 180),
   Cue.intercept: ('pursuit', .48, 340),
   Cue.wave: ('raid_scan', .47, 400),
@@ -64,6 +65,9 @@ const _fieldMix = <Cue, _CueMix>{
   Cue.defeat: ('terminal_down', .70, 700),
   Cue.railBrake: ('rail_brake', .51, 480),
   Cue.railStop: ('rail_stop', .72, 700),
+  Cue.railWarning: ('rail_warning', .53, 430),
+  Cue.railFire: ('rail_fire', .55, 175),
+  Cue.railCrash: ('rail_crash', .64, 190),
   Cue.jam: ('jam', .42, 280),
   Cue.flood: ('flood', .58, 500),
 };
@@ -87,7 +91,6 @@ const _worldSounds = {
   Cue.disable,
   Cue.kill,
   Cue.breach,
-  Cue.trainHit,
   Cue.gunHit,
   Cue.build,
   Cue.mountReady,
@@ -100,11 +103,13 @@ const _worldSounds = {
   Cue.dispatch,
   Cue.railBrake,
   Cue.railStop,
+  Cue.railFire,
+  Cue.railCrash,
   Cue.switchPower,
   Cue.drivePower,
 };
-const _fieldAlerts = {Cue.wave, Cue.intercept};
-const _physicalPriority = {Cue.trainHit, Cue.breach, Cue.railStop};
+const _fieldAlerts = {Cue.wave, Cue.intercept, Cue.railWarning, Cue.trainHit};
+const _physicalPriority = {Cue.breach, Cue.railStop, Cue.railCrash};
 const _effectTailMs = {
   'repeater': 220,
   'arc': 340,
@@ -121,6 +126,8 @@ const _effectTailMs = {
   'mortar_impact': 630,
   'rocket': 650,
   'rocket_impact': 690,
+  'rail_crash': 740,
+  'rail_fire': 450,
   'breach': 590,
 };
 const _completionSounds = {Cue.dock, Cue.delivery};
@@ -130,6 +137,7 @@ const _prioritySounds = {
   Cue.delivery,
   Cue.defeat,
   Cue.trainHit,
+  Cue.trainCritical,
 };
 const _spendSounds = {Cue.build, Cue.upgrade, Cue.recover, Cue.rejected};
 
@@ -142,6 +150,8 @@ class DispatchAudio {
   bool _unlocked;
   bool _closed = false;
   bool _active = false;
+  bool _titleOpen = false;
+  bool _trainPowered = false;
   ChartListener? _listener;
   bool _paused = false;
   double _traction = 0;
@@ -150,18 +160,22 @@ class DispatchAudio {
   var _light = MotionMix().level;
   var _heavy = MotionMix().level;
   Future<void>? _load;
-  final _room = _LoopTrack('machine_ambience');
+  final _titleMusic = _LoopTrack('title_theme');
+  final _idle = _LoopTrack('locomotive_idle');
+  final _idleFar = _LoopTrack('locomotive_idle_far');
   final _motor = _LoopTrack('traction', variableRate: true);
   final _motorFar = _LoopTrack('traction_far', variableRate: true);
   final _turret = _LoopTrack('turret_swivel', variableRate: true);
   final _lightDrive = _LoopTrack('pursuer_drive', variableRate: true);
   final _heavyDrive = _LoopTrack('bastion_drive', variableRate: true);
   final _portable = <_PortableVoice>[];
+  final _portableConsole = <_PortableVoice>[];
   final _playing = <int, _WorldVoice>{};
   int _nextVoice = 0;
   int _lastMotion = -1000;
   bool _motionPending = false;
   static const _voiceLimit = 16;
+  static const _consoleVoiceLimit = 4;
   final _cool = <String, int>{};
   final _clock = Stopwatch()..start();
 
@@ -210,10 +224,12 @@ class DispatchAudio {
     _mix();
   }
 
-  void menu() {
+  void menu({bool title = false}) {
     _delayedCompletion?.cancel();
     _lastRailStop = null;
     _active = false;
+    _titleOpen = title;
+    _trainPowered = false;
     _paused = false;
     _listener = null;
     if (_nativeAudio && _playing.isNotEmpty) {
@@ -240,6 +256,8 @@ class DispatchAudio {
     ChartListener? listener,
   }) {
     _active = active;
+    _titleOpen = false;
+    _trainPowered = listener != null && !paused && !run.terminal && !run.docked;
     _paused = paused;
     _listener = listener;
     if (listener != null) {
@@ -257,7 +275,8 @@ class DispatchAudio {
         for (final unit in run.contacts) {
           if (!unit.alive || unit.motionSpeed < .5) continue;
           final drive =
-              unit.type == Contact.armor ||
+              unit.onRails ||
+                  unit.type.heavyArmor ||
                   unit.type == Contact.demolition ||
                   unit.type == Contact.ram
               ? heavy
@@ -279,15 +298,18 @@ class DispatchAudio {
     if (_closed) return;
     final sound = _audible;
     final playCombat = sound && _active;
-    // A steady bed across the menu, staging, combat and pause.
     final foregroundCue = _clock.elapsedMilliseconds < _priorityUntil;
-    final overview = playCombat ? 1 - (_listener?.detail ?? 1) : 0.0;
-    _room.mix(sound ? (foregroundCue ? .19 : .34 - .08 * overview) : 0);
+    _titleMusic.mix(sound && _titleOpen ? .57 : 0);
     final train = _trainPosition;
+    final idleGain = sound && _trainPowered && train != null
+        ? train.gain * (1 - .64 * _traction) * (foregroundCue ? .30 : .53)
+        : 0.0;
     final railGain = playCombat && train != null
         ? train.gain * math.sqrt(_traction) * (foregroundCue ? .18 : .35)
         : 0.0;
     final perspective = train?.distance ?? 1;
+    _idle.mix(idleGain * (1 - perspective), pan: train?.pan ?? 0);
+    _idleFar.mix(idleGain * perspective, pan: train?.pan ?? 0);
     final railRate = .53 + _traction * .47;
     _motor.mix(
       railGain * (1 - perspective),
@@ -314,7 +336,7 @@ class DispatchAudio {
   }
 
   void console(ConsoleSound sound, {double pan = 0}) =>
-      _play(_consoleMix[sound]!, pan: pan.clamp(-.40, .40));
+      _play(_consoleMix[sound]!, pan: pan.clamp(-.40, .40), isConsole: true);
 
   void play(Cue cue, {Offset? source, bool heavy = false}) {
     final mix = _fieldMix[cue];
@@ -367,6 +389,7 @@ class DispatchAudio {
       pan: !positioned && _fieldAlerts.contains(cue)
           ? (position?.pan ?? 0) * .32
           : 0,
+      isConsole: cue == Cue.trainHit || cue == Cue.trainCritical,
     );
   }
 
@@ -390,6 +413,7 @@ class DispatchAudio {
     double floor = 0,
     bool far = false,
     double pan = 0,
+    bool isConsole = false,
   }) {
     if (!_audible) return;
     final (family, gain, gap) = sound;
@@ -430,15 +454,20 @@ class DispatchAudio {
               'name': name,
               'gain': level.gain,
               'pan': level.pan,
+              if (isConsole) 'console': true,
             })
             .onError((_, _) {}),
       );
       return;
     }
-    var player = _portable.where((voice) => !voice.busy).firstOrNull;
-    if (player == null && _portable.length < _voiceLimit) {
+    final pool = isConsole ? _portableConsole : _portable;
+    final limit = isConsole
+        ? _consoleVoiceLimit + (family == 'train_critical' ? 1 : 0)
+        : _voiceLimit;
+    var player = pool.where((voice) => !voice.busy).firstOrNull;
+    if (player == null && pool.length < limit) {
       player = _PortableVoice();
-      _portable.add(player);
+      pool.add(player);
     }
     if (player == null) {
       _playing.remove(id);
@@ -489,7 +518,7 @@ class DispatchAudio {
     if (_nativeAudio) {
       unawaited(_mixer.invokeMethod<void>('stopEffects').onError((_, _) {}));
     } else {
-      for (final voice in _portable) {
+      for (final voice in [..._portable, ..._portableConsole]) {
         voice.stop();
       }
     }
@@ -500,18 +529,22 @@ class DispatchAudio {
     _restoreBed?.cancel();
     _delayedCompletion?.cancel();
     await Future.wait([
-      _room.dispose(),
+      _titleMusic.dispose(),
+      _idle.dispose(),
+      _idleFar.dispose(),
       _motor.dispose(),
       _motorFar.dispose(),
       _turret.dispose(),
       _lightDrive.dispose(),
       _heavyDrive.dispose(),
       for (final voice in _portable) voice.dispose(),
+      for (final voice in _portableConsole) voice.dispose(),
     ]);
     if (_nativeAudio) {
       await _mixer.invokeMethod<void>('dispose').onError((_, _) {});
     }
     _portable.clear();
+    _portableConsole.clear();
     _playing.clear();
   }
 }

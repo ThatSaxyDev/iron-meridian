@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 
 import 'display_scale.dart';
 import 'operation.dart';
+import 'rail_ui.dart' show consoleUiFont;
 
 part 'map_terrain.dart';
 part 'battlefield_machines.dart';
 part 'battlefield_effects.dart';
+part 'battlefield_rail.dart';
 part 'tactical_camera.dart';
 
 const voidColor = Color(0xff000000);
@@ -54,7 +56,10 @@ class ConsoleMap extends FlameGame {
   int? hoverPad;
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
-  bool fast = false;
+  int _simulationSpeed = 1;
+  int get simulationSpeed => _simulationSpeed;
+
+  void cycleSimulationSpeed() => _simulationSpeed = _simulationSpeed % 3 + 1;
   bool reducedMotion = false;
 
   ui.Picture? _mapPlate;
@@ -72,12 +77,19 @@ class ConsoleMap extends FlameGame {
   Offset _panVelocity = Offset.zero;
   late Offset cameraCenter;
   _CameraMove? _cameraMove;
-  // Keep both opening pads between the touch header and command strip.
-  Offset get _departureCenter => run.train.$1 + Offset(95, compact ? -10 : -30);
+  Offset get _departureCenter {
+    final batteryCenter = (hardpoints[0] + hardpoints[1]) / 2;
+    return Offset.lerp(run.train.$1, batteryCenter, .58)! +
+        Offset(0, compact ? -10 : -30);
+  }
+
   double get _departureZoom => compact ? 4.8 : 5.2;
 
   int? get suggestedPad {
-    if (run.phase != Phase.staging) return null;
+    if (run.phase != Phase.staging ||
+        mission != saltland && mission != switchyard) {
+      return null;
+    }
     final covered = {for (final pad in run.towers.keys) _padLanes[pad]};
     if (!covered.contains(Lane.upper)) return 0;
     if (!covered.contains(Lane.lower)) return 1;
@@ -85,6 +97,10 @@ class ConsoleMap extends FlameGame {
   }
 
   double _hud = 0;
+  double _hullDamageUntil = 0;
+  int _hullLoss = 0;
+  int get recentHullDamage => hullFlash > 0 ? _hullLoss : 0;
+  double get hullFlash => ((_hullDamageUntil - clock) / 1.65).clamp(0.0, 1.0);
   double _audioFrame = 0;
   double _pending = 0;
 
@@ -127,7 +143,9 @@ class ConsoleMap extends FlameGame {
     }
   }
 
-  void flyToTrain() => _fly(() => (center: run.train.$1, zoom: focusZoom));
+  void flyToTrain() => _fly(
+    () => (center: run.visibleTrainMarker ?? mission.exit, zoom: focusZoom),
+  );
 
   void flyToPoint(Offset at, {double? zoom}) =>
       flyToView((center: at, zoom: zoom ?? focusZoom));
@@ -331,7 +349,9 @@ class ConsoleMap extends FlameGame {
     buildGun = Gun.repeater;
     _pending = 0;
     _hud = 0;
-    fast = false;
+    _simulationSpeed = 1;
+    _hullDamageUntil = 0;
+    _hullLoss = 0;
   }
 
   @override
@@ -344,11 +364,18 @@ class ConsoleMap extends FlameGame {
     }
     if (!run.paused && !helpOpen) {
       clock += dt;
-      _pending += math.min(dt, .085) * (fast ? 2 : 1);
+      _pending += math.min(dt, .085) * simulationSpeed;
       const step = 1 / 90;
+      final hullBefore = run.trainHull;
       while (_pending >= step) {
         run.tick(step);
         _pending -= step;
+      }
+      final lost = hullBefore - run.trainHull;
+      if (lost > 0) {
+        _hullLoss = recentHullDamage + lost;
+        _hullDamageUntil = clock + 1.65;
+        _hud = 1;
       }
     }
     _audioFrame += dt;
@@ -385,7 +412,7 @@ class ConsoleMap extends FlameGame {
       _signalRing(canvas, point, 22, ink);
       _label(
         canvas,
-        '${run.facilityLabel!.toUpperCase()} [G]',
+        '${run.facilityLabel!.toUpperCase()}${compact ? '' : ' [G]'}',
         point - const Offset(0, 30),
         color: ink,
         size: 13,
@@ -406,6 +433,18 @@ class ConsoleMap extends FlameGame {
       _range(canvas, activePad, suggested: activePad == suggestedPad);
     }
     final detail = view.inflate(165);
+    _railWarnings(canvas, detail);
+    for (final wreck in run.railWrecks) {
+      if (!detail.contains(wreck.at)) continue;
+      final opacity = (wreck.remaining / RailWreck.fadeTime).clamp(0.0, 1.0);
+      _drawRailConsist(
+        canvas,
+        wreck.kind,
+        wreck.route,
+        wreck.progress,
+        dim.withValues(alpha: opacity * .65),
+      );
+    }
     for (var i = 0; i < hardpoints.length; i++) {
       if (detail.contains(hardpoints[i])) _pad(canvas, i);
     }
@@ -463,10 +502,17 @@ class ConsoleMap extends FlameGame {
       canvas.drawCircle(
         unit.at,
         3.1 * scale,
-        paint..color = unit.rearPursuit ? amber : red,
+        paint
+          ..color = unit.onRails
+              ? _railInk
+              : unit.rearPursuit
+              ? amber
+              : red,
       );
     }
-    final (at, heading) = run.train;
+    final at = run.visibleTrainMarker;
+    if (at == null) return;
+    final (_, heading) = run.berthing ? run.coachPose(1) : run.train;
     canvas.save();
     canvas.translate(at.dx, at.dy);
     canvas.rotate(heading);
@@ -752,14 +798,18 @@ class ConsoleMap extends FlameGame {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1 / mag,
       );
-      _screenTag(
-        canvas,
-        '${index + 5}',
-        pin,
-        color: tint,
-        size: 11,
-        center: true,
-      );
+      if (compact) {
+        canvas.drawCircle(pin, 2 * scale / mag, Paint()..color = tint);
+      } else {
+        _screenTag(
+          canvas,
+          '${index + 5}',
+          pin,
+          color: tint,
+          size: 11,
+          center: true,
+        );
+      }
       _screenTag(
         canvas,
         name,
@@ -789,7 +839,7 @@ class ConsoleMap extends FlameGame {
       canvas,
       run.switchCommitted
           ? 'ROUTE COMMITTED'
-          : '${run.routeName.toUpperCase()}   [R]',
+          : '${run.routeName.toUpperCase()}${compact ? '' : '   [R]'}',
       point + Offset(0, -radius - 18),
       color: color,
       size: math.max(13.0, 8.0 / magnification),
@@ -1083,28 +1133,49 @@ class ConsoleMap extends FlameGame {
     final tint = run.integrity < 42 ? red : friendly;
     canvas.save();
     canvas.translate(mission.exit.dx, mission.exit.dy);
+    final (_, heading) = mission.berth.sample(0);
+    canvas.rotate(heading);
+    final roof = Path()
+      ..addPolygon(const [
+        Offset(0, -24),
+        Offset(10, -33),
+        Offset(65, -33),
+        Offset(76, -22),
+        Offset(76, 22),
+        Offset(65, 33),
+        Offset(10, 33),
+        Offset(0, 24),
+      ], true);
+    canvas.drawPath(roof, Paint()..color = const Color(0xff1d1d1d));
     canvas.drawPath(
-      Path()
-        ..moveTo(-23, -39)
-        ..lineTo(15, -39)
-        ..lineTo(33, -21)
-        ..lineTo(33, 21)
-        ..lineTo(15, 39)
-        ..lineTo(-23, 39)
-        ..close(),
-      Paint()..color = const Color(0xff151517),
+      roof,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0xff555555)
+        ..strokeWidth = 1.6,
     );
-    final frame = Paint()
+    final seam = Paint()
+      ..color = const Color(0xff353535)
+      ..strokeWidth = 1.2;
+    for (final x in [14.0, 30.0, 46.0, 62.0]) {
+      canvas.drawLine(Offset(x, -29), Offset(x, 29), seam);
+    }
+    canvas.drawLine(const Offset(9, 0), const Offset(69, 0), seam);
+    // A dark mouth across the incoming rail marks the roof's occlusion line.
+    canvas.drawRect(
+      const Rect.fromLTRB(-3, -14, 4, 14),
+      Paint()..color = voidColor,
+    );
+    final jamb = Paint()
       ..color = tint
       ..strokeWidth = 2.5;
-    canvas.drawLine(const Offset(-20, -41), const Offset(13, -41), frame);
-    canvas.drawLine(const Offset(-20, 41), const Offset(13, 41), frame);
-    canvas.drawLine(const Offset(29, -26), const Offset(29, 26), frame);
+    canvas.drawLine(const Offset(0, -25), const Offset(0, -14), jamb);
+    canvas.drawLine(const Offset(0, 14), const Offset(0, 25), jamb);
     for (var i = 0; i < 5; i++) {
-      final y = -23.0 + i * 9;
+      final y = -17.0 + i * 8;
       canvas.drawLine(
-        Offset(20, y),
-        Offset(20, y + 5),
+        Offset(67, y),
+        Offset(71, y),
         Paint()
           ..color = run.integrity > i * 20 ? tint : rule
           ..strokeWidth = 2,
@@ -1147,7 +1218,24 @@ class ConsoleMap extends FlameGame {
       center: hardpoints[index],
       radius: run.towers[index]?.range ?? gun.range,
     );
-    canvas.drawOval(rect, Paint()..color = color.withValues(alpha: .046));
+    final coverage = Path()..addOval(rect);
+    if (gun == Gun.mortar) {
+      final blindSpot = Rect.fromCircle(
+        center: hardpoints[index],
+        radius: mortarMinimumRange,
+      );
+      coverage
+        ..fillType = PathFillType.evenOdd
+        ..addOval(blindSpot);
+      canvas.drawOval(
+        blindSpot,
+        Paint()
+          ..color = color.withValues(alpha: .35)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.15,
+      );
+    }
+    canvas.drawPath(coverage, Paint()..color = color.withValues(alpha: .046));
     if (!suggested) {
       // Highlight the roads and announced rear entries inside weapon range.
       final reach = Paint()
@@ -1155,7 +1243,7 @@ class ConsoleMap extends FlameGame {
         ..strokeWidth = 3.1
         ..style = PaintingStyle.stroke;
       canvas.save();
-      canvas.clipPath(Path()..addOval(rect));
+      canvas.clipPath(coverage);
       for (final road in _approachInk) {
         canvas.drawPath(road, reach);
       }
@@ -1272,14 +1360,49 @@ class ConsoleMap extends FlameGame {
         center: true,
       );
     }
+    final driveAim =
+        tower.kind.supportsDriveAim &&
+        run.railOrder == Order.drive &&
+        !tower.assembling &&
+        !tower.recovering;
+    if (driveAim) {
+      final sight = Paint()..color = _driveInk;
+      canvas.drawCircle(const Offset(-7, -13), 1.5, sight);
+      canvas.drawCircle(const Offset(0, -13), 1.5, sight);
+      canvas.drawCircle(const Offset(7, -13), 1.5, sight);
+    }
     if (tower.lock case final target? when target.alive) {
-      canvas.drawLine(
-        Offset.zero,
-        target.at - tower.at,
-        Paint()
-          ..color = amber.withValues(alpha: .48)
-          ..strokeWidth = 1.3,
-      );
+      final drive = driveAim && !target.disabled;
+      final point = (drive ? target.drivePoint : target.at) - tower.at;
+      final ink = drive ? _driveInk : amber;
+      final sight = Paint()
+        ..color = ink.withValues(alpha: .66)
+        ..strokeWidth = 1.35;
+      canvas.drawLine(Offset.zero, point, sight);
+      if (drive) {
+        for (final side in [-1, 1]) {
+          final marker = point + Offset(side * 6, 0);
+          canvas.drawLine(
+            marker - const Offset(0, 4),
+            marker + const Offset(0, 4),
+            sight,
+          );
+        }
+      } else {
+        canvas.drawCircle(point, 7, sight..style = PaintingStyle.stroke);
+      }
+    }
+    if (tower.kind == Gun.tether && !tower.recovering && !tower.assembling) {
+      final attached = run.contacts
+          .where((unit) => unit.alive && unit.tetherOwner == tower)
+          .length;
+      for (var i = 0; i < tower.level; i++) {
+        final x = (i - (tower.level - 1) / 2) * 5;
+        canvas.drawRect(
+          Rect.fromCenter(center: Offset(x, 14), width: 3, height: 2),
+          Paint()..color = i < attached ? _tetherInk : _edgeSteel,
+        );
+      }
     }
     if (!tower.assembling &&
         !tower.recovering &&
@@ -1309,7 +1432,20 @@ class ConsoleMap extends FlameGame {
   }
 
   void _train(Canvas canvas) {
+    if (run.docked) return;
     final (at, yaw) = run.train;
+    final clipped = run.distance >= run.track.total - 24;
+    if (clipped) {
+      final entrance = mission.exit;
+      final (_, heading) = mission.berth.sample(0);
+      final span = mission.chart.longestSide * 2;
+      canvas.save();
+      canvas.translate(entrance.dx, entrance.dy);
+      canvas.rotate(heading);
+      canvas.clipRect(Rect.fromLTRB(-span, -span, 0, span));
+      canvas.rotate(-heading);
+      canvas.translate(-entrance.dx, -entrance.dy);
+    }
     final tint = run.weaponsOnline ? amber : friendly;
     Offset end(Offset center, double angle, double along) =>
         center + Offset(math.cos(angle), math.sin(angle)) * along;
@@ -1355,18 +1491,18 @@ class ConsoleMap extends FlameGame {
       }
       canvas.restore();
     }
+    if (clipped) canvas.restore();
+    final marker = run.visibleTrainMarker;
+    if (marker == null) return;
     _screenTag(
       canvas,
-      run.docked
-          ? 'DOCKED'
+      run.berthing
+          ? 'BERTHING'
           : mission == saltland
           ? 'EVAC 07'
           : 'MERIDIAN',
-      at +
-          Offset(
-            run.trainProgress < .06 && !run.docked ? 34 : 0,
-            12 + 12 / magnification,
-          ),
+      marker +
+          Offset(run.trainProgress < .06 ? 34 : 0, 12 + 12 / magnification),
       color: tint,
       size: 11,
       center: true,
@@ -1396,6 +1532,10 @@ class ConsoleMap extends FlameGame {
   }
 
   void _contact(Canvas canvas, Bogey unit) {
+    if (unit.onRails) {
+      _railContact(canvas, unit);
+      return;
+    }
     final (at, yaw) = unit.pose;
     final color = unit.disabled
         ? const Color(0xffdaae7c)
@@ -1403,9 +1543,7 @@ class ConsoleMap extends FlameGame {
         ? const Color(0xfffaaba4)
         : red;
     final chosen = identical(run.priority, unit);
-    if (unit.tetherPost case final post?) {
-      _drawCable(canvas, post, at, (unit.tetherRemaining * 2).clamp(0.0, .72));
-    }
+    _contactDriveDetails(canvas, unit, reducedMotion);
     if (run.isScreening(unit)) {
       canvas.drawCircle(
         at,
@@ -1510,9 +1648,12 @@ class ConsoleMap extends FlameGame {
 
   void _shot(Canvas canvas, Round shot) {
     final bearing = shot.bearing;
-    final origin = bearing == null
+    var origin = bearing == null
         ? shot.origin
         : _muzzleAt(shot.origin, shot.gun, bearing, shot.mark);
+    if (bearing != null && shot.gun == Gun.flechette) {
+      origin += _bearing(shot.launchHeading + math.pi / 2) * shot.muzzleOffset;
+    }
     if (shot.gun == Gun.flechette ||
         shot.gun == Gun.tether ||
         shot.gun == Gun.rocket) {
@@ -1551,7 +1692,9 @@ class ConsoleMap extends FlameGame {
         tail,
         point,
         Paint()
-          ..color = const Color(0x75ffb66e)
+          ..color = shot.order == Order.drive
+              ? _driveInk.withValues(alpha: .53)
+              : const Color(0x75ffb66e)
           ..strokeWidth = 5.5,
       );
       canvas.drawLine(
@@ -1568,14 +1711,21 @@ class ConsoleMap extends FlameGame {
       tail,
       point,
       Paint()
-        ..color = const Color(0xffffda9a)
+        ..color = shot.order == Order.drive
+            ? _driveInk
+            : const Color(0xffffda9a)
         ..strokeWidth = 1.8,
     );
   }
 
   void _signal(Canvas canvas, Signal event) {
+    if (event.cue == Cue.trainCritical) return;
     final t = (event.age / event.life).clamp(0.0, 1.0);
     final opacity = 1 - t;
+    if (event.cue == Cue.railFire || event.cue == Cue.railCrash) {
+      _railCombatEffect(canvas, event, t, reducedMotion);
+      return;
+    }
     if (event.cue == Cue.arcLink) {
       final from = event.from;
       if (from == null) return;
@@ -1795,7 +1945,7 @@ void _label(
       ui.ParagraphBuilder(
           ui.ParagraphStyle(
             textAlign: center ? TextAlign.center : TextAlign.left,
-            fontFamily: 'Oxanium',
+            fontFamily: consoleUiFont,
             fontSize: size,
             fontWeight: FontWeight.w500,
           ),

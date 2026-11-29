@@ -1,5 +1,7 @@
 part of 'console_map.dart';
 
+const _driveInk = Color(0xffe2a66f);
+
 Offset _bearing(double yaw) => Offset(math.cos(yaw), math.sin(yaw));
 
 Offset _muzzleAt(Offset pivot, Gun gun, double heading, int mark) =>
@@ -26,13 +28,45 @@ void _muzzleFlash(Canvas canvas, Signal event, double fade, bool reduced) {
       ]);
     }
   } else if (gun == Gun.mortar) {
+    final radius = 3 + 20 * event.age;
+    canvas.drawCircle(
+      const Offset(-3, 0),
+      radius,
+      Paint()
+        ..color = tint.withValues(alpha: fade * .48)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
     canvas.drawCircle(
       Offset.zero,
       3 + 17 * event.age,
       Paint()..color = tint.withValues(alpha: fade * .5),
     );
+  } else if (gun == Gun.arc) {
+    final corona = Paint()
+      ..color = tint.withValues(alpha: fade * .8)
+      ..strokeWidth = 1.2
+      ..style = PaintingStyle.stroke;
+    for (final side in [-1, 1]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(-2, side * 4)
+          ..lineTo(2, side * 2)
+          ..lineTo(5, -side * 2)
+          ..lineTo(13, 0),
+        corona,
+      );
+    }
+  } else if (gun == Gun.tether || gun == Gun.rocket) {
+    final flare = gun == Gun.rocket ? 17.0 : 8.0;
+    _plate(canvas, tint.withValues(alpha: fade * .72), [
+      (-flare, 0),
+      (-3, -3),
+      (1, 0),
+      (-3, 3),
+    ]);
   } else {
-    final length = gun == Gun.lance ? 15.0 : 8.0;
+    final length = gun == Gun.lance ? 19.0 : 9.0;
     final width = gun == Gun.arc ? 5.0 : 2.8;
     _plate(canvas, tint.withValues(alpha: fade * .65), [
       (-4, 0),
@@ -104,7 +138,7 @@ void _contactImpact(Canvas canvas, Signal event, double t, bool reduced) {
     canvas.restore();
   }
   if (event.cue == Cue.disable) {
-    final drive = at - _bearing(event.heading) * 6;
+    final drive = at;
     final cross = _bearing(event.heading + math.pi / 2) * 4;
     paint
       ..color = tint.withValues(alpha: fade)
@@ -162,8 +196,14 @@ void _contactImpact(Canvas canvas, Signal event, double t, bool reduced) {
 
 void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
   if (shot.gun == Gun.tether) {
-    final tip = Offset.lerp(origin, shot.target.at, shot.fraction)!;
-    _drawCable(canvas, origin, tip, .72);
+    final tip = Offset.lerp(
+      origin,
+      shot.order == Order.drive
+          ? shot.target.drivePoint
+          : shot.target.hitPointFrom(origin),
+      shot.fraction,
+    )!;
+    _drawCable(canvas, origin, tip, .72, taut: shot.fraction > .75);
     canvas.save();
     canvas.translate(tip.dx, tip.dy);
     canvas.rotate((tip - origin).direction);
@@ -180,7 +220,7 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
   canvas.translate(pos.dx, pos.dy);
   canvas.rotate(shot.course);
   if (shot.gun == Gun.flechette) {
-    _plate(canvas, _dartInk, [
+    _plate(canvas, shot.order == Order.drive ? _driveInk : _dartInk, [
       (-8, -1.4),
       (0, -1.4),
       (4, 0),
@@ -204,16 +244,55 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
   canvas.restore();
 }
 
-void _drawCable(Canvas canvas, Offset source, Offset target, double alpha) {
+void _contactDriveDetails(Canvas canvas, Bogey unit, bool reduced) {
+  if (unit.tetherPost case final post?) {
+    final anchor = unit.tetherDrive ? unit.drivePoint : unit.hitPointFrom(post);
+    final alpha = (.38 + unit.tetherRemaining * .53).clamp(0.0, .91);
+    _drawCable(canvas, post, anchor, alpha, taut: unit.tetherRemaining > .22);
+    canvas.drawCircle(anchor, 2.4, Paint()..color = _tetherInk);
+  }
+  if (unit.driveStress < .6 && unit.driveStagger == 0 && !unit.disabled) return;
+  final point = unit.drivePoint;
+  final heading = _bearing(unit.pose.$2);
+  final normal = Offset(-heading.dy, heading.dx);
+  final stalled = unit.driveStagger > 0 || unit.disabled;
+  final paint = Paint()
+    ..color = _driveInk.withValues(alpha: stalled ? .9 : .46)
+    ..strokeWidth = stalled ? 1.65 : 1.1;
+  for (final side in [-1, 1]) {
+    final wheel = point + normal * (side * 3.8);
+    canvas.drawLine(wheel - heading * 3, wheel + heading * 2, paint);
+    if (unit.driveStagger > 0 && !reduced) {
+      final spark = (1 - unit.driveStagger / .62) * 8;
+      canvas.drawLine(
+        wheel - heading * spark,
+        wheel - heading * (spark + 4) + normal * (side * 2.5),
+        paint,
+      );
+    }
+  }
+}
+
+void _drawCable(
+  Canvas canvas,
+  Offset source,
+  Offset target,
+  double alpha, {
+  bool taut = true,
+}) {
+  final mid = (source + target) / 2 + (taut ? Offset.zero : const Offset(0, 6));
+  final strand = Path()
+    ..moveTo(source.dx, source.dy)
+    ..quadraticBezierTo(mid.dx, mid.dy, target.dx, target.dy);
   final cable = Paint()
+    ..style = PaintingStyle.stroke
     ..strokeWidth = 3
     ..color = _shadowSteel.withValues(alpha: alpha);
-  canvas.drawLine(source, target, cable);
-  canvas.drawLine(
-    source,
-    target,
+  canvas.drawPath(strand, cable);
+  canvas.drawPath(
+    strand,
     cable
-      ..strokeWidth = 1.2
+      ..strokeWidth = taut ? 1.35 : 1
       ..color = _tetherInk.withValues(alpha: alpha),
   );
 }

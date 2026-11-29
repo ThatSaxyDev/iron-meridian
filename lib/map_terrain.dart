@@ -4,7 +4,8 @@ part of 'console_map.dart';
 // can share a campaign station without sharing its tactical chart.
 class _ChartTerrain {
   _ChartTerrain(this.canvas, this.mission) {
-    final at = mission.track.points.first;
+    canvas.scale(mission.longitudinalScale, 1);
+    final at = mission.authoredTrack.points.first;
     canvas.translate(at.dx, at.dy);
     origin = at;
   }
@@ -81,7 +82,7 @@ class _ChartTerrain {
   }
 
   void _sidings(double start, double end, double base, List<double> tracks) {
-    final rail = mission.track;
+    final rail = mission.authoredTrack;
     final (entryWorld, entryHeading) = rail.nearestPose(
       origin + Offset(start, base),
     );
@@ -217,16 +218,52 @@ class _ChartTerrain {
 
   void _switchyard() {
     const steel = Color(0xff424d53);
-    _sidings(4, 319, 0, const [62, 118]);
-    _yard(34, 149, 275, 63, steel);
-    _yard(588, -29, 252, 74, steel);
+    const pavement = Color(0xff171718);
+    const apronEdge = Color(0xff404043);
+    _area(
+      const [
+        (10, -103),
+        (390, -103),
+        (615, -221),
+        (970, -294),
+        (1645, -294),
+        (1990, -214),
+        (2080, -95),
+        (1840, 67),
+        (800, 73),
+        (373, 129),
+        (10, 129),
+      ],
+      pavement,
+      apronEdge,
+    );
+    _sidings(4, 319, 0, const [62, 103]);
     _sidings(1060, 1705, -450, const [-385, -315, -245]);
-    _yard(1151, -332, 280, 78, steel);
-    _yard(1490, -233, 228, 64, steel);
+    for (final x in [675.0, 870.0, 1065.0, 1260.0, 1455.0, 1650.0]) {
+      _yard(x, -201, 139, 49, steel);
+      _line([(x - 12, -216), (x + 151, -216)], apronEdge, 1.6);
+    }
+    _yard(34, 161, 275, 65, steel);
     _yard(1715, -485, 291, 67, steel);
     _yard(1395, 325, 301, 65, steel);
     _strata(const Offset(2052, 347), 405, 136, const Color(0xff404845), 6);
     _yard(2170, -153, 380, 81, steel);
+    _area(
+      const [
+        (2355, 45),
+        (2530, 30),
+        (2700, 194),
+        (3090, 116),
+        (3220, 242),
+        (2990, 460),
+        (2550, 485),
+        (2355, 306),
+      ],
+      pavement,
+      apronEdge,
+    );
+    _yard(2575, 239, 292, 69, steel);
+    _yard(2605, 311, 267, 55, steel);
     _sidings(2828, 3420, -165, const [-107, -61]);
     _yard(3028, -411, 212, 62, steel);
     _yard(3448, -157, 299, 103, steel);
@@ -252,8 +289,8 @@ class _ChartTerrain {
       (1260, 308),
       (1334, 500),
       (1365, 723),
-      (1301, 1140),
-      (1550, 1160),
+      (1290, 1670),
+      (1555, 1710),
       (1638, 805),
       (1616, 600),
       (1545, 432),
@@ -264,11 +301,42 @@ class _ChartTerrain {
       (1582, -764),
       (1577, -1000),
     ];
-    _water(river, const Color(0xff102632), const Color(0xff426871));
+    _water(river, const Color(0xff111b20), const Color(0xff5d747c));
+    _line(
+      const [
+        (1234, -625),
+        (1272, -447),
+        (1244, -244),
+        (1166, -44),
+        (1135, 147),
+        (1177, 361),
+        (1252, 614),
+      ],
+      rock,
+      2.8,
+    );
+    _line(
+      const [
+        (1652, -601),
+        (1670, -402),
+        (1637, -217),
+        (1564, 4),
+        (1565, 187),
+        (1656, 453),
+        (1728, 616),
+      ],
+      rock,
+      2.8,
+    );
     final crossing = _shape(river);
-    _deck(crossing, mission.track, const Color(0xff678892));
-    _deck(crossing, mission.bypass!, const Color(0xff766c57), truss: false);
-    for (final road in mission.approaches) {
+    _deck(crossing, mission.authoredTrack, const Color(0xff678892));
+    _deck(
+      crossing,
+      mission.authoredBypass!,
+      const Color(0xff766c57),
+      truss: false,
+    );
+    for (final road in mission.authoredApproaches) {
       canvas.save();
       canvas.clipPath(crossing);
       canvas.translate(-origin.dx, -origin.dy);
@@ -279,6 +347,8 @@ class _ChartTerrain {
     }
     _box(1175, -344, 79, 51, const Color(0xff152127), rock);
     _box(1778, -344, 79, 51, const Color(0xff152127), rock);
+    _strata(const Offset(1045, 1198), 213, 232, rock, 7);
+    _strata(const Offset(2020, 1310), 295, 174, rock, 6);
     _yard(2862, 233, 196, 52, rock);
   }
 
@@ -331,11 +401,11 @@ class _ChartTerrain {
       }
     }
     canvas.restore();
-    _deck(shade, mission.track, const Color(0xff6e7261), truss: false);
+    _deck(shade, mission.authoredTrack, const Color(0xff6e7261), truss: false);
     for (final center in const [
-      Offset(1007, -236),
-      Offset(1515, 104),
-      Offset(2203, 140),
+      Offset(1007, -473),
+      Offset(1505, 265),
+      Offset(1865, 396),
     ]) {
       _strata(center, 127, 70, const Color(0xff849183), 4);
     }
@@ -364,7 +434,9 @@ class _ChartTerrain {
       const Color(0xff1c1820),
       foundry,
     );
-    _sidings(1475, 2140, -120, const [-81, -35, 22]);
+    _yard(1100, 569, 175, 46, foundry);
+    _yard(1295, 639, 235, 48, foundry);
+    _sidings(1710, 2140, -425, const [-361, -318, -267]);
     _yard(1537, -273, 420, 83, foundry);
     _yard(1665, 86, 462, 72, foundry);
     _yard(2240, 390, 490, 86, foundry);
@@ -418,7 +490,8 @@ class _ChartTerrain {
     }
     _line(const [(926, 294), (1310, 287), (1460, 261), (1702, 110)], levee, 10);
     _yard(1195, 173, 191, 53, levee);
-    _box(1245, 301, 89, 93, const Color(0xff172628), levee);
+    _box(1560, 340, 90, 80, const Color(0xff172628), levee);
+    _line(const [(1020, 482), (1270, 601), (1465, 584)], levee, 4);
     _sidings(1960, 2390, -225, const [-174, -125]);
     _strata(const Offset(2053, -511), 346, 146, const Color(0xff42585b), 6);
   }
@@ -451,7 +524,7 @@ class _ChartTerrain {
     _strata(const Offset(2015, -401), 374, 82, moss, 5);
     _strata(const Offset(2290, 240), 431, 176, moss, 7);
     _yard(1094, -462, 89, 50, moss);
-    _mast(1240, -448, const Color(0xff6e8262));
+    _mast(1325, -664, const Color(0xff6e8262));
     _line(
       const [(575, -305), (791, -561), (1024, -604), (1160, -602)],
       moss,
@@ -467,15 +540,17 @@ class _ChartTerrain {
     _box(269, -77, 65, 49, const Color(0xff161b26), ridge);
     _strata(const Offset(1440, 43), 828, 389, ridge, 9);
     _strata(const Offset(1465, -37), 503, 233, ridge, 6);
-    final bore = mission.track.alignment(
-      from: mission.track.lengths[2],
-      to: mission.track.lengths[3] - 82,
+    final bore = mission.authoredTrack.alignment(
+      from: mission.authoredTrack.lengths[2],
+      to: mission.authoredTrack.lengths[3] - 82,
     );
     canvas.save();
     canvas.translate(-origin.dx, -origin.dy);
     canvas.drawPath(bore, _stroke(const Color(0xff60667b), 84));
     canvas.drawPath(bore, _stroke(const Color(0xff080d16), 76));
     canvas.restore();
+    _strata(const Offset(2670, 397), 190, 140, ridge, 6);
+    _yard(2480, 639, 335, 58, ridge);
     for (final x in [790.0, 2180.0]) {
       _box(x - 16, 26, 32, 114, const Color(0xff232939), ridge);
       _line([(x - 27, 30), (x - 27, 135)], const Color(0xff78788c), 5);
@@ -535,7 +610,8 @@ class _ChartTerrain {
       _line([(x, 591), (x + 58, 651), (x + 58, 685)], quay, 4);
       canvas.drawCircle(Offset(x + 58, 685), 7, _stroke(quay));
     }
-    _sidings(1057, 1740, 457, const [417, 492]);
+    _yard(1332, 674, 96, 78, quay);
+    _line(const [(1240, 812), (1480, 846), (1675, 800), (1825, 715)], quay, 5);
   }
 
   void _grade() {
@@ -558,7 +634,12 @@ class _ChartTerrain {
       granite,
       4,
     );
-    _yard(1716, -461, 230, 45, granite);
+    _line(
+      const [(957, -526), (1140, -668), (1450, -749), (1720, -737)],
+      granite,
+      3.5,
+    );
+    _yard(1716, -560, 230, 45, granite);
     for (final (x, y) in const [
       (384.0, 73.0),
       (1290.0, 382.0),
@@ -626,7 +707,8 @@ class _ChartTerrain {
     _yard(620, -210, 416, 72, service);
     _yard(1235, -384, 270, 76, service);
     _yard(1775, 405, 258, 84, service);
-    _sidings(1969, 2577, 400, const [320, 369, 452, 515]);
+    _yard(1740, 598, 351, 58, service);
+    _sidings(1969, 2577, 480, const [320, 369, 452, 515]);
     for (final y in [339.0, 429.0, 478.0]) {
       _box(2110, y, 332, 24, const Color(0xff1f1b18), service);
     }
@@ -676,7 +758,9 @@ class _ChartTerrain {
       const Color(0xff0a1c1d),
       civic,
     );
-    _sidings(1764, 3020, 0, const [-177, -117, -63, 66, 122, 179]);
+    _yard(1120, 571, 346, 60, civic);
+    _yard(1725, -542, 383, 51, civic);
+    _sidings(2280, 3020, 0, const [-177, -117, -63, 66, 122, 179]);
     for (final y in [-150.0, -92.0, 89.0, 151.0]) {
       _box(2247, y, 548, 24, const Color(0xff162b2b), civic);
     }

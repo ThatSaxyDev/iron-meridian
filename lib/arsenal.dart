@@ -64,15 +64,41 @@ extension ArsenalCombat on Operation {
     _emit(Cue.repairLink, ally.at, from: tender.at, value: repaired.ceil());
   }
 
+  void _pressureDrive(Bogey enemy, Offset origin, {double pressure = 1}) {
+    if (!enemy.alive || enemy.disabled || enemy.driveRecovery > 0) return;
+    enemy.driveStress += pressure;
+    if (enemy.driveStress < 3.2) return;
+    enemy.driveStress = 0;
+    enemy.driveStagger = .62;
+    enemy.driveRecovery = 2.4;
+    _emit(Cue.hit, enemy.drivePoint, from: origin, heavy: true);
+  }
+
   void _latchTether(Round round, Bogey enemy) {
-    _damage(enemy, 16 * round.damageScale, gun: Gun.tether, from: round.origin);
+    final owner = round.mount;
+    if (owner != null &&
+        (!identical(towers[owner.pad], owner) || owner.recovering)) {
+      return;
+    }
+    if (owner != null && (enemy.disabled || enemy.tetherRemaining > 0)) return;
+    final drive = round.order == Order.drive;
+    final impact = drive ? enemy.drivePoint : enemy.at;
+    _damage(
+      enemy,
+      16 * round.damageScale,
+      gun: Gun.tether,
+      from: round.origin,
+      impact: impact,
+    );
     if (!enemy.alive || enemy.disabled) return;
-    final duration = 1.4 + .3 * (round.mark - 1);
+    final duration = (1.4 + .3 * (round.mark - 1)) * (drive ? .90 : 1);
     if (duration >= enemy.tetherRemaining) {
       enemy.tetherRemaining = duration;
+      enemy.tetherOwner = owner;
       enemy.tetherPost = round.origin;
+      enemy.tetherDrive = drive;
     }
-    _emit(Cue.tetherLatch, enemy.at, from: round.origin, mark: round.mark);
+    _emit(Cue.tetherLatch, impact, from: round.origin, mark: round.mark);
   }
 
   void _stepFlight(Round round, double dt) {
@@ -81,7 +107,7 @@ extension ArsenalCombat on Operation {
     final start = round.point;
     final speed = rocket ? 215 + 240 * round.fraction : _flechetteSpeed;
     if (rocket) {
-      if (round.target.alive) round.guidance = round.target.at;
+      if (round.target.alive) round.guidance = round.target.hitPointFrom(start);
       final turn = Tower._shortAngle(
         (round.guidance - start).direction - round.course,
       );
@@ -96,7 +122,10 @@ extension ArsenalCombat on Operation {
     Bogey? hit;
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
-      final entry = _flightEntry(start, end, enemy.at, enemy.type.radius);
+      var entry = double.infinity;
+      for (final (center, radius) in enemy.bodies) {
+        entry = math.min(entry, _flightEntry(start, end, center, radius));
+      }
       if (entry >= along) continue;
       along = entry;
       hit = enemy;
@@ -109,8 +138,20 @@ extension ArsenalCombat on Operation {
         round.time = round.duration;
       }
     } else if (victim != null) {
-      final damage = victim.type == Contact.armor ? 5.0 : 13.0;
-      _damage(victim, damage * round.damageScale, gun: round.gun, from: start);
+      final damage = victim.type.heavyArmor ? 5.0 : 13.0;
+      _damage(
+        victim,
+        damage * round.damageScale,
+        gun: round.gun,
+        from: start,
+        impact: round.point,
+      );
+      if (round.dartHits case final hits?
+          when identical(round.target, victim)) {
+        final count = (hits[victim] ?? 0) + 1;
+        hits[victim] = count;
+        if (count == 2) _pressureDrive(victim, start, pressure: 3.2);
+      }
       round.time = round.duration;
     }
   }
@@ -121,13 +162,16 @@ extension ArsenalCombat on Operation {
     _emit(Cue.rocketImpact, point, heavy: true, mark: round.mark);
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
-      final distance = math.max(
-        0.0,
-        (enemy.at - point).distance - enemy.type.radius,
-      );
+      var distance = double.infinity;
+      for (final (center, bodyRadius) in enemy.bodies) {
+        distance = math.min(
+          distance,
+          math.max(0.0, (center - point).distance - bodyRadius),
+        );
+      }
       if (distance > radius) continue;
       final damage = identical(enemy, direct)
-          ? (enemy.type == Contact.armor ? 66.0 : 44.0)
+          ? (enemy.type.heavyArmor ? 66.0 : 44.0)
           : 26 * (1 - .55 * distance / radius);
       _damage(
         enemy,

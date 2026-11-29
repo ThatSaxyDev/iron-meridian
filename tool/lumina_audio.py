@@ -47,6 +47,7 @@ PALETTE = (
     ("kill", "finisher-confirm-low-grate-snap", .36, .58, {}),
     ("breach", "derelict-boxcar-single-concussive-blast", .56, .76, {}),
     ("train_hit", "service-truck-bumper-hits-steel-bollard", .41, .73, {"pitchShift": -3}),
+    ("train_critical", "radar-hard-lock-warning-dry-double-burst", .63, .59, {"pitchShift": -2}),
     ("gun_hit", "metal-ricochet", .29, .64, {"pitchShift": -2}),
     ("pursuit", "radar-console-track-lock", .19, .62, {"pitchShift": -2}),
     ("raid_scan", "radar-console-sweep-contacts", .31, .63, {}),
@@ -65,9 +66,13 @@ PALETTE = (
     ("terminal_down", "station-maintenance-relay-loses-power", .87, .69, {"speed": 1.27}),
     ("rail_brake", "heavy-truck-pneumatic-brake-seat", .82, .64, {"pitchShift": -2}),
     ("rail_stop", "train-air-brake-at-a-stop", 1.08, .79, {}),
+    ("rail_warning", "heavy-truck-horn", .61, .56, {"pitchShift": -2}),
+    ("rail_fire", "arcade-cannon-reservoir-discharge", .42, .69, {"pitchShift": -2}),
+    ("rail_crash", "derelict-boxcar-blast-followed-by-falling-debris", .70, .75, {}),
     ("jam", "broken-relay-chatters-then-dies", .32, .54, {"speed": 1.4}),
     ("flood", "flooded-underpass-single-concussive-blast", 1.45, .66, {}),
     ("traction", "train-wheels-over-rail-joints-loop", None, .095, {}),
+    ("locomotive_idle", "diesel-truck-idle-loop", None, .076, {"pitchShift": -3}),
     ("machine_ambience", "steel-patrol-cutter-harbor-idle-machinery-loop", None, .048, {}),
     ("turret_swivel", "habitat-rotating-clamp-loop", None, .040, {}),
     ("pursuer_drive", "motorcycle-steady-engine-loop", None, .052, {}),
@@ -78,6 +83,7 @@ DRY_ONLY = {
     "console_hold", "console_resume", "console_reject", "pursuit", "raid_scan",
     "supply", "terminal_online", "relay_delivered", "terminal_down",
     "machine_ambience", "turret_swivel", "pursuer_drive", "bastion_drive",
+    "rail_warning", "train_critical",
 }
 
 
@@ -141,6 +147,9 @@ def render(studio, stage):
             samples = samples[:round(duration * RATE)]
             fade_tail(samples, min(.075, duration * .22))
         samples = level(samples, peak, loop=loop)
+        if name == "train_critical":
+            # Let the hull impact's transient clear before the warning burst.
+            samples = [0.0] * round(.14 * RATE) + samples
         near_path = stage / f"{name}.wav"
         write(near_path, samples)
         outputs = [near_path]
