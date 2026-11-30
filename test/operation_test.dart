@@ -20,7 +20,7 @@ void main() {
   test(
     'placement spends salvage once and recovery refunds only a fraction',
     () {
-      final run = Operation();
+      final run = Operation(supplies: 95);
       expect(run.place(0, Gun.repeater), isTrue);
       expect(run.place(0, Gun.repeater), isFalse);
       expect(run.place(1, Gun.lance), isTrue);
@@ -146,7 +146,7 @@ void main() {
     expect(tower.hull, 60);
     step(run, 4.5);
     expect(run.towers.containsKey(0), false);
-    expect(run.salvage, 95 - Gun.lance.cost);
+    expect(run.salvage, 120 - Gun.lance.cost);
   });
 
   test('transferring power brakes the train and enables the rail lance', () {

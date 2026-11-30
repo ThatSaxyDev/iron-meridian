@@ -331,7 +331,7 @@ void main() {
       expect(find.text('Switchyard'), findsOneWidget);
       final salvage = find.byKey(const ValueKey('salvage-readout'));
       expect(
-        find.descendant(of: salvage, matching: find.text('95')),
+        find.descendant(of: salvage, matching: find.text('120')),
         findsOneWidget,
       );
       expect(tester.getBottomLeft(salvage).dy, lessThan(90));
@@ -459,7 +459,7 @@ void main() {
       final salvagePosition = tester.getTopLeft(salvage);
       expect(salvagePosition.dy, lessThan(24));
       expect(
-        find.descendant(of: salvage, matching: find.text('95')),
+        find.descendant(of: salvage, matching: find.text('120')),
         findsOneWidget,
       );
 
@@ -494,16 +494,16 @@ void main() {
       await tester.pump();
       expect(game.selectedPad, 0);
       expect(game.run.towers, isEmpty);
-      expect(game.run.salvage, 95);
+      expect(game.run.salvage, 120);
       expect(audio.buttons.last, ConsoleSound.select);
       final beforeBuild = audio.buttons.length;
       await tester.tap(find.text('Build · 30'));
       expect(audio.buttons, hasLength(beforeBuild));
       await tester.pump();
       expect(game.run.towers.keys, [0]);
-      expect(game.run.salvage, 65);
+      expect(game.run.salvage, 90);
       expect(
-        find.descendant(of: salvage, matching: find.text('65')),
+        find.descendant(of: salvage, matching: find.text('90')),
         findsOneWidget,
       );
       expect(tester.getTopLeft(salvage), salvagePosition);

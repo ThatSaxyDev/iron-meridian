@@ -1,7 +1,7 @@
 name: iron_freight
 description: Iron Freight, a continental rail defense game.
 publish_to: none
-version: 1.0.0+4
+version: 1.0.0+5
 environment:
   sdk: ^3.13.0
 dependencies:

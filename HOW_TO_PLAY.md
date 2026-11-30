@@ -115,6 +115,6 @@ Bastions reach 216 hull at Aster. Shield carriers can cover nearby units, so mix
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. Hull damage and some salvage carry forward. Repair at marked service stations from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Bring at least 130 salvage so you have 95 left for the next leg. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. A new campaign starts with 120 salvage. Between operations, hull damage and your remaining salvage carry forward. You can carry up to 220 salvage. Repair at marked service stations from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Repairs are available from 130 salvage. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
 To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

@@ -330,7 +330,7 @@ void main() {
     () {
       final first = initialCampaign.open()
         ..trainHull = 62
-        ..salvage = 118;
+        ..salvage = 150;
       expect(() => initialCampaign.finish(first), throwsStateError);
       first.phase = Phase.won;
       final checkpoint = initialCampaign.finish(first);
@@ -338,7 +338,7 @@ void main() {
       expect(first.mission.to, resumed.mission.from);
       expect(first.mission.exit, resumed.train.$1);
       expect(resumed.trainHull, 62);
-      expect(resumed.salvage, 118);
+      expect(resumed.salvage, 150);
       expect(resumed.towers, isEmpty);
       expect(
         CampaignProgress.decode('{"v":1,"leg":5,"hull":62,"supplies":118}'),
@@ -346,6 +346,22 @@ void main() {
       );
     },
   );
+
+  test('campaign carries exact salvage up to the cap, including zero', () {
+    expect(initialCampaign.open().salvage, 120);
+    for (final (earned, carried) in [(0, 0), (90, 90), (221, 220)]) {
+      final cleared = initialCampaign.open()
+        ..phase = Phase.won
+        ..salvage = earned;
+      final checkpoint = initialCampaign.finish(cleared);
+      final restored = CampaignProgress.decode(checkpoint.encode())!;
+      expect(
+        restored.open().salvage,
+        carried,
+        reason: '$earned ending salvage',
+      );
+    }
+  });
 
   test('old deliveries resume at the world route and remain replayable', () {
     var checkpoint = initialCampaign;
@@ -718,6 +734,7 @@ void _playLeg(
   bool recoverRear = false,
   void Function()? onTick,
 }) {
+  final startingSalvage = run.salvage;
   run
     ..place(0, Gun.repeater)
     ..place(1, Gun.mortar)
@@ -734,9 +751,7 @@ void _playLeg(
         }
       }
     }
-    if (serviceStations.contains(run.mission.to) &&
-        run.raidIndex == null &&
-        run.salvage < 135) {
+    if (run.raidIndex == null && run.salvage < 135) {
       for (final tower in run.towers.values) {
         if (!tower.recovering &&
             (run.train.$1 - tower.at).distance > 450 &&
@@ -760,6 +775,12 @@ void _playLeg(
         (run.mission.id == 'switchyard' || run.mission.id == 'aster-station'
             ? 2
             : 3);
+    // Budget for the next opening. In a hull emergency, use those funds.
+    final reserve = !recoverRear && run.raidIndex == null
+        ? 60
+        : run.trainHull <= 24
+        ? 0
+        : math.max(0, startingSalvage - 95);
     final depotPad = run.mission.pads.length - 1;
     final buildPads = [
       depotPad,
@@ -803,7 +824,7 @@ void _playLeg(
         break;
       }
       if (!run.towers.containsKey(pad) &&
-          run.salvage >= gun.cost &&
+          run.salvage >= gun.cost + reserve &&
           ((coverTerminal && coversExit) ||
               (run.train.$1 - position).distance < 180 ||
               run.contacts.any(
@@ -819,7 +840,7 @@ void _playLeg(
       if (cost == null ||
           tower.assembling ||
           tower.recovering ||
-          run.salvage < cost + Gun.repeater.cost) {
+          run.salvage < cost + Gun.repeater.cost + reserve) {
         continue;
       }
       final reach = tower.range * 1.08;

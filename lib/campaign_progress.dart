@@ -1,12 +1,14 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'operation.dart';
 
 const cargoName = 'Aster relay core';
-const initialCampaign = CampaignProgress._([], maxTrainHull, 95);
+const initialCampaign = CampaignProgress._([], maxTrainHull, 120);
 const departureStation = 'Port Kestrel';
 const destinationStation = 'Aster Station';
 const campaignLegCount = 18;
+const _salvageCap = 220;
 const _regions = [
   'Kestrel Coast',
   'Inland Waterways',
@@ -116,7 +118,7 @@ class CampaignProgress {
     return CampaignProgress._(
       List.unmodifiable([...completed, mission.id]),
       operation.trainHull,
-      operation.salvage.clamp(95, 220),
+      math.min(operation.salvage, _salvageCap),
       serviced: serviced,
       previousDelivery: previousDelivery,
     );
@@ -143,8 +145,8 @@ class CampaignProgress {
           hull < 1 ||
           hull > maxTrainHull ||
           supplies is! int ||
-          supplies < 95 ||
-          supplies > 220) {
+          supplies < 0 ||
+          supplies > _salvageCap) {
         return null;
       }
       if (data['v'] == 1) {

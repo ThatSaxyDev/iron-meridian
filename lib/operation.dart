@@ -815,7 +815,7 @@ class Operation {
   Operation({
     Mission? mission,
     int hull = maxTrainHull,
-    int supplies = 95,
+    int supplies = 120,
     this.campaignLeg = 0,
   }) : mission = mission ?? saltland,
        trainHull = hull,
