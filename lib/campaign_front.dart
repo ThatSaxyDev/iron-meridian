@@ -585,16 +585,24 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                         ),
                       ),
                     ],
-                    if (checkpoint.canRepair)
+                    if (checkpoint.atService)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: CommandButton(
-                            'Repair +25 hull · 35 salvage',
-                            icon: Icons.build_outlined,
-                            onPressed: widget.onRepair,
-                          ),
+                          child: checkpoint.canRepair
+                              ? CommandButton(
+                                  'Repair +25 hull · 35 salvage',
+                                  icon: Icons.build_outlined,
+                                  labelLines: 2,
+                                  onPressed: widget.onRepair,
+                                )
+                              : CommandButton(
+                                  'Repair · ${checkpoint.repairHint}',
+                                  icon: Icons.build_outlined,
+                                  labelLines: 2,
+                                  onPressed: null,
+                                ),
                         ),
                       ),
                   ],

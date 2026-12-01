@@ -9,6 +9,8 @@ const departureStation = 'Port Kestrel';
 const destinationStation = 'Aster Station';
 const campaignLegCount = 18;
 const _salvageCap = 220;
+const _repairCost = 35;
+const _repairHull = 25;
 const _regions = [
   'Kestrel Coast',
   'Inland Waterways',
@@ -54,12 +56,17 @@ class CampaignProgress {
       campaignMissions.where((mission) => mission.from == station).toList();
   Mission get mission =>
       selected == null ? available.first : operations[selected]!;
-  bool get canRepair =>
+  bool get atService =>
       !complete &&
       serviceStations.contains(station) &&
-      !serviced.contains(station) &&
-      hull < maxTrainHull &&
-      supplies >= 130;
+      !serviced.contains(station);
+  bool get canRepair =>
+      atService && hull < maxTrainHull && supplies >= _repairCost;
+  String? get repairHint {
+    if (!atService || canRepair) return null;
+    if (hull >= maxTrainHull) return 'Train undamaged';
+    return 'Need ${_repairCost - supplies} more salvage';
+  }
 
   CampaignProgress choose(Mission mission) {
     if (!available.contains(mission)) throw StateError('Route is unavailable.');
@@ -77,8 +84,8 @@ class CampaignProgress {
     if (!canRepair) return this;
     return CampaignProgress._(
       completed,
-      (hull + 25).clamp(1, maxTrainHull),
-      supplies - 35,
+      (hull + _repairHull).clamp(1, maxTrainHull),
+      supplies - _repairCost,
       selected: selected,
       serviced: {...serviced, station},
       previousDelivery: previousDelivery,

@@ -1194,11 +1194,13 @@ class _DispatchScreenState extends State<DispatchScreen>
         'Drive',
         () => _act(() => run.transfer(Power.drive)),
         active: !run.weaponsOnline,
+        underlineThickness: 2.5,
       ),
       _touchControl(
         'Weapons',
         () => _act(() => run.transfer(Power.guns)),
         active: run.weaponsOnline,
+        underlineThickness: 2.5,
       ),
     ],
     if (run.canSwitch)
@@ -1224,6 +1226,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     bool primary = false,
     String? label,
     Widget? model,
+    double? underlineThickness,
   }) {
     final caption = Text(
       text,
@@ -1235,6 +1238,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         fontSize: 13,
         fontWeight: FontWeight.w600,
         decoration: active ? TextDecoration.underline : null,
+        decorationThickness: active ? underlineThickness : null,
       ),
     );
     return Semantics(
@@ -1760,6 +1764,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                 'Drive',
                 'D',
                 selected: !run.weaponsOnline,
+                underlineThickness: 2.5,
                 onTap: () => _act(() => run.transfer(Power.drive)),
               ),
             ),
@@ -1769,6 +1774,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                 'Weapons',
                 'C',
                 selected: run.weaponsOnline,
+                underlineThickness: 2.5,
                 onTap: () => _act(() => run.transfer(Power.guns)),
               ),
             ),
@@ -2301,11 +2307,13 @@ class _OrderLink extends StatelessWidget {
     this.title,
     this.shortcut, {
     this.selected = false,
+    this.underlineThickness,
     required this.onTap,
   });
 
   final String title, shortcut;
   final bool selected;
+  final double? underlineThickness;
   final VoidCallback? onTap;
 
   @override
@@ -2313,6 +2321,7 @@ class _OrderLink extends StatelessWidget {
     title,
     hint: shortcut,
     selected: selected,
+    underlineThickness: underlineThickness,
     onPressed: onTap,
     height: 36,
   );

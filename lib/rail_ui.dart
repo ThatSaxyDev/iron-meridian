@@ -95,6 +95,7 @@ class CommandButton extends StatelessWidget {
     this.height = 44,
     this.labelSize = 14,
     this.labelLines = 1,
+    this.underlineThickness,
   });
 
   final String label;
@@ -104,6 +105,7 @@ class CommandButton extends StatelessWidget {
   final bool primary, selected, quiet, autofocus;
   final double height, labelSize;
   final int labelLines;
+  final double? underlineThickness;
 
   @override
   Widget build(BuildContext context) {
@@ -176,6 +178,7 @@ class CommandButton extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   letterSpacing: .12,
                   decoration: selected ? TextDecoration.underline : null,
+                  decorationThickness: selected ? underlineThickness : null,
                 ),
               ),
             ),
