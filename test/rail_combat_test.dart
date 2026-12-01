@@ -78,7 +78,7 @@ void advance(Operation run, double time) {
 }
 
 void main() {
-  test('each campaign leg starts with a lighter depot wave in raid two', () {
+  test('each campaign leg ramps its depot wave toward the finale', () {
     for (final mission in campaignMissions) {
       expect(mission.waves.first.rail, isEmpty, reason: mission.id);
       expect(
@@ -86,14 +86,22 @@ void main() {
         orderedEquals([7, 5]),
         reason: mission.id,
       );
+      final totals = [
+        for (final wave in mission.waves.skip(1))
+          wave.rail.fold(0, (sum, column) => sum + column.formation.length),
+      ];
+      expect(totals.first, 12, reason: mission.id);
+      expect(totals.last, 50, reason: mission.id);
+      for (var i = 1; i < totals.length; i++) {
+        expect(
+          totals[i],
+          greaterThan(totals[i - 1]),
+          reason: '${mission.id} raid ${i + 1}',
+        );
+      }
       for (final wave in mission.waves.skip(2)) {
         final reason = '${mission.id} / ${wave.name}';
         expect(wave.rail, hasLength(3), reason: reason);
-        final total = wave.rail.fold(
-          0,
-          (sum, column) => sum + column.formation.length,
-        );
-        expect(total, inInclusiveRange(20, 30), reason: reason);
         expect(
           wave.rail.map((column) => column.ahead),
           orderedEquals([0, .25, .50]),

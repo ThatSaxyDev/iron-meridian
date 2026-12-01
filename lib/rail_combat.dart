@@ -111,6 +111,7 @@ List<RailColumn> _campaignRailGroups(
 ) {
   final opening = stage == 1;
   final closing = stage == mission._authoredWaves.length - 1;
+  final barrage = _isRailBarrage(mission);
   final lateLeg = switch (mission.id) {
     'long-grade' ||
     'cinder-pass' ||
@@ -129,23 +130,20 @@ List<RailColumn> _campaignRailGroups(
           ? _railScouts
           : _railBatteryColumn);
   final reinforce = closing || lateLeg ? _railArmorColumn : _railBatteryColumn;
-  final sizes = opening
-      ? const [7, 5]
-      : closing
-      ? (lateLeg ? const [10, 10, 10] : const [9, 9, 8])
-      : lateLeg
-      ? const [9, 9, 7]
-      : stage == 2
-      ? const [8, 7, 5]
-      : const [8, 8, 6];
-  final stock = [
+  final counts = _railRaidCounts(mission);
+  final target = stage < counts.length ? counts[stage] : counts.last;
+  final sizes = opening ? const [7, 5] : _railColumnSizes(target, 3);
+  final base = [
     if (authored.isEmpty)
       ...original
     else
       for (final group in authored) ...group.formation,
     ...reinforce,
   ];
+  final needed = sizes.fold(0, (sum, count) => sum + count);
+  final stock = [for (var i = 0; i < needed; i++) base[i % base.length]];
   final delay = formation?.delay ?? (opening || stage.isEven ? 4.0 : 8.0);
+  final gap = barrage && closing ? 6.0 : 19.0;
   final groups = <RailColumn>[];
   var first = 0;
   for (final (index, count) in sizes.indexed) {
@@ -155,16 +153,56 @@ List<RailColumn> _campaignRailGroups(
         : null;
     groups.add(
       RailColumn(
-        delay + index * 19,
+        delay + index * gap,
         stock.sublist(first, first + count),
         splitAfter: cutoff,
         ahead: index * .25,
-        headway: opening ? 2.1 : 1.65,
+        headway: opening
+            ? 2.1
+            : barrage && closing
+            ? .9
+            : 1.65,
       ),
     );
     first += count;
   }
   return groups;
+}
+
+// The last stretch of the campaign gets a genuine barrage cadence; earlier
+// legs keep the slower single-file release so they stay survivable.
+bool _isRailBarrage(Mission mission) =>
+    mission.campaignThreat != null ||
+    const {
+      'long-grade',
+      'cinder-pass',
+      'blackout-terminal',
+      'aster-station',
+    }.contains(mission.id);
+
+List<int> _railRaidCounts(Mission mission) {
+  const finale = 50;
+  final raids = mission._authoredWaves.length;
+  if (raids >= 6) {
+    return [
+      0,
+      12,
+      (finale * .45).round(),
+      (finale * .62).round(),
+      (finale * .8).round(),
+      finale,
+    ];
+  }
+  if (raids == 5) {
+    return [0, 12, (finale * .56).round(), (finale * .8).round(), finale];
+  }
+  return [0, 12, (finale * .62).round(), finale];
+}
+
+List<int> _railColumnSizes(int total, int columns) {
+  final each = total ~/ columns;
+  final extra = total % columns;
+  return [for (var i = 0; i < columns; i++) each + (i < extra ? 1 : 0)];
 }
 
 class RailColumn {
@@ -270,7 +308,8 @@ extension RailEngagement on Operation {
     if (opensIn > 0 ||
         (mission.usesSectorRaids || mission == saltland) &&
             distance < math.min(265, track.total * .24) ||
-        contacts.where((unit) => unit.alive && unit.onRails).length >= 24) {
+        contacts.where((unit) => unit.alive && unit.onRails).length >=
+            (_isRailBarrage(mission) ? 44 : 24)) {
       return;
     }
     final type = arrival.column.formation[arrival._released];

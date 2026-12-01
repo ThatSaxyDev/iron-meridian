@@ -349,7 +349,7 @@ void main() {
 
   test('campaign carries exact salvage up to the cap, including zero', () {
     expect(initialCampaign.open().salvage, 120);
-    for (final (earned, carried) in [(0, 0), (90, 90), (221, 220)]) {
+    for (final (earned, carried) in [(0, 0), (90, 90), (236, 235)]) {
       final cleared = initialCampaign.open()
         ..phase = Phase.won
         ..salvage = earned;
