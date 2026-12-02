@@ -11,6 +11,33 @@ void step(Operation run, double duration) {
 }
 
 void main() {
+  test('terminal warning tracks the next attacker and damage reflects integrity lost', () {
+    final run = Operation()..dispatch();
+    final scout = Bogey(900, Lane.upper, Contact.scout);
+    scout.progress = scout.route.total - scout.type.speed * 7;
+    final hunter = Bogey(901, Lane.upper, Contact.interceptor);
+    hunter.progress = hunter.route.total - 1;
+    run.contacts.addAll([scout, hunter]);
+    expect(run.imminentBreach, isNull);
+
+    scout.progress = scout.route.total - scout.type.speed * 4;
+    expect(run.imminentBreach?.contact, same(scout));
+    expect(run.imminentBreach?.seconds, closeTo(4, .001));
+
+    scout.disabled = true;
+    expect(run.imminentBreach, isNull);
+
+    scout.progress = scout.route.total - .1;
+    run.integrity = 2;
+    run.tick(.02);
+    expect(run.phase, Phase.lost);
+    expect(run.imminentBreach, isNull);
+    expect(
+      run.effects.singleWhere((event) => event.cue == Cue.breach).value,
+      -2,
+    );
+  });
+
   test('both approaches lead to the same gate', () {
     expect(approaches[0].sample(approaches[0].total).$1, gate);
     expect(approaches[1].sample(approaches[1].total).$1, gate);

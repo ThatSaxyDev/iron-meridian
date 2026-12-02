@@ -80,17 +80,57 @@ xcodebuild \
   -destination 'generic/platform=macOS' \
   -archivePath "$MACOS_ARCHIVE" \
   PRODUCT_BUNDLE_IDENTIFIER="$MACOS_BUNDLE_ID" \
+  -allowProvisioningUpdates \
   archive
+
+echo "==> Signing embedded plugin bundles"
+APP_IN_ARCHIVE="$MACOS_ARCHIVE/Products/Applications/Iron Freight.app"
+SIGN_ID=$(security find-identity -v -p codesigning | grep -m1 "Apple Distribution" | sed -E 's/.*"([^"]+)".*/\1/' || true)
+if [ -z "${SIGN_ID:-}" ]; then
+  echo "ERROR: no 'Apple Distribution' identity found in the keychain." >&2
+  echo "       Install the certificate + private key, then re-run." >&2
+  exit 1
+fi
+echo "    identity: $SIGN_ID"
+shopt -s nullglob
+for bundle in "$APP_IN_ARCHIVE/Contents/Resources/"*.bundle; do
+  echo "    signing $(basename "$bundle")"
+  codesign --force --timestamp --sign "$SIGN_ID" "$bundle"
+done
+shopt -u nullglob
+codesign --force --timestamp --sign "$SIGN_ID" "$APP_IN_ARCHIVE"
+echo "==> Verifying macOS app signature"
+codesign --verify --deep --strict --verbose=2 "$APP_IN_ARCHIVE"
+
+# App Store Connect rejects nested code that is unsigned or ad-hoc signed
+# (ITMS-90284), and ingest still accepts the upload, so nothing surfaces
+# until testers cannot install the build. Fail here instead.
+shopt -s nullglob
+for bundle in "$APP_IN_ARCHIVE/Contents/Resources/"*.bundle; do
+  if ! codesign --verify --strict "$bundle" >/dev/null 2>&1; then
+    echo "ERROR: $(basename "$bundle") is not validly signed." >&2
+    exit 1
+  fi
+  if ! codesign -dvvv "$bundle" 2>&1 | grep -q "Authority=Apple Distribution"; then
+    echo "ERROR: $(basename "$bundle") is not signed with 'Apple Distribution'." >&2
+    exit 1
+  fi
+done
+shopt -u nullglob
 
 echo "==> Exporting macOS PKG"
 xcodebuild \
   -exportArchive \
   -archivePath "$MACOS_ARCHIVE" \
   -exportOptionsPlist "$OUT/ExportOptions-macOS.plist" \
-  -exportPath "$OUT/macos-export"
+  -exportPath "$OUT/macos-export" \
+  -allowProvisioningUpdates
 
 PKG_DEST="$OUT/Iron-Freight-${VERSION}-${BUILD}-macOS.pkg"
 cp "$OUT/macos-export/Iron Freight.pkg" "$PKG_DEST"
+
+echo "==> Verifying macOS PKG signature"
+pkgutil --check-signature "$PKG_DEST"
 
 echo "==> Verifying artifacts"
 rm -rf /tmp/iron-freight-ipa-check
@@ -100,6 +140,16 @@ unzip -q "$IPA_DEST" -d /tmp/iron-freight-ipa-check
 /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "/tmp/iron-freight-ipa-check/Payload/Runner.app/Info.plist"
 /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "/tmp/iron-freight-ipa-check/Payload/Runner.app/Info.plist"
 codesign -dvvv "/tmp/iron-freight-ipa-check/Payload/Runner.app" 2>&1 | grep -E "^(Identifier|Authority|TeamIdentifier)="
+
+# iOS builds die all at once when the certificate that signed them is
+# revoked, and a build signed ad-hoc or with a development identity can
+# still pass export and upload. Assert the distribution identity here.
+codesign --verify --deep --strict --verbose=2 "/tmp/iron-freight-ipa-check/Payload/Runner.app"
+if ! codesign -dvv "/tmp/iron-freight-ipa-check/Payload/Runner.app" 2>&1 | grep -q "Authority=Apple Distribution"; then
+  echo "ERROR: iOS app is not signed with 'Apple Distribution'." >&2
+  echo "       Builds signed with another identity can be revoked en masse." >&2
+  exit 1
+fi
 
 echo "==> Checksums"
 shasum -a 256 "$IPA_DEST" "$PKG_DEST"

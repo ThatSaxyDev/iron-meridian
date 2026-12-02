@@ -106,6 +106,10 @@ class ConsoleMap extends FlameGame {
   int _hullLoss = 0;
   int get recentHullDamage => hullFlash > 0 ? _hullLoss : 0;
   double get hullFlash => ((_hullDamageUntil - clock) / 1.65).clamp(0.0, 1.0);
+  double _terminalDamageUntil = 0;
+  int _terminalLoss = 0;
+  int get recentTerminalDamage =>
+      clock < _terminalDamageUntil ? _terminalLoss : 0;
   double _audioFrame = 0;
   double _pending = 0;
 
@@ -357,6 +361,8 @@ class ConsoleMap extends FlameGame {
     _simulationSpeed = 1;
     _hullDamageUntil = 0;
     _hullLoss = 0;
+    _terminalDamageUntil = 0;
+    _terminalLoss = 0;
   }
 
   @override
@@ -372,6 +378,7 @@ class ConsoleMap extends FlameGame {
       _pending += math.min(dt, .085) * simulationSpeed;
       const step = 1 / 90;
       final hullBefore = run.trainHull;
+      final terminalBefore = run.integrity;
       while (_pending >= step) {
         run.tick(step);
         _pending -= step;
@@ -380,6 +387,12 @@ class ConsoleMap extends FlameGame {
       if (lost > 0) {
         _hullLoss = recentHullDamage + lost;
         _hullDamageUntil = clock + 1.65;
+        _hud = 1;
+      }
+      final terminalLost = terminalBefore - run.integrity;
+      if (terminalLost > 0) {
+        _terminalLoss = recentTerminalDamage + terminalLost;
+        _terminalDamageUntil = clock + 1.65;
         _hud = 1;
       }
     }

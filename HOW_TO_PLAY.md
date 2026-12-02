@@ -26,7 +26,7 @@ Critical hull pulses red around the HUD and sounds a separate alarm.
 | Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and follow the track toward the last wagon. Each column has its own entry, countdown, and contact count. Reserves can arrive if you linger in a quiet district. |
 | Rail column | Hostile trains enter at the starting depot. A **bypass** warning means some will take the unused branch at the junction and head for the terminal. |
 | Line to the train or a pad | A hostile unit is lining up its attack. A firing countdown gives you time to interrupt it. |
-| Off-screen alert | Tap or click the arrow to jump to the threat. |
+| Off-screen alert | Tap or click the arrow to jump to the threat. If an attacker is close to breaching the terminal, the warning gives its estimated arrival time. |
 
 ## Know the enemies
 

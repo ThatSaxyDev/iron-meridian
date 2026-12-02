@@ -535,7 +535,9 @@ void main() {
           );
         }
         if (!bypass) expect(followedCurve, isTrue);
-        expect(openingShots, containsAll(switchyard.pads.take(2)));
+        // The opening battery and downstream guns both engage the reopened roads.
+        expect(openingShots, contains(switchyard.pads[1]));
+        expect(openingShots.any((origin) => origin.dx > merges[2]), isTrue);
         expect(run.phase, Phase.won);
       },
     );
@@ -686,35 +688,32 @@ void main() {
     );
   }
 
-  test(
-    'a damaged train repairs at a service station once it can afford 35 salvage',
-    () {
-      final atStation = CampaignProgress.decode(
-        '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":62,"supplies":35,"serviced":[]}',
-      )!;
-      expect(atStation.station, 'Ravine Exchange');
-      expect(atStation.atService, isTrue);
-      expect(atStation.repairHint, isNull);
-      expect(atStation.canRepair, isTrue);
-      final repaired = atStation.repair();
-      expect(repaired.hull, 87);
-      expect(repaired.supplies, 0);
-      expect(repaired.canRepair, isFalse);
-      expect(repaired.atService, isFalse);
+  test('a damaged train repairs at a service station once it can afford 35 salvage', () {
+    final atStation = CampaignProgress.decode(
+      '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":62,"supplies":35,"serviced":[]}',
+    )!;
+    expect(atStation.station, 'Ravine Exchange');
+    expect(atStation.atService, isTrue);
+    expect(atStation.repairHint, isNull);
+    expect(atStation.canRepair, isTrue);
+    final repaired = atStation.repair();
+    expect(repaired.hull, 87);
+    expect(repaired.supplies, 0);
+    expect(repaired.canRepair, isFalse);
+    expect(repaired.atService, isFalse);
 
-      final short = CampaignProgress.decode(
-        '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":62,"supplies":34,"serviced":[]}',
-      )!;
-      expect(short.canRepair, isFalse);
-      expect(short.repairHint, 'Need 1 more salvage');
+    final short = CampaignProgress.decode(
+      '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":62,"supplies":34,"serviced":[]}',
+    )!;
+    expect(short.canRepair, isFalse);
+    expect(short.repairHint, 'Need 1 more salvage');
 
-      final sound = CampaignProgress.decode(
-        '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":100,"supplies":200,"serviced":[]}',
-      )!;
-      expect(sound.canRepair, isFalse);
-      expect(sound.repairHint, 'Train undamaged');
-    },
-  );
+    final sound = CampaignProgress.decode(
+      '{"v":3,"completed":["switchyard","viaduct"],"next":null,"hull":100,"supplies":200,"serviced":[]}',
+    )!;
+    expect(sound.canRepair, isFalse);
+    expect(sound.repairHint, 'Train undamaged');
+  });
 
   test(
     'a completed two-leg checkpoint joins the expansion at Ravine Exchange',

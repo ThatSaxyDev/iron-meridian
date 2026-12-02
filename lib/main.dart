@@ -1007,9 +1007,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 12,
-                              color: map.recentHullDamage > 0
-                                  ? _hullCriticalInk
-                                  : consoleMuted,
+                              color: _missionStatusInk,
                               fontWeight: FontWeight.w500,
                             ),
                           ),
@@ -1521,9 +1519,22 @@ class _DispatchScreenState extends State<DispatchScreen>
     return rear;
   }
 
+  Color get _missionStatusInk {
+    if (map.recentHullDamage > 0 || map.recentTerminalDamage > 0) {
+      return _hullCriticalInk;
+    }
+    return run.imminentBreach == null ? consoleMuted : consoleWarning;
+  }
+
   String _missionStatus() {
     if (map.recentHullDamage > 0) {
       return 'TRAIN HIT · −${map.recentHullDamage} HULL';
+    }
+    if (map.recentTerminalDamage > 0) {
+      return 'TERMINAL HIT · −${map.recentTerminalDamage} INTEGRITY';
+    }
+    if (run.imminentBreach case final threat?) {
+      return 'Terminal at risk · ${threat.contact.type.label} in ~${threat.seconds.ceil()}s';
     }
     if (run.phase == Phase.staging) {
       return 'Place guns on the marked + positions.';
@@ -1621,8 +1632,11 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _waveReadout(bool wide) {
     final staging = run.phase == Phase.staging;
+    final statusInk = _missionStatusInk;
     final shortfall =
-        run.noticeFor > 0 && (run.notice?.startsWith('Need ') ?? false);
+        statusInk == consoleMuted &&
+        run.noticeFor > 0 &&
+        (run.notice?.startsWith('Need ') ?? false);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1645,17 +1659,11 @@ class _DispatchScreenState extends State<DispatchScreen>
         ),
         const SizedBox(height: 3),
         Text(
-          shortfall && map.recentHullDamage == 0
-              ? run.notice!
-              : _missionStatus(),
+          shortfall ? run.notice! : _missionStatus(),
           maxLines: wide ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: map.recentHullDamage > 0
-                ? _hullCriticalInk
-                : shortfall
-                ? consoleWarning
-                : consoleMuted,
+            color: shortfall ? consoleWarning : statusInk,
             fontSize: wide ? 14 : 12,
           ),
         ),

@@ -1061,6 +1061,29 @@ class Operation {
               !unit.railCutoff &&
               (_railTrainCenter(unit.route) ?? double.negativeInfinity) >=
                   unit.progress);
+  ({Bogey contact, double seconds})? get imminentBreach {
+    if (phase != Phase.running) return null;
+    ({Bogey contact, double seconds})? closest;
+    var limit = 6.0;
+    for (final contact in contacts) {
+      if (!contact.alive || contact.demolitionTarget != null) continue;
+      if (contact.onRails && !contact.railCutoff && !docked) continue;
+      if (!contact.onRails &&
+          (huntsTrain(contact) || contact.pursuit != null)) {
+        continue;
+      }
+      final pace =
+          contact.type.speed *
+          contact.driveFactor *
+          (!contact.onRails && isFlooded(contact) ? .29 : 1);
+      final seconds = math.max(0.0, contact.distanceToGate) / pace;
+      if (seconds > limit) continue;
+      closest = (contact: contact, seconds: seconds);
+      limit = seconds;
+    }
+    return closest;
+  }
+
   int wave = 0;
   int _id = 0;
   late double _backup;
@@ -1624,14 +1647,16 @@ class Operation {
     final damage = enemy.disabled
         ? (enemy.type.breach * .6).ceil()
         : enemy.type.breach;
-    integrity = math.max(0, integrity - damage);
+    final lost = math.min(integrity, damage);
+    if (lost == 0) return;
+    integrity -= lost;
     breached++;
     _emit(
       Cue.breach,
       mission.exit,
       heavy: enemy.type.heavyArmor,
       contact: enemy.type,
-      value: -damage,
+      value: -lost,
     );
   }
 

@@ -33,6 +33,14 @@ class TacticalAlert {
 
 extension TacticalChart on ConsoleMap {
   Iterable<TacticalAlert> get tacticalAlerts sync* {
+    if (run.imminentBreach case final threat?) {
+      yield TacticalAlert(
+        run.mission.exit,
+        'Terminal at risk · ~${threat.seconds.ceil()}s',
+        approach: threat.contact.route,
+      );
+    }
+
     for (final unit in run.contacts) {
       if (!unit.alive) continue;
       if (unit.demolitionTarget case final target?) {
