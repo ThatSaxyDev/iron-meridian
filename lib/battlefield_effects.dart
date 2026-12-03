@@ -2,6 +2,77 @@ part of 'console_map.dart';
 
 const _driveInk = Color(0xffe2a66f);
 
+const _rangeSweepAngle = math.pi / 3;
+final _rangeShade = Paint()..color = white.withValues(alpha: .046);
+final _rangeRoad = Paint()
+  ..color = white.withValues(alpha: .48)
+  ..strokeWidth = 3.1
+  ..style = PaintingStyle.stroke;
+final _rangeRim = Paint()
+  ..color = white.withValues(alpha: .38)
+  ..strokeWidth = 1.15
+  ..style = PaintingStyle.stroke;
+final _rangeSpoke = Paint()
+  ..color = scopeInk.withValues(alpha: .16)
+  ..strokeWidth = .9
+  ..style = PaintingStyle.stroke;
+final _rangeSweep = Paint()
+  ..shader = ui.Gradient.sweep(
+    Offset.zero,
+    [
+      scopeInk.withValues(alpha: 0),
+      scopeInk.withValues(alpha: .017),
+      scopeInk.withValues(alpha: .042),
+      scopeInk.withValues(alpha: .085),
+    ],
+    [0, .48, .82, 1],
+    TileMode.clamp,
+    0,
+    _rangeSweepAngle,
+  );
+
+// These paths depend on weapon range, never on the train's changing position.
+final _rangeShapes = <(double, bool), _RangeShape>{};
+
+_RangeShape _rangeShape(double radius, bool mortar) => _rangeShapes.putIfAbsent(
+  (radius, mortar),
+  () => _RangeShape(radius, mortar ? mortarMinimumRange : 0),
+);
+
+class _RangeShape {
+  _RangeShape(double radius, double innerRadius) {
+    final outer = Rect.fromCircle(center: Offset.zero, radius: radius);
+    coverage.addOval(outer);
+    for (var i = 0; i < 40; i++) {
+      rim.addArc(outer, i * math.pi / 20, .068);
+    }
+    for (var i = 0; i < 4; i++) {
+      final direction = Offset.fromDirection(i * math.pi / 2);
+      final start = direction * innerRadius;
+      final end = direction * radius;
+      spokes
+        ..moveTo(start.dx, start.dy)
+        ..lineTo(end.dx, end.dy);
+    }
+    sweep.addArc(outer, 0, _rangeSweepAngle);
+    if (innerRadius > 0) {
+      final inner = Rect.fromCircle(center: Offset.zero, radius: innerRadius);
+      coverage
+        ..fillType = PathFillType.evenOdd
+        ..addOval(inner);
+      sweep.arcTo(inner, _rangeSweepAngle, -_rangeSweepAngle, false);
+    } else {
+      sweep.lineTo(0, 0);
+    }
+    sweep.close();
+  }
+
+  final coverage = Path();
+  final rim = Path();
+  final spokes = Path();
+  final sweep = Path();
+}
+
 Offset _bearing(double yaw) => Offset(math.cos(yaw), math.sin(yaw));
 
 Offset _muzzleAt(Offset pivot, Gun gun, double heading, int mark) =>

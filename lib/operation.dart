@@ -1232,6 +1232,7 @@ class Operation {
   late double _backup;
   final towers = <int, Tower>{};
   final contacts = <Bogey>[];
+  final _airborneContacts = <Bogey>[];
   final rounds = <Round>[];
   final effects = <Signal>[];
   final incendiaryPatches = <IncendiaryPatch>[];
@@ -1582,9 +1583,10 @@ class Operation {
     if (reserveEntrance case final source?) {
       if (elapsed < _reserveDue!) return;
       final stage = _waveCursor - 1;
+      // The reserve launches together, with room between the two airframes.
       contacts
         ..add(_rearContact(source, 0, stage: stage))
-        ..add(_rearContact(source, 1, stage: stage));
+        ..add(_rearContact(source, 1, stage: stage, entryOffset: 40));
       _reservesSent.add(_waveCursor);
       _reserveDue = null;
       reserveEntrance = null;
@@ -1640,8 +1642,10 @@ class Operation {
     int index, {
     required int stage,
     bool paysSalvage = false,
+    double entryOffset = 0,
   }) {
     final type = index == 0 ? Contact.interceptor : Contact.scout;
+    final (position, heading) = source.path.sample(entryOffset);
     return Bogey(
         _id++,
         source.lane,
@@ -1651,8 +1655,8 @@ class Operation {
         rearPursuit: true,
         hull: _contactHull(type, stage),
       )
-      ..pursuit = source.at
-      ..pursuitHeading = source.path.sample(0).$2;
+      ..pursuit = position
+      ..pursuitHeading = heading;
   }
 
   Bogey _contact(
@@ -1697,6 +1701,11 @@ class Operation {
       if (enemy.onRails) continue;
       if (enemy.type == Contact.tender) _repairAlly(enemy, dt);
       if (enemy.pursuit != null) {
+        if (_airborneContacts.isEmpty) {
+          for (final unit in contacts) {
+            if (unit.alive && unit.pursuit != null) _airborneContacts.add(unit);
+          }
+        }
         if (enemy.rearPursuit) {
           _flyRearScout(enemy, dt);
         } else {
@@ -1728,6 +1737,7 @@ class Operation {
         _breachGate(enemy);
       }
     }
+    _airborneContacts.clear();
   }
 
   bool _attackGun(Bogey enemy, double dt) {

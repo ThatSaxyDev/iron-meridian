@@ -58,12 +58,11 @@ class ConsoleMap extends FlameGame {
   List<Path>? _contours;
   int? selectedPad;
   bool trainSelected = false;
+  double get _trainGunRadius =>
+      TrainDefense.range(weaponsOnline: run.weaponsOnline);
   Rect? get trainGunCoverage => !trainSelected || run.visibleTrainMarker == null
       ? null
-      : Rect.fromCircle(
-          center: run.coachPose(1).$1,
-          radius: TrainDefense.range(weaponsOnline: run.weaponsOnline),
-        );
+      : Rect.fromCircle(center: run.coachPose(1).$1, radius: _trainGunRadius);
   int? hoverPad;
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
@@ -88,6 +87,7 @@ class ConsoleMap extends FlameGame {
   late final _approachInk = [
     for (final approach in approaches) approach.alignment(),
   ];
+  final _rangeRearInk = Expando<Path>();
   late final _padLanes = [
     for (final pad in hardpoints)
       approaches[0].distanceTo(pad) <= approaches[1].distanceTo(pad)
@@ -579,22 +579,24 @@ class ConsoleMap extends FlameGame {
     }
     final activePad =
         hoverPad ?? selectedPad ?? (trainSelected ? null : suggestedPad);
-    if (activePad != null &&
-        view.inflate(285).contains(hardpoints[activePad])) {
+    if (activePad != null) {
       final tower = run.towers[activePad];
       final gun = tower?.kind ?? buildGun;
-      _range(
-        canvas,
-        Rect.fromCircle(
-          center: hardpoints[activePad],
-          radius: tower?.range ?? gun.range,
-        ),
-        mortar: gun == Gun.mortar,
-        highlightRoads: activePad != suggestedPad,
-      );
+      final center = hardpoints[activePad];
+      final radius = tower?.range ?? gun.range;
+      if (view.overlaps(Rect.fromCircle(center: center, radius: radius))) {
+        _range(
+          canvas,
+          center,
+          radius,
+          mortar: gun == Gun.mortar,
+          highlightRoads: activePad != suggestedPad,
+          selected: activePad == selectedPad,
+        );
+      }
     } else if (trainGunCoverage case final coverage?
         when view.overlaps(coverage)) {
-      _range(canvas, coverage);
+      _range(canvas, coverage.center, _trainGunRadius, selected: true);
     }
     final detail = view.inflate(165);
     _railWarnings(canvas, detail);
@@ -1453,52 +1455,41 @@ class ConsoleMap extends FlameGame {
 
   void _range(
     Canvas canvas,
-    Rect rect, {
+    Offset center,
+    double radius, {
     bool mortar = false,
     bool highlightRoads = false,
+    bool selected = false,
   }) {
-    const color = white;
-    final coverage = Path()..addOval(rect);
-    if (mortar) {
-      final blindSpot = Rect.fromCircle(
-        center: rect.center,
-        radius: mortarMinimumRange,
-      );
-      coverage
-        ..fillType = PathFillType.evenOdd
-        ..addOval(blindSpot);
-      canvas.drawOval(
-        blindSpot,
-        Paint()
-          ..color = color.withValues(alpha: .35)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.15,
-      );
-    }
-    canvas.drawPath(coverage, Paint()..color = color.withValues(alpha: .046));
+    final shape = _rangeShape(radius, mortar);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.drawPath(shape.coverage, _rangeShade);
     if (highlightRoads) {
-      // Highlight the roads and announced rear entries inside weapon range.
-      final reach = Paint()
-        ..color = color.withValues(alpha: .48)
-        ..strokeWidth = 3.1
-        ..style = PaintingStyle.stroke;
       canvas.save();
-      canvas.clipPath(coverage);
+      canvas.clipPath(shape.coverage);
+      canvas.translate(-center.dx, -center.dy);
       for (final road in _approachInk) {
-        canvas.drawPath(road, reach);
+        canvas.drawPath(road, _rangeRoad);
       }
       for (final arrival in run.rearArrivals) {
-        canvas.drawPath(arrival.entrance.path.alignment(), reach);
+        final route = arrival.entrance.path;
+        canvas.drawPath(_rangeRearInk[route] ??= route.alignment(), _rangeRoad);
       }
       canvas.restore();
     }
-    final line = Paint()
-      ..color = color.withValues(alpha: .38)
-      ..strokeWidth = 1.15
-      ..style = PaintingStyle.stroke;
-    for (var i = 0; i < 40; i++) {
-      canvas.drawArc(rect, i * math.pi / 20, .068, false, line);
+    if (selected) {
+      canvas.drawPath(shape.spokes, _rangeSpoke);
+      if (!reducedMotion && !run.paused && !run.terminal && !helpOpen) {
+        canvas.save();
+        canvas.rotate(2 * math.pi * (clock % 14) / 14);
+        canvas.drawPath(shape.sweep, _rangeSweep);
+        canvas.restore();
+      }
     }
+    if (mortar) canvas.drawCircle(Offset.zero, mortarMinimumRange, _rangeRim);
+    canvas.drawPath(shape.rim, _rangeRim);
+    canvas.restore();
   }
 
   void _placementCue(Canvas canvas, int index) {

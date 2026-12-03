@@ -694,6 +694,43 @@ void main() {
     });
   }
 
+  test('a pursuit reserve enters with room between its two aircraft', () {
+    final run = Operation(mission: switchyard)..dispatch();
+    final quietDistrict = (switchyard.waves[1].at + switchyard.waves[2].at) / 2;
+    var pair = <Bogey>[];
+    for (var frame = 0; frame < 60 * 125 && pair.isEmpty; frame++) {
+      // Hold in the quiet district behind the third wave marker.
+      run.distance = quietDistrict;
+      run.tick(1 / 60);
+      pair = run.contacts.where((unit) => unit.rearPursuit).toList();
+      run.contacts.clear();
+      run.audioEvents.clear();
+    }
+    expect(pair, hasLength(2));
+    expect((pair[0].at - pair[1].at).distance, greaterThan(35));
+    expect(pair.map((unit) => unit.progress), everyElement(0));
+  });
+
+  test('scouts on the same heading bank apart instead of sharing a track', () {
+    final run =
+        Operation(
+            mission: railYard(chart: const Rect.fromLTRB(-85, -400, 1600, 450)),
+          )
+          ..dispatch()
+          ..distance = 480;
+    const origin = Offset(170, 98);
+    final first = Bogey(816, Lane.lower, Contact.scout, rearPursuit: true)
+      ..pursuit = origin;
+    final second = Bogey(817, Lane.lower, Contact.scout, rearPursuit: true)
+      ..pursuit = origin;
+    run.contacts.addAll([first, second]);
+    step(run, 1.15);
+    expect((first.at - second.at).distance, greaterThan(26));
+    expect(first.pursuitHeading, lessThan(second.pursuitHeading));
+    expect(first.motionSpeed, greaterThan(50));
+    expect(second.motionSpeed, greaterThan(50));
+  });
+
   test('a rear scout sweeps the district before finding the train', () {
     final run = Operation(mission: railYard())
       ..dispatch()

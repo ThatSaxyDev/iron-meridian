@@ -195,6 +195,12 @@ extension _InterceptorEngagement on Operation {
       );
       desired = (safe - at).direction;
       if (flight.phase == _PassPhase.flyThrough) flight.bank(yaw);
+    } else if (!terminalApproach &&
+        !unit.evading &&
+        !unit.strafing &&
+        unit.windup == 0 &&
+        _airborneContacts.length > 1) {
+      desired += _aircraftSpacing(unit, at, forward);
     }
 
     final difference = Tower._shortAngle(desired - yaw);
@@ -210,6 +216,42 @@ extension _InterceptorEngagement on Operation {
     unit.pursuit = next;
     unit.pursuitHeading = nextYaw;
     unit.motionSpeed = pace;
+  }
+
+  double _aircraftSpacing(Bogey unit, Offset at, Offset forward) {
+    var closest = double.infinity;
+    var turn = 0.0;
+    for (final other in _airborneContacts) {
+      if (identical(unit, other) || !other.alive) continue;
+      final delta = other.at - at;
+      final distanceSquared = delta.distanceSquared;
+      final clearance = unit.type.radius + other.type.radius + 10;
+      final notice = clearance + 32;
+      if (distanceSquared >= closest || distanceSquared >= notice * notice) {
+        continue;
+      }
+      final ahead = delta.dx * forward.dx + delta.dy * forward.dy;
+      // The following aircraft gives way before it catches the leader.
+      if (ahead < 0 && distanceSquared > clearance * clearance) continue;
+      final lateral = forward.dx * delta.dy - forward.dy * delta.dx;
+      final side = lateral.abs() > 2
+          ? (lateral > 0 ? -1 : 1)
+          : _aircraftPassingSide(unit, other);
+      final strength = ((notice - math.sqrt(distanceSquared)) / 32).clamp(
+        0.0,
+        1.0,
+      );
+      closest = distanceSquared;
+      turn = side * .85 * strength;
+    }
+    return turn;
+  }
+
+  int _aircraftPassingSide(Bogey unit, Bogey other) {
+    final angle = Tower._shortAngle(other.pursuitHeading - unit.pursuitHeading)
+        .abs();
+    // Opposing aircraft both bank right. Aircraft on the same course diverge.
+    return angle > math.pi / 2 || unit.id > other.id ? 1 : -1;
   }
 
   void _flyToTerminal(
