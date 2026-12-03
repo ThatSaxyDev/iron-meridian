@@ -199,13 +199,13 @@ void main() {
       );
       await tester.pump();
       expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
-      expect(map.trainGunCoverage?.width, 220);
+      expect(map.trainGunCoverage?.width, 240);
 
       run.transfer(Power.guns);
       run.distance += 15;
       await tester.pump();
       expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
-      expect(map.trainGunCoverage?.width, 256);
+      expect(map.trainGunCoverage?.width, 276);
 
       await tester.tapAt(
         map.viewportCenter + const Offset(190, -70),
@@ -611,6 +611,58 @@ void main() {
   );
 
   testWidgets(
+    'desktop hover previews the selected gun until leaving or building',
+    (tester) async {
+      mockAudio(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            createRun: initialCampaign.open,
+            onMenu: () {},
+            leg: 0,
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final widget = find.byType(GameWidget<ConsoleMap>);
+      final game = tester.widget<GameWidget<ConsoleMap>>(widget).game!;
+      game.focusAt(game.hardpoints.first);
+      await tester.pump();
+      final spot =
+          tester.getTopLeft(widget) +
+          game.origin +
+          game.hardpoints.first * game.magnification;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: spot);
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
+      expect(game.placementPreview, (0, Gun.mortar));
+      expect(game.run.towers, isEmpty);
+      expect(game.run.salvage, 120);
+
+      await mouse.removePointer();
+      expect(game.placementPreview, isNull);
+      await mouse.addPointer(location: spot);
+      await mouse.moveBy(const Offset(1, 0));
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit8);
+      expect(game.placementPreview, (0, Gun.phalanx));
+      await mouse.down(spot);
+      await mouse.up();
+      await tester.pump();
+      expect(game.run.towers[0]?.kind, Gun.phalanx);
+      expect(game.run.salvage, 72);
+      expect(game.placementPreview, isNull);
+      await mouse.removePointer();
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({TargetPlatform.macOS}),
+  );
+
+  testWidgets(
     'mobile pinch and drag preserve selection, and Build alone spends salvage',
     (tester) async {
       tester.view.physicalSize = const Size(844, 390);
@@ -700,14 +752,24 @@ void main() {
       await tester.tapAt(center);
       await tester.pump();
       expect(game.selectedPad, 0);
+      expect(game.placementPreview, (0, Gun.repeater));
       expect(game.run.towers, isEmpty);
       expect(game.run.salvage, 120);
       expect(audio.buttons.last, ConsoleSound.select);
+      await tester.tap(find.byKey(const ValueKey('touch-weapon-model-tether')));
+      await tester.pump();
+      expect(game.placementPreview, (0, Gun.tether));
+      await tester.tap(
+        find.byKey(const ValueKey('touch-weapon-model-repeater')),
+      );
+      await tester.pump();
+      expect(game.placementPreview, (0, Gun.repeater));
       final beforeBuild = audio.buttons.length;
       await tester.tap(find.text('Build · 30'));
       expect(audio.buttons, hasLength(beforeBuild));
       await tester.pump();
       expect(game.run.towers.keys, [0]);
+      expect(game.placementPreview, isNull);
       expect(game.run.salvage, 90);
       expect(
         find.descendant(of: salvage, matching: find.text('90')),

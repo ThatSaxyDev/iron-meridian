@@ -1313,6 +1313,11 @@ class Operation {
     salvage -= cost;
     tower.invested += cost;
     tower._refitRemaining = Tower._refitDurations[tower.level - 1];
+    tower.tracking = null;
+    tower.lock = null;
+    tower.lockFor = 0;
+    tower.burstRemaining = 0;
+    tower.kick = 0;
     _notify(
       phase == Phase.staging
           ? 'Mk ${tower.level + 1} refit queued for dispatch'
@@ -1831,16 +1836,17 @@ class Operation {
 
   void _tower(Tower tower, double dt) {
     if (tower.refitting) {
-      tower._refitRemaining -= dt;
-      if (tower._refitRemaining <= 1e-8) {
-        tower._refitRemaining = 0;
-        tower.level++;
-        _notify(
-          '${tower.kind.label} upgraded to Mk ${tower.level}',
-          Cue.upgrade,
-          tower.at,
-        );
-      }
+      final remaining = tower._refitRemaining;
+      tower._refitRemaining = math.max(0, remaining - dt);
+      if (tower.refitRemaining > 1e-8) return;
+      tower._refitRemaining = 0;
+      tower.level++;
+      _notify(
+        '${tower.kind.label} upgraded to Mk ${tower.level}',
+        Cue.upgrade,
+        tower.at,
+      );
+      dt = math.max(0, dt - remaining);
     }
     final wasAssembling = tower.assembling;
     tower.setupRemaining = math.max(0, tower.setupRemaining - dt);

@@ -957,7 +957,14 @@ void _playLeg(
           (recovered.contains(pad) || run.train.$1.dx > position.dx + 95)) {
         continue;
       }
-      if (run.raidIndex == null && (run.train.$1 - position).distance > 450) {
+      // The last rail column can still pass the rear hardpoints after the
+      // final raid has opened. Keep defending those pads while it is in reach.
+      if (run.raidIndex == null &&
+          (run.train.$1 - position).distance > 450 &&
+          !run.contacts.any(
+            (unit) =>
+                unit.onRails && (unit.at - position).distance < gun.range + 35,
+          )) {
         continue;
       }
       if (coverTerminal &&
@@ -980,24 +987,38 @@ void _playLeg(
     var bestScore = 0.0;
     for (final tower in run.towers.values) {
       final cost = tower.upgradeCost;
-      if (cost == null ||
+      if ((polar && tower.pad == 22) ||
+          cost == null ||
           tower.assembling ||
           tower.recovering ||
           run.salvage < cost + Gun.repeater.cost + reserve) {
         continue;
       }
-      final reach = tower.range * 1.08;
+      // Refit a gun ahead of the fight so its sector remains defended.
+      final reach = tower.range + 50;
+      if (run.contacts.any(
+        (unit) => (unit.at - tower.at).distanceSquared < reach * reach,
+      )) {
+        continue;
+      }
+      final exitDefense = (run.mission.exit - tower.at).distance <= tower.range;
+      final nearTrain = (run.train.$1 - tower.at).distance < 330;
       final score =
-          run.contacts.where((unit) {
-            return (unit.at - tower.at).distanceSquared < reach * reach;
-          }).length /
+          (exitDefense
+              ? 2
+              : nearTrain
+              ? 1
+              : 0) /
           tower.level;
       if (score > bestScore) {
         bestScore = score;
         candidate = tower;
       }
     }
-    if (candidate != null) run.upgrade(candidate.pad);
+    if (candidate != null &&
+        !run.towers.values.any((tower) => tower.refitting)) {
+      run.upgrade(candidate.pad);
+    }
     final needWeapons = run.towers.values.any(
       (tower) =>
           tower.kind.needsWeapons &&

@@ -3,8 +3,10 @@ part of 'operation.dart';
 class TrainDefense {
   static const muzzleReach = 14.5;
   static const recoilTravel = 17.0;
+  static double damageScale({required bool weaponsOnline}) =>
+      weaponsOnline ? .32 * 1.2 : .32;
   static double range({required bool weaponsOnline}) =>
-      weaponsOnline ? 128.0 : 110.0;
+      weaponsOnline ? 138.0 : 120.0;
   double _relativeHeading = math.pi;
   double headingFor(double coachHeading) => coachHeading + _relativeHeading;
   double get muzzleAtRecoil => muzzleReach - recoil * recoilTravel;
@@ -46,7 +48,7 @@ extension _OnboardRepeater on Operation {
     defense._relativeHeading = Tower._shortAngle(aim - rearHeading);
     if (Tower._shortAngle(desired - aim).abs() > .14) return;
 
-    defense._cooldown = weaponsOnline ? .53 : .75;
+    defense._cooldown = weaponsOnline ? .50 : .75;
     defense.recoil = .075;
     final origin = position + Offset.fromDirection(aim, defense.muzzleAtRecoil);
     rounds.add(
@@ -58,7 +60,7 @@ extension _OnboardRepeater on Operation {
         .06 + (destination - origin).distance / 1100,
         bearing: aim,
         launchHeading: aim,
-        damageScale: .32,
+        damageScale: TrainDefense.damageScale(weaponsOnline: weaponsOnline),
         roofMounted: true,
       ),
     );

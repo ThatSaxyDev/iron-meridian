@@ -474,23 +474,13 @@ class _DispatchScreenState extends State<DispatchScreen>
       }
       return;
     }
-    Bogey? closest;
-    var best = double.infinity;
-    for (final enemy in run.contacts) {
-      if (!enemy.alive) continue;
-      for (final (center, radius) in enemy.bodies) {
-        final range = (center - at).distanceSquared;
-        final hitRadius = math.max(
-          radius + 10,
-          (touch ? 22 : 12) / map.magnification,
-        );
-        if (range >= best || range > hitRadius * hitRadius) continue;
-        best = range;
-        closest = enemy;
-      }
-    }
     // Prefer the closer symbol where ships and emplacements are adjacent.
-    if (closest != null && best <= math.min(padDistance, trainDistance)) {
+    final closest = _contactAt(
+      at,
+      math.min(padDistance, trainDistance),
+      touch: touch,
+    );
+    if (closest != null) {
       _act(
         () {
           run.designate(closest);
@@ -531,16 +521,39 @@ class _DispatchScreenState extends State<DispatchScreen>
     }
   }
 
+  Bogey? _contactAt(Offset at, double maxDistance, {bool touch = false}) {
+    Bogey? closest;
+    var best = double.infinity;
+    final minimumRadius = (touch ? 22 : 12) / map.magnification;
+    for (final enemy in run.contacts) {
+      if (!enemy.alive) continue;
+      for (final (center, radius) in enemy.bodies) {
+        final distance = (center - at).distanceSquared;
+        final hitRadius = math.max(radius + 10, minimumRadius);
+        if (distance > maxDistance ||
+            distance >= best ||
+            distance > hitRadius * hitRadius) {
+          continue;
+        }
+        best = distance;
+        closest = enemy;
+      }
+    }
+    return closest;
+  }
+
   void _hover(Offset? pos) {
-    if (!map.isLoaded || map.magnification <= 0) return;
     map.hoverPad = null;
-    if (pos == null || run.terminal || run.paused) return;
+    if (pos == null || !_mapInputEnabled || map.magnification <= 0) return;
     final at = map.toWorld(pos);
+    if (!map.field.contains(at)) return;
     final pad = map.padAt(at);
+    if (pad == null) return;
+    final padDistance = (run.mission.pads[pad] - at).distanceSquared;
     final control = map.controlAt(at, touch: false);
-    if (pad != null &&
-        (control == null ||
-            (run.mission.pads[pad] - at).distanceSquared <= control.$3)) {
+    if (padDistance <= (control?.$3 ?? double.infinity) &&
+        padDistance <= map.trainHitDistance(at, touch: false) &&
+        _contactAt(at, padDistance) == null) {
       map.hoverPad = pad;
     }
   }
@@ -1696,7 +1709,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       return 'Interceptors are hunting the train';
     }
     if (!run.docked && run.contacts.any((unit) => unit.scouting)) {
-      return 'Rear scouts circling the approach';
+      return 'Rear scouts sweeping for guns';
     }
     if (run.contacts.isNotEmpty) {
       final count = run.contacts.length;

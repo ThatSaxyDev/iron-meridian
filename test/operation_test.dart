@@ -117,44 +117,43 @@ void main() {
     );
   });
 
-  test('refits keep firing at the installed mark until completion', () {
+  test('a refit silences the mount and preserves shots already fired', () {
     final run = Operation(mission: railYard(), supplies: 150)
       ..place(0, Gun.repeater)
       ..dispatch();
     final tower = run.towers[0]!;
-    expect(run.upgrade(0), isTrue);
-    expect(run.upgrade(0), isFalse);
-    expect(run.salvage, 96);
-    step(run, 9.95);
-    expect(tower.level, 1);
-
     final position = tower.at + const Offset(100, 0);
-    final target = Bogey(
-      812,
+    Bogey target(int id) => Bogey(
+      id,
       Lane.upper,
       Contact.armor,
       path: RailPath([position, position + const Offset(0, 100)]),
     );
-    run.contacts.add(target);
+    final first = target(812);
+    run.contacts.add(first);
     tower.charge = 1;
     run.tick(.001);
-    final shot = run.rounds.single;
-    expect(shot.damageScale, 1);
-    expect(shot.mark, 1);
-    final fire = run.effects.singleWhere(
-      (effect) => effect.cue == Cue.repeater,
-    );
-    expect(fire.mark, 1);
-    expect(fire.heading, shot.bearing);
-
+    expect(run.rounds.single.mark, 1);
+    expect(run.upgrade(0), isTrue);
+    expect(run.upgrade(0), isFalse);
+    expect(run.salvage, 96);
     step(run, .25);
+    expect(first.hp, Contact.armor.hp - 3);
+
+    run.contacts.remove(first);
+    step(run, 9.7);
+    final next = target(813);
+    run.contacts.add(next);
+    tower.charge = 1;
+    run.tick(.001);
+    expect(tower.level, 1);
+    expect(run.rounds, isEmpty);
+    expect(run.effects.where((effect) => effect.cue == Cue.repeater), isEmpty);
+
+    run.tick(.09);
     expect(tower.level, 2);
     expect(tower.refitting, isFalse);
-    expect(target.hp, Contact.armor.hp - 3);
-    final impact = run.effects.singleWhere((effect) => effect.cue == Cue.hit);
-    expect(impact.gun, Gun.repeater);
-    expect(impact.mark, 1);
-    expect(impact.from, tower.at);
+    expect(run.rounds.single.mark, 2);
     expect(run.upgrade(0), isTrue);
     expect(tower.refitRemaining, 15);
   });
@@ -180,6 +179,30 @@ void main() {
     run.tick(3);
     expect(run.towers[1]!.level, 2);
     expect(run.salvage, 42);
+  });
+
+  test('starting a Phalanx refit cancels its current burst', () {
+    final run = Operation(mission: railYard(), supplies: 150)
+      ..place(0, Gun.phalanx)
+      ..dispatch();
+    final tower = run.towers[0]!;
+    final position = tower.at + const Offset(80, 0);
+    run.contacts.add(
+      Bogey(
+        814,
+        Lane.upper,
+        Contact.armor,
+        path: RailPath([position, position + const Offset(50, 0)]),
+      ),
+    );
+    tower.charge = 1;
+    run.tick(.01);
+    final round = run.rounds.single;
+    expect(tower.burstRemaining, greaterThan(0));
+    expect(run.upgrade(0), isTrue);
+    run.tick(.1);
+    expect(tower.burstRemaining, 0);
+    expect(run.rounds.every((shot) => identical(shot, round)), isTrue);
   });
 
   test(
@@ -489,46 +512,49 @@ void main() {
     expect(run.integrity, maxGate);
   });
 
-  test(
-    'a roof repeater protects the train in Drive and fires faster in Weapons',
-    () {
-      (List<double>, double) simulate(Power power) {
-        final run = Operation()
-          ..dispatch()
-          ..distance = 370
-          ..transfer(power);
-        final attacker = Bogey(
-          810,
-          Lane.upper,
-          Contact.railPursuit,
-          path: run.track,
-        )..progress = 285;
-        run.contacts.add(attacker);
-        final shots = <double>[];
-        for (var i = 0; i < 260; i++) {
-          run.tick(1 / 90);
-          if (run.audioEvents.any((event) => event.cue == Cue.trainRepeater)) {
-            shots.add(run.elapsed);
-          }
-          run.audioEvents.clear();
+  test('the roof repeater fires faster and hits 20% harder in Weapons', () {
+    (List<double>, double, Set<double>) simulate(Power power) {
+      final run = Operation()
+        ..dispatch()
+        ..distance = 370
+        ..transfer(power);
+      final attacker = Bogey(
+        810,
+        Lane.upper,
+        Contact.railPursuit,
+        path: run.track,
+      )..progress = 285;
+      run.contacts.add(attacker);
+      final shots = <double>[];
+      final shotScales = <double>{};
+      for (var i = 0; i < 260; i++) {
+        run.tick(1 / 90);
+        if (run.audioEvents.any((event) => event.cue == Cue.trainRepeater)) {
+          shots.add(run.elapsed);
+          shotScales.add(
+            run.rounds.lastWhere((round) => round.roofMounted).damageScale,
+          );
         }
-        expect(attacker.alive, isTrue);
-        expect(attacker.disabled, isFalse);
-        expect(attacker.driveStress, 0);
-        return (shots, attacker.maxHp - attacker.hp);
+        run.audioEvents.clear();
       }
+      expect(attacker.alive, isTrue);
+      expect(attacker.disabled, isFalse);
+      expect(attacker.driveStress, 0);
+      return (shots, attacker.maxHp - attacker.hp, shotScales);
+    }
 
-      final (driveShots, driveDamage) = simulate(Power.drive);
-      final (weaponsShots, weaponsDamage) = simulate(Power.guns);
-      expect(driveShots.length, greaterThan(1));
-      expect(weaponsShots.length, greaterThan(driveShots.length));
-      expect(driveShots[1] - driveShots[0], closeTo(.75, 1 / 90));
-      expect(weaponsShots[1] - weaponsShots[0], closeTo(.53, 1 / 90));
-      expect(driveDamage, greaterThan(0));
-      expect(weaponsDamage, greaterThan(driveDamage));
-      expect(weaponsDamage, lessThan(25));
-    },
-  );
+    final (driveShots, driveDamage, driveScales) = simulate(Power.drive);
+    final (weaponsShots, weaponsDamage, weaponsScales) = simulate(Power.guns);
+    expect(driveScales.single, .32);
+    expect(weaponsScales.single, closeTo(driveScales.single * 1.2, 1e-9));
+    expect(driveShots.length, greaterThan(1));
+    expect(weaponsShots.length, greaterThan(driveShots.length));
+    expect(driveShots[1] - driveShots[0], closeTo(.75, 1 / 90));
+    expect(weaponsShots[1] - weaponsShots[0], closeTo(.50, 1 / 90));
+    expect(driveDamage, greaterThan(0));
+    expect(weaponsDamage, greaterThan(driveDamage));
+    expect(weaponsDamage, lessThan(25));
+  });
 
   test(
     'roof gun holds its last shot relative to the coach when the target leaves',
@@ -668,7 +694,7 @@ void main() {
     });
   }
 
-  test('a rear scout without nearby guns patrols before finding the train', () {
+  test('a rear scout sweeps the district before finding the train', () {
     final run = Operation(mission: railYard())
       ..dispatch()
       ..distance = 480;
@@ -687,15 +713,52 @@ void main() {
       if (i == 32) {
         expect(
           plane.pursuitHeading.abs(),
-          inInclusiveRange(.01, .08),
+          inInclusiveRange(.08, .26),
           reason: 'the patrol begins turning before the old branch point',
         );
       }
     }
+    expect((plane.at - const Offset(170, 98)).distance, greaterThan(215));
+    expect(plane.motionSpeed, greaterThan(Contact.scout.speed * 1.5));
     step(run, 4);
     expect(run.huntsTrain(plane), isTrue);
     expect(run.trainHull, maxTrainHull);
     expect(plane.progress, 0);
+  });
+
+  test('rear aircraft can divert to a gun beyond their old approach cone', () {
+    final run =
+        Operation(
+            mission: railYard(
+              pad: const Offset(315, 215),
+              chart: const Rect.fromLTRB(-85, -280, 1600, 370),
+            ),
+          )
+          ..place(0, Gun.lance)
+          ..dispatch()
+          ..distance = 480;
+    final plane = Bogey(29, Lane.lower, Contact.scout, rearPursuit: true)
+      ..pursuit = const Offset(152, 49);
+    run.contacts.add(plane);
+    run.tick(1 / 60);
+    final gun = run.towers[0]!;
+    expect(plane.demolitionTarget, same(gun));
+    expect(plane.windup, 0);
+
+    var armed = 0.0;
+    var approachSpeed = 0.0;
+    for (var i = 0; i < 600 && gun.hull == Tower.maxHull; i++) {
+      run.tick(1 / 60);
+      if (plane.windup == 0 && armed == 0) {
+        approachSpeed = math.max(approachSpeed, plane.motionSpeed);
+      } else if (plane.windup > 0) {
+        armed = math.max(armed, plane.windup);
+      }
+    }
+    expect(armed, greaterThan(1.8));
+    expect(gun.hull, lessThan(Tower.maxHull));
+    expect(plane.motionSpeed, lessThan(approachSpeed));
+    expect(run.trainHull, maxTrainHull);
   });
 
   test(

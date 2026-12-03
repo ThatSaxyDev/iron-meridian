@@ -67,6 +67,13 @@ class ConsoleMap extends FlameGame {
   int? hoverPad;
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
+  (int, Gun)? get placementPreview {
+    if (helpOpen || run.paused || run.terminal) return null;
+    final pad = hoverPad ?? (compact ? selectedPad : null);
+    if (pad == null || run.towers.containsKey(pad)) return null;
+    return (pad, buildGun);
+  }
+
   int _simulationSpeed = 1;
   int get simulationSpeed => _simulationSpeed;
 
@@ -602,8 +609,11 @@ class ConsoleMap extends FlameGame {
         dim.withValues(alpha: opacity * .65),
       );
     }
+    final preview = placementPreview;
     for (var i = 0; i < hardpoints.length; i++) {
-      if (!run.towers.containsKey(i) && detail.contains(hardpoints[i])) {
+      if (i != preview?.$1 &&
+          !run.towers.containsKey(i) &&
+          detail.contains(hardpoints[i])) {
         _pad(canvas, i);
       }
     }
@@ -632,6 +642,10 @@ class ConsoleMap extends FlameGame {
     if (showMarkers) _trainMarker(canvas);
     for (final pad in run.towers.keys) {
       if (detail.contains(hardpoints[pad])) _pad(canvas, pad);
+    }
+    if (preview case (final pad, final gun)
+        when detail.contains(hardpoints[pad])) {
+      _pad(canvas, pad, placement: gun);
     }
     final prompt = suggestedPad;
     if (prompt != null && detail.contains(hardpoints[prompt])) {
@@ -1513,7 +1527,7 @@ class ConsoleMap extends FlameGame {
     );
   }
 
-  void _pad(Canvas canvas, int index) {
+  void _pad(Canvas canvas, int index, {Gun? placement}) {
     final at = hardpoints[index];
     final tower = run.towers[index];
     final active = selectedPad == index || hoverPad == index;
@@ -1535,7 +1549,14 @@ class ConsoleMap extends FlameGame {
         ..strokeWidth = active ? 1.85 : 1.25
         ..style = PaintingStyle.stroke,
     );
-    if (tower == null) {
+    if (placement != null) {
+      // Keep the outline legible in overview at the same map anchor.
+      canvas.save();
+      canvas.scale(math.max(1, .68 / magnification));
+      if (!reducedMotion) canvas.rotate(clock * math.pi / 6);
+      canvas.drawPicture(_placementGunPlan(placement));
+      canvas.restore();
+    } else if (tower == null) {
       final paint = Paint()
         ..color = tint
         ..strokeWidth = 1.35;
@@ -1548,7 +1569,7 @@ class ConsoleMap extends FlameGame {
   }
 
   void _tower(Canvas canvas, Tower tower, Color tint) {
-    if (!tower.assembling && !tower.recovering) {
+    if (!tower.assembling && !tower.recovering && !tower.refitting) {
       final mount = Paint()
         ..color = tint.withValues(alpha: .33)
         ..style = PaintingStyle.stroke
@@ -1563,7 +1584,9 @@ class ConsoleMap extends FlameGame {
     drawGunMark(
       canvas,
       tower.kind,
-      tower.assembling || tower.recovering ? tint.withValues(alpha: .38) : tint,
+      tower.assembling || tower.recovering || tower.refitting
+          ? tint.withValues(alpha: .38)
+          : tint,
       recoil: reducedMotion ? 0 : _gunRecoil(tower.kind, tower.kick),
       charge: run.weaponsOnline || !tower.kind.needsWeapons ? tower.charge : 0,
       level: tower.level,
@@ -1591,7 +1614,8 @@ class ConsoleMap extends FlameGame {
         tower.kind.supportsDriveAim &&
         run.railOrder == Order.drive &&
         !tower.assembling &&
-        !tower.recovering;
+        !tower.recovering &&
+        !tower.refitting;
     if (driveAim) {
       final sight = Paint()..color = _driveInk;
       canvas.drawCircle(const Offset(-7, -13), 1.5, sight);
@@ -1633,6 +1657,7 @@ class ConsoleMap extends FlameGame {
     }
     if (!tower.assembling &&
         !tower.recovering &&
+        !tower.refitting &&
         tower.kind.needsWeapons &&
         run.weaponsOnline) {
       canvas.drawArc(

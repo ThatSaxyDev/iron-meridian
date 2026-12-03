@@ -20,13 +20,14 @@ class _RearBurst {
 }
 
 class _InterceptorFlight {
-  _InterceptorFlight(this.id, {this.scoutOrigin, this.scoutHeading = 0}) {
-    if (scoutOrigin != null) scoutRemaining = 6 + 2.5 * variation;
+  _InterceptorFlight(this.id, {double? scoutHeading})
+    : scoutHeading = scoutHeading ?? 0 {
+    if (scoutHeading != null) scoutRemaining = scoutDuration;
   }
 
   final int id;
-  final Offset? scoutOrigin;
   final double scoutHeading;
+  double get scoutDuration => 6 + 2.5 * ((id * 547) % 997) / 997;
   double scoutRemaining = 0;
   _RearBurst? burst;
   _PassPhase phase = _PassPhase.approach;
@@ -243,7 +244,6 @@ extension _InterceptorEngagement on Operation {
   void _flyRearScout(Bogey unit, double dt) {
     final flight = unit._flight ??= _InterceptorFlight(
       unit.id,
-      scoutOrigin: unit.at,
       scoutHeading: unit.pursuitHeading,
     );
     final at = unit.at;
@@ -251,15 +251,17 @@ extension _InterceptorEngagement on Operation {
     final trainAt = coachPose(1).$1;
     final trainRange = (trainAt - at).distance;
     final throttle = switch (flight.phase) {
-      _PassPhase.flyThrough => 1.40,
-      _PassPhase.bank => 1.08,
-      _PassPhase.approach when unit.scouting => 1.10,
-      _PassPhase.approach when trainRange > 270 => 1.65,
-      _PassPhase.approach => 1.20,
+      _PassPhase.flyThrough => 1.88,
+      _PassPhase.bank => 1.34,
+      _PassPhase.approach when unit.windup > 0 => 1.06,
+      _PassPhase.approach when unit.demolitionTarget != null => 1.22,
+      _PassPhase.approach when unit.scouting => 1.58,
+      _PassPhase.approach when trainRange > 270 => 1.90,
+      _PassPhase.approach => 1.35,
     };
     flight.speedScale += (throttle - flight.speedScale).clamp(
-      -.55 * dt,
-      .55 * dt,
+      -1.15 * dt,
+      .75 * dt,
     );
     final pace = unit.type.speed * flight.speedScale * unit.driveFactor;
     unit.reload = math.max(0, unit.reload - dt);
@@ -359,23 +361,26 @@ extension _InterceptorEngagement on Operation {
     if (gun != null &&
         (!canStrafe ||
             !identical(towers[gun.pad], gun) ||
-            (gun.at - at).distanceSquared > _lockRange * _lockRange)) {
+            gun.recovering ||
+            (gun.at - at).distanceSquared > 330 * 330 ||
+            (!unit.scouting && unit.windup == 0))) {
       gun = null;
       unit.windup = 0;
     }
     if (gun == null && flight.scoutRemaining > interceptorWindup && canStrafe) {
-      var best = 180.0 * 180;
+      var best = double.infinity;
       for (final tower in towers.values) {
         if (tower.recovering || tower.assembling) continue;
         final delta = tower.at - at;
         final distance = delta.distanceSquared;
-        if (distance >= best ||
-            distance < 65 * 65 ||
-            Tower._shortAngle(delta.direction - yaw).abs() > .68) {
-          continue;
-        }
+        if (distance > 280 * 280 || distance < 65 * 65) continue;
+        final angle = Tower._shortAngle(delta.direction - yaw).abs();
+        if (angle > 1.38) continue;
+        final score =
+            math.sqrt(distance) + angle * 75 - (tower.refitting ? 18 : 0);
+        if (score >= best) continue;
         gun = tower;
-        best = distance;
+        best = score;
       }
       if (gun != null) {
         _notify('Rear scout lining up on a gun', Cue.intercept, gun.at);
@@ -384,16 +389,13 @@ extension _InterceptorEngagement on Operation {
     unit.demolitionTarget = gun;
 
     if (gun == null && unit.scouting) {
-      final radial = at - flight.scoutOrigin!;
-      final radius = 82 + 38 * flight.variation;
-      final correction = ((radial.distance - radius) / radius).clamp(-.8, .9);
-      final tangent =
-          radial.direction + flight.side * (math.pi / 2 + correction);
-      // Ease out of the entry heading over the first stretch of the patrol.
-      final t = ((radial.distance - 24) / 15).clamp(0.0, 1.0);
-      final blend = t * t * (3 - 2 * t);
-      return flight.scoutHeading +
-          Tower._shortAngle(tangent - flight.scoutHeading) * blend;
+      final sweep = 1 - flight.scoutRemaining / flight.scoutDuration;
+      final side = unit.lane == Lane.upper ? -1 : 1;
+      // Sweep along the cleared district, then curve back across it. Keeping
+      // the course tied to the entry heading avoids circling the spawn point.
+      final bend =
+          (1.12 + .42 * flight.variation) * math.sin(math.pi * sweep).abs();
+      return flight.scoutHeading + side * bend;
     }
 
     final target = gun?.at ?? trainAt;

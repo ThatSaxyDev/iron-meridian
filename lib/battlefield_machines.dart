@@ -319,6 +319,7 @@ void drawGunMark(
   double charge = 0,
   double burst = 0,
   int level = 1,
+  bool outline = false,
 }) {
   final alpha = color.a;
   Color steel(Color ink) => ink.withValues(alpha: alpha);
@@ -331,8 +332,50 @@ void drawGunMark(
   final muzzle = _gunMuzzle(gun, level);
   final load = color.withValues(alpha: alpha * (.55 + charge * .45));
 
+  final wire = outline
+      ? (Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeJoin = StrokeJoin.bevel
+          ..strokeWidth = 1.05)
+      : null;
+
+  void plate(Color ink, List<(double, double)> vertices) {
+    if (wire == null) {
+      _plate(canvas, ink, vertices);
+    } else if (ink != base) {
+      canvas.drawPath(_symbolPath(vertices), wire);
+    }
+  }
+
+  void rect(Color ink, double x, double y, double width, double height) {
+    if (wire == null) {
+      _steelRect(canvas, ink, x, y, width, height);
+    } else if (ink == edge || ink == body || ink == face) {
+      if (width < 2 || height < 2) {
+        final start = Offset(
+          x + (width < height ? width / 2 : 0),
+          y + (width < height ? 0 : height / 2),
+        );
+        final end =
+            start + (width < height ? Offset(0, height) : Offset(width, 0));
+        canvas.drawLine(start, end, wire);
+      } else {
+        canvas.drawRect(Rect.fromLTWH(x, y, width, height), wire);
+      }
+    }
+  }
+
+  void circle(Offset center, double radius, Color ink) {
+    if (wire == null) {
+      canvas.drawCircle(center, radius, Paint()..color = ink);
+    } else if (ink == edge || ink == face) {
+      canvas.drawCircle(center, radius, wire);
+    }
+  }
+
   // Anchored saddle. Only the working parts move under recoil.
-  _plate(canvas, base, [
+  plate(base, [
     (-11 - step, -5 - step),
     (1, -9 - step),
     (8, -5),
@@ -349,7 +392,7 @@ void drawGunMark(
   }
   if (gun == Gun.phalanx) {
     final saddle = Paint()
-      ..color = edge
+      ..color = outline ? color : edge
       ..strokeWidth = 1.45
       ..style = PaintingStyle.stroke;
     canvas.drawCircle(Offset.zero, 12, saddle);
@@ -363,7 +406,7 @@ void drawGunMark(
   }
   if (level >= 2) {
     for (final y in [-8.0, 5.0]) {
-      _steelRect(canvas, edge, -12 - step, y, 4 + step * 2, 3);
+      rect(edge, -12 - step, y, 4 + step * 2, 3);
     }
   }
   canvas.save();
@@ -371,7 +414,7 @@ void drawGunMark(
   if (gun == Gun.mortar) canvas.scale(1 + recoil * .019, 1 + recoil * .025);
   switch (gun) {
     case Gun.repeater:
-      _plate(canvas, face, [
+      plate(face, [
         (-9 - step, -5),
         (-2, -7 - step),
         (7, -4),
@@ -379,17 +422,17 @@ void drawGunMark(
         (-2, 7 + step),
         (-9 - step, 5),
       ]);
-      _steelRect(canvas, edge, 4, -1.7, muzzle - 4, 3.4);
-      _steelRect(canvas, body, muzzle - 4, -2.3, 4, 4.6);
-      _steelRect(canvas, recess, -7 - step, -2.3, 9 + step, 4.6);
-      _steelRect(canvas, color, -5 - step, -1.15, 4, 2.3);
-      _steelRect(canvas, load, muzzle - 6, -.6, 6, 1.2);
+      rect(edge, 4, -1.7, muzzle - 4, 3.4);
+      rect(body, muzzle - 4, -2.3, 4, 4.6);
+      rect(recess, -7 - step, -2.3, 9 + step, 4.6);
+      rect(color, -5 - step, -1.15, 4, 2.3);
+      rect(load, muzzle - 6, -.6, 6, 1.2);
       for (var i = 0; i < 4; i++) {
-        _steelRect(canvas, face, 4 + i * 2.0, -2.9, .9, 5.8);
+        rect(face, 4 + i * 2.0, -2.9, .9, 5.8);
       }
-      if (level >= 3) _steelRect(canvas, face, -10, 4, 9, 4.5);
+      if (level >= 3) rect(face, -10, 4, 9, 4.5);
     case Gun.lance:
-      _plate(canvas, face, [
+      plate(face, [
         (-12 - step, -6 - step),
         (2, -6 - step),
         (8, -4),
@@ -397,52 +440,38 @@ void drawGunMark(
         (2, 6 + step),
         (-12 - step, 6 + step),
       ]);
-      _steelRect(canvas, recess, -9 - step, -3, 17, 6);
+      rect(recess, -9 - step, -3, 17, 6);
       for (final side in [-1, 1]) {
         final y = side * (4 + step * .55);
-        _steelRect(canvas, edge, 4, y - 1, muzzle - 4, 2 + step * .35);
-        _steelRect(canvas, face, muzzle - 4, y - 1.8, 4, 3.6);
+        rect(edge, 4, y - 1, muzzle - 4, 2 + step * .35);
+        rect(face, muzzle - 4, y - 1.8, 4, 3.6);
       }
-      _steelRect(canvas, load, -7 - step, -1.1, 6 + charge * 10, 2.2);
-      _steelRect(canvas, load, 6 + 13 * charge, -.7, 3, 1.4);
+      rect(load, -7 - step, -1.1, 6 + charge * 10, 2.2);
+      rect(load, 6 + 13 * charge, -.7, 3, 1.4);
       for (final x in [6.0, 12.0, muzzle - 4]) {
-        _steelRect(canvas, body, x, -4.4, 1.8, 8.8);
+        rect(body, x, -4.4, 1.8, 8.8);
       }
-      if (level >= 3) _steelRect(canvas, load, -11, -5.7, 8, 1.6);
+      if (level >= 3) rect(load, -11, -5.7, 8, 1.6);
     case Gun.mortar:
       for (final y in [-7.5 - step, 4.8 + step]) {
-        _steelRect(canvas, face, -9 - step, y, 13 + step, 2.7);
+        rect(face, -9 - step, y, 13 + step, 2.7);
       }
-      _steelRect(canvas, body, -11, -4.5, 14, 9);
-      _steelRect(canvas, edge, -8, -3.5, 10, 1.3);
+      rect(body, -11, -4.5, 14, 9);
+      rect(edge, -8, -3.5, 10, 1.3);
       final center = Offset(2, 0);
-      final tube = Paint()..color = edge;
-      canvas.drawCircle(center, 6 + step * .85, tube);
-      canvas.drawCircle(center, 4.1 + step * .65, tube..color = recess);
-      canvas.drawCircle(center, 1.5, tube..color = load);
+      circle(center, 6 + step * .85, edge);
+      circle(center, 4.1 + step * .65, recess);
+      circle(center, 1.5, load);
       for (var i = 0; i < 6; i++) {
         final brace = Offset.fromDirection(i * math.pi / 3, 7 + step * .8);
-        canvas.drawCircle(center + brace, .9, tube..color = face);
+        circle(center + brace, .9, face);
       }
-      if (level >= 3) _steelRect(canvas, face, -10, -5, 4, 10);
+      if (level >= 3) rect(face, -10, -5, 4, 10);
     case Gun.arc:
-      _plate(canvas, face, [
-        (-11 - step, -6),
-        (2, -6),
-        (8, 0),
-        (2, 6),
-        (-11 - step, 6),
-      ]);
-      _steelRect(canvas, recess, -8 - step, -3.1, 10, 6.2);
-      _steelRect(canvas, load, -7 - step, -1.2, 7 + charge * 5, 2.4);
-      _steelRect(
-        canvas,
-        load.withValues(alpha: alpha * charge),
-        muzzle - 3,
-        -3,
-        1,
-        6,
-      );
+      plate(face, [(-11 - step, -6), (2, -6), (8, 0), (2, 6), (-11 - step, 6)]);
+      rect(recess, -8 - step, -3.1, 10, 6.2);
+      rect(load, -7 - step, -1.2, 7 + charge * 5, 2.4);
+      rect(load.withValues(alpha: alpha * charge), muzzle - 3, -3, 1, 6);
       for (final side in [-1, 1]) {
         final arm = _path([
           Offset(1, side * 4),
@@ -453,43 +482,29 @@ void drawGunMark(
         canvas.drawPath(
           arm,
           Paint()
-            ..color = edge
+            ..color = outline ? color : edge
             ..style = PaintingStyle.stroke
             ..strokeWidth = 2.1 + step * .5,
         );
-        _steelRect(canvas, load, muzzle - 4, side * (6 + step) - 1, 3.5, 2);
+        rect(load, muzzle - 4, side * (6 + step) - 1, 3.5, 2);
         for (var i = 0; i < 3; i++) {
-          _steelRect(
-            canvas,
-            face,
-            8 + i * 2.1,
-            side * (7 + step) - 1.7,
-            1.1,
-            3.4,
-          );
+          rect(face, 8 + i * 2.1, side * (7 + step) - 1.7, 1.1, 3.4);
         }
         if (level >= 3) {
-          _steelRect(canvas, face, -9, side * 6 - 1.8, 8, 3.6);
+          rect(face, -9, side * 6 - 1.8, 8, 3.6);
         }
       }
     case Gun.flechette:
-      _plate(canvas, face, [
-        (-11, -8),
-        (3, -9),
-        (8, -6),
-        (8, 6),
-        (3, 9),
-        (-11, 8),
-      ]);
+      plate(face, [(-11, -8), (3, -9), (8, -6), (8, 6), (3, 9), (-11, 8)]);
       for (final y in [-6.5, 0.0, 6.5]) {
-        _steelRect(canvas, edge, -2, y - 1.5, muzzle + 2, 3);
-        _steelRect(canvas, recess, muzzle - 3, y - 1.1, 3, 2.2);
-        _steelRect(canvas, load, muzzle - 2, y - .55, 2, 1.1);
-        _steelRect(canvas, face, muzzle - 7, y - 2, 1.5, 4);
-        _steelRect(canvas, steel(_dartInk), -8, y - 1.1, 4 + step, 2.2);
+        rect(edge, -2, y - 1.5, muzzle + 2, 3);
+        rect(recess, muzzle - 3, y - 1.1, 3, 2.2);
+        rect(load, muzzle - 2, y - .55, 2, 1.1);
+        rect(face, muzzle - 7, y - 2, 1.5, 4);
+        rect(steel(_dartInk), -8, y - 1.1, 4 + step, 2.2);
       }
     case Gun.tether:
-      _steelRect(canvas, body, -10 - step, -6, 13 + step, 12);
+      rect(body, -10 - step, -6, 13 + step, 12);
       final winding = Paint()
         ..style = PaintingStyle.stroke
         ..color = load
@@ -497,42 +512,43 @@ void drawGunMark(
       for (var i = 0; i < math.min(level, 3); i++) {
         final y = (i - (math.min(level, 3) - 1) / 2) * 5;
         final drum = Offset(-5 - step, y);
-        canvas.drawCircle(drum, 2.9, Paint()..color = edge);
-        canvas.drawCircle(drum, 1.45, Paint()..color = recess);
-        canvas.drawArc(
-          Rect.fromCircle(center: drum, radius: 2.0),
-          charge * 4.5,
-          3.7,
-          false,
-          winding,
-        );
+        circle(drum, 2.9, edge);
+        circle(drum, 1.45, recess);
+        if (!outline)
+          canvas.drawArc(
+            Rect.fromCircle(center: drum, radius: 2.0),
+            charge * 4.5,
+            3.7,
+            false,
+            winding,
+          );
       }
-      _steelRect(canvas, edge, 0, -2, muzzle, 4);
-      _plate(canvas, steel(_tetherInk), [
+      rect(edge, 0, -2, muzzle, 4);
+      plate(steel(_tetherInk), [
         (muzzle - 5, -4),
         (muzzle, 0),
         (muzzle - 5, 4),
       ]);
     case Gun.rocket:
       for (final y in [-6.0, 6.0]) {
-        _plate(canvas, body, [
+        plate(body, [
           (-11, y - 4),
           (muzzle, y - 4),
           (muzzle, y + 4),
           (-11, y + 4),
         ]);
-        _steelRect(canvas, face, -9, y - 2.8, muzzle + 7, 5.6);
-        _steelRect(canvas, recess, muzzle - 4, y - 2.6, 4, 5.2);
-        _steelRect(canvas, load, muzzle - 3, y - .65, 2.5, 1.3);
+        rect(face, -9, y - 2.8, muzzle + 7, 5.6);
+        rect(recess, muzzle - 4, y - 2.6, 4, 5.2);
+        rect(load, muzzle - 3, y - .65, 2.5, 1.3);
         for (final x in [-3.0, 7.0]) {
-          _steelRect(canvas, edge, x, y - 3, 1.8, 6);
+          rect(edge, x, y - 3, 1.8, 6);
         }
-        _steelRect(canvas, steel(_rocketInk), -3, y - 2.8, 2 + step, 5.6);
+        rect(steel(_rocketInk), -3, y - 2.8, 2 + step, 5.6);
       }
-      _steelRect(canvas, base, -12, -2, 17, 4);
-      _steelRect(canvas, load, -8, -1, 8 + 3 * charge, 2);
+      rect(base, -12, -2, 17, 4);
+      rect(load, -8, -1, 8 + 3 * charge, 2);
     case Gun.phalanx:
-      _plate(canvas, body, [
+      plate(body, [
         (-13, -6),
         (-9, -9),
         (2, -9),
@@ -541,27 +557,19 @@ void drawGunMark(
         (-9, 9),
         (-13, 6),
       ]);
-      _steelRect(canvas, edge, -10, 3, 13, 4);
-      _steelRect(canvas, face, -6, -6, muzzle + 3, 12);
-      _steelRect(canvas, recess, 4, -4.6, muzzle - 4, 9.2);
-      _steelRect(canvas, edge, 3, -7, 3.3, 14);
-      _steelRect(canvas, edge, muzzle - 4, -6.7, 4, 13.4);
+      rect(edge, -10, 3, 13, 4);
+      rect(face, -6, -6, muzzle + 3, 12);
+      rect(recess, 4, -4.6, muzzle - 4, 9.2);
+      rect(edge, 3, -7, 3.3, 14);
+      rect(edge, muzzle - 4, -6.7, 4, 13.4);
       for (var chamber = 0; chamber < 6; chamber++) {
         final phase = chamber * math.pi / 3 + burst * 31;
         final offset = math.sin(phase) * 4.8;
         if (math.cos(phase) < -.18) continue;
-        _steelRect(canvas, face, 6, offset - .55, muzzle - 10, 1.1);
-        _steelRect(
-          canvas,
-          burst > 0 ? _phalanxInk : recess,
-          muzzle - 2,
-          offset - .7,
-          2,
-          1.4,
-        );
+        rect(face, 6, offset - .55, muzzle - 10, 1.1);
+        rect(burst > 0 ? _phalanxInk : recess, muzzle - 2, offset - .7, 2, 1.4);
       }
-      _steelRect(
-        canvas,
+      rect(
         load,
         -10,
         -6,
@@ -580,11 +588,20 @@ void drawGunMark(
       Gun.rocket => (-1.0, -11.5, 2.8, 23.0),
       Gun.phalanx => (muzzle - 9, -7.7, 2.6, 15.4),
     };
-    _steelRect(canvas, edge, x, y, width, height);
-    if (gun == Gun.arc) _steelRect(canvas, edge, x, -y - height, width, height);
+    rect(edge, x, y, width, height);
+    if (gun == Gun.arc) rect(edge, x, -y - height, width, height);
   }
   canvas.restore();
 }
+
+final _placementGunPlans = <Gun, ui.Picture>{};
+
+ui.Picture _placementGunPlan(Gun gun) => _placementGunPlans.putIfAbsent(
+  gun,
+  () => _machinePicture((canvas) {
+    drawGunMark(canvas, gun, scopeInk.withValues(alpha: .61), outline: true);
+  }),
+);
 
 void _drawWeaponsBus(Canvas canvas) {
   const hot = Color(0xffffb449);

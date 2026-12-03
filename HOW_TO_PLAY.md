@@ -9,7 +9,7 @@ Critical hull pulses red around the HUD and sounds a separate alarm.
 ## Start a journey
 
 1. Open **Campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
-2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad, then tap **Build**. On a computer, choose the gun and click an empty **+**.
+2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad to preview it, then tap **Build**. On a computer, choose the gun, hover over an empty **+** to preview it, and click to build.
 3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
 4. Watch the raid markers. Use the first district supplies to cover the depot pad. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
 5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
@@ -35,7 +35,7 @@ its remaining hull and concentrate fire.
 
 | Enemy | What it does |
 | --- | --- |
-| **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Rear Skiffs patrol their entry area, may strafe a nearby gun, then fly attack passes on the last coach. |
+| **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Rear Skiffs sweep the cleared district for exposed guns. They can strafe one on a moving pass, then turn toward the last coach. |
 | **Interceptor** | Rear Interceptors also scout and strafe before hunting the last coach. A regular Interceptor banks off the road and builds a lock while closing on the train. It fires on the move, flies past, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
 | **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
 | **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
@@ -69,13 +69,13 @@ clears the terminal entrance, any remaining rail enemies can breach the terminal
 | **7** | Rocket Battery | 80 / 64 / 96 / 120 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
 | **8** | Phalanx | 48 / 39 / 58 / 72 | Tracks and leads nearby contacts with straight bursts. Strong against light bodies and weak against heavy armor. Works in Drive. | 3s |
 
-The train carries one light roof repeater. It automatically covers nearby train hunters and rear scouts, firing every 0.75 seconds in Drive or 0.53 seconds in Weapons when aimed. Tap the train to see the roof gun’s range. It does light hull damage and cannot disable drives.
+The train carries one light roof repeater. It automatically covers nearby train hunters and rear scouts, firing every 0.75 seconds in Drive or 0.50 seconds in Weapons when aimed. Its range is 120 in Drive and 138 in Weapons, where each hit also deals 20% more damage. Tap the train to see the range. It does light hull damage and cannot disable drives.
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
 
 At Mk III and IV, Mortar and Rocket Battery impacts leave temporary incendiary ground. Mortar covers more ground and lasts longer. Rocket fire is more concentrated. Overlapping patches apply only the strongest burn to each enemy.
 
-Higher marks add hardware to the mount and fire brighter, larger shots. Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Refits to Mk II, III, and IV take 10, 15, and 20 seconds of game time. The gun keeps firing at its current mark until the refit finishes. Only one refit can run on each gun at a time, and any refits ordered during deployment start at dispatch. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
+Higher marks add hardware to the mount and fire brighter, larger shots. Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Refits to Mk II, III, and IV take 10, 15, and 20 seconds of game time. The gun goes offline during its refit. Rounds already fired continue to their targets. Only one refit can run on each gun at a time, and any refits ordered during deployment start at dispatch. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
 
 ## Controls
 
