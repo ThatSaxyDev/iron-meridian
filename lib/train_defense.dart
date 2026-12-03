@@ -3,6 +3,8 @@ part of 'operation.dart';
 class TrainDefense {
   static const muzzleReach = 14.5;
   static const recoilTravel = 17.0;
+  static double range({required bool weaponsOnline}) =>
+      weaponsOnline ? 128.0 : 110.0;
   double _relativeHeading = math.pi;
   double headingFor(double coachHeading) => coachHeading + _relativeHeading;
   double get muzzleAtRecoil => muzzleReach - recoil * recoilTravel;
@@ -18,14 +20,14 @@ extension _OnboardRepeater on Operation {
     if (docked) return;
 
     final (position, rearHeading) = coachPose(1);
-    final range = weaponsOnline ? 128.0 : 110.0;
+    final range = TrainDefense.range(weaponsOnline: weaponsOnline);
     final current = defense.headingFor(rearHeading);
     Bogey? target;
     var best = double.infinity;
     for (final unit in contacts) {
       if (!unit.alive ||
           !(unit.pursuit != null || unit.onRails) ||
-          !huntsTrain(unit)) {
+          !(huntsTrain(unit) || unit.rearPursuit)) {
         continue;
       }
       final distance = (unit.hitPointFrom(position) - position).distance;
@@ -44,7 +46,7 @@ extension _OnboardRepeater on Operation {
     defense._relativeHeading = Tower._shortAngle(aim - rearHeading);
     if (Tower._shortAngle(desired - aim).abs() > .14) return;
 
-    defense._cooldown = weaponsOnline ? .61 : .88;
+    defense._cooldown = weaponsOnline ? .53 : .75;
     defense.recoil = .075;
     final origin = position + Offset.fromDirection(aim, defense.muzzleAtRecoil);
     rounds.add(

@@ -1,7 +1,10 @@
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import 'package:iron_freight/operation.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'rail_combat_test.dart' show railYard;
 
 void step(Operation run, double duration) {
   for (var i = 0; i < (duration * 60).round(); i++) {
@@ -59,16 +62,17 @@ void main() {
   );
 
   test('construction, refit and recovery emit distinct field cues', () {
-    final run = Operation(supplies: 180);
+    final run = Operation(mission: railYard(), supplies: 180);
     expect(run.place(0, Gun.repeater), isTrue);
     expect(run.upgrade(0), isTrue);
-    run.recover(0);
     run.dispatch();
+    run.tick(10);
+    run.recover(0);
     expect(run.audioEvents.map((event) => event.cue), [
       Cue.build,
+      Cue.dispatch,
       Cue.upgrade,
       Cue.recover,
-      Cue.dispatch,
     ]);
     final exposed = Operation(hull: 1)..dispatch();
     exposed.trainHull = 0;
@@ -82,15 +86,23 @@ void main() {
 
   test('all gun types can buy a fourth mark with a small final stat step', () {
     for (final gun in Gun.values) {
-      final run = Operation(supplies: 1000)..place(0, gun);
+      final run = Operation(mission: railYard(), supplies: 1000)
+        ..place(0, gun)
+        ..dispatch();
       final tower = run.towers[0]!;
       expect(run.upgrade(0), isTrue);
+      run.tick(10);
       expect(run.upgrade(0), isTrue);
+      run.tick(15);
       final thirdDamage = tower.damageScale;
       final fourthCost = (gun.cost * 1.5).ceil();
       expect(tower.upgradeCost, fourthCost);
       final balance = run.salvage;
       expect(run.upgrade(0), isTrue);
+      expect(tower.level, 3);
+      run.tick(19.5);
+      expect(tower.level, 3);
+      run.tick(.5);
       expect(tower.level, 4);
       expect(run.salvage, balance - fourthCost);
       expect(tower.range, closeTo(gun.range * 1.20, .001));
@@ -105,14 +117,18 @@ void main() {
     );
   });
 
-  test('upgrades spend salvage and affect the shot at firing time', () {
-    final run = Operation(supplies: 150)
+  test('refits keep firing at the installed mark until completion', () {
+    final run = Operation(mission: railYard(), supplies: 150)
       ..place(0, Gun.repeater)
       ..dispatch();
     final tower = run.towers[0]!;
     expect(run.upgrade(0), isTrue);
-    expect(tower.level, 2);
-    final position = tower.at + const Offset(153, 0);
+    expect(run.upgrade(0), isFalse);
+    expect(run.salvage, 96);
+    step(run, 9.95);
+    expect(tower.level, 1);
+
+    final position = tower.at + const Offset(100, 0);
     final target = Bogey(
       812,
       Lane.upper,
@@ -123,27 +139,47 @@ void main() {
     tower.charge = 1;
     run.tick(.001);
     final shot = run.rounds.single;
-    expect(shot.damageScale, 1.25);
-    expect(shot.mark, 2);
+    expect(shot.damageScale, 1);
+    expect(shot.mark, 1);
     final fire = run.effects.singleWhere(
       (effect) => effect.cue == Cue.repeater,
     );
-    expect(fire.mark, 2);
+    expect(fire.mark, 1);
     expect(fire.heading, shot.bearing);
-    expect(run.upgrade(0), isTrue);
-    expect(run.upgrade(0), isTrue);
-    expect(run.upgrade(0), isFalse);
-    expect(tower.range, closeTo(145 * 1.20, .001));
-    expect(shot.mark, 2);
+
     step(run, .25);
-    expect(target.hp, Contact.armor.hp - 3 * 1.25);
+    expect(tower.level, 2);
+    expect(tower.refitting, isFalse);
+    expect(target.hp, Contact.armor.hp - 3);
     final impact = run.effects.singleWhere((effect) => effect.cue == Cue.hit);
     expect(impact.gun, Gun.repeater);
-    expect(impact.mark, 2);
+    expect(impact.mark, 1);
     expect(impact.from, tower.at);
-    expect(run.salvage, 15);
-    run.recover(0);
-    expect(run.salvage, 15 + tower.resale);
+    expect(run.upgrade(0), isTrue);
+    expect(tower.refitRemaining, 15);
+  });
+
+  test('each gun refits independently on the running simulation clock', () {
+    final run = Operation(mission: railYard(), supplies: 150)
+      ..place(0, Gun.repeater)
+      ..place(1, Gun.repeater);
+    expect(run.upgrade(0), isTrue);
+    run.tick(30);
+    expect(run.towers[0]!.refitRemaining, 10);
+    run.dispatch();
+    run.tick(3);
+    expect(run.upgrade(1), isTrue);
+    run.paused = true;
+    run.tick(10);
+    expect(run.towers[0]!.refitRemaining, 7);
+    expect(run.towers[1]!.refitRemaining, 10);
+    run.paused = false;
+    run.tick(7);
+    expect(run.towers[0]!.level, 2);
+    expect(run.towers[1]!.level, 1);
+    run.tick(3);
+    expect(run.towers[1]!.level, 2);
+    expect(run.salvage, 42);
   });
 
   test(
@@ -260,16 +296,15 @@ void main() {
 
   test('upgrading a rail lance crosses light and heavy hull breakpoints', () {
     int shotsToDestroy(Contact type, int mark, {double? hull}) {
-      final run = Operation(supplies: 220);
+      final run = Operation(mission: railYard(), supplies: 220)..dispatch();
       expect(run.place(0, Gun.lance), isTrue);
       for (var level = 1; level < mark; level++) {
         expect(run.upgrade(0), isTrue);
+        run.tick(run.towers[0]!.refitRemaining);
       }
       final tower = run.towers[0]!;
       final unit = Bogey(900, Lane.upper, type, hull: hull);
-      run
-        ..dispatch()
-        ..contacts.add(unit);
+      run.contacts.add(unit);
       var shots = 0;
       while (unit.alive && shots < 5) {
         run.rounds.add(
@@ -303,13 +338,17 @@ void main() {
   test('a repeater refit charges faster in both power modes', () {
     for (final power in Power.values) {
       double charge({required bool upgraded}) {
-        final run = Operation()
+        final run = Operation(mission: railYard())
           ..place(0, Gun.repeater)
           ..transfer(power)
           ..dispatch();
-        if (upgraded) expect(run.upgrade(0), isTrue);
+        if (upgraded) {
+          expect(run.upgrade(0), isTrue);
+          run.tick(10);
+        }
+        final tower = run.towers[0]!..charge = 0;
         run.tick(.1);
-        return run.towers[0]!.charge;
+        return tower.charge;
       }
 
       expect(charge(upgraded: true), greaterThan(charge(upgraded: false)));
@@ -453,7 +492,7 @@ void main() {
   test(
     'a roof repeater protects the train in Drive and fires faster in Weapons',
     () {
-      (int, double) simulate(Power power) {
+      (List<double>, double) simulate(Power power) {
         final run = Operation()
           ..dispatch()
           ..distance = 370
@@ -465,12 +504,12 @@ void main() {
           path: run.track,
         )..progress = 285;
         run.contacts.add(attacker);
-        var shots = 0;
+        final shots = <double>[];
         for (var i = 0; i < 260; i++) {
           run.tick(1 / 90);
-          shots += run.audioEvents
-              .where((event) => event.cue == Cue.trainRepeater)
-              .length;
+          if (run.audioEvents.any((event) => event.cue == Cue.trainRepeater)) {
+            shots.add(run.elapsed);
+          }
           run.audioEvents.clear();
         }
         expect(attacker.alive, isTrue);
@@ -481,8 +520,10 @@ void main() {
 
       final (driveShots, driveDamage) = simulate(Power.drive);
       final (weaponsShots, weaponsDamage) = simulate(Power.guns);
-      expect(driveShots, greaterThan(0));
-      expect(weaponsShots, greaterThan(driveShots));
+      expect(driveShots.length, greaterThan(1));
+      expect(weaponsShots.length, greaterThan(driveShots.length));
+      expect(driveShots[1] - driveShots[0], closeTo(.75, 1 / 90));
+      expect(weaponsShots[1] - weaponsShots[0], closeTo(.53, 1 / 90));
       expect(driveDamage, greaterThan(0));
       expect(weaponsDamage, greaterThan(driveDamage));
       expect(weaponsDamage, lessThan(25));
@@ -568,28 +609,152 @@ void main() {
     expect(committed.windup, greaterThan(.8));
   });
 
-  test('rear pursuit reports a hit on the last wagon', () {
-    final run = Operation(mission: switchyard)..dispatch();
-    run.distance = 325;
-    final rear = run.coachPose(1).$1;
-    final enemy =
-        Bogey(
-            816,
-            Lane.upper,
-            Contact.interceptor,
-            rearRailDistance: run.distance - Operation.coachOffsets.last - 35,
-          )
-          ..pursuit = rear - const Offset(35, 0)
-          ..windup = prefire - .005;
-    run.contacts.add(enemy);
-    run.tick(.016);
-    final impact = run.effects.singleWhere(
-      (effect) => effect.cue == Cue.trainHit,
-    );
-    expect(impact.coachIndex, 1);
-    expect(impact.at, run.coachPose(1).$1);
-    expect(run.trainHull, maxTrainHull - 8);
+  for (final type in [Contact.interceptor, Contact.scout]) {
+    test('rear ${type.label} scouts, strafes and attacks the last coach', () {
+      final run = Operation(mission: railYard(pad: const Offset(310, 80)))
+        ..place(0, Gun.lance)
+        ..dispatch()
+        ..distance = 500;
+      const origin = Offset(165, 80);
+      final plane = Bogey(816, Lane.upper, type, rearPursuit: true, hull: 500)
+        ..pursuit = origin;
+      run.contacts.add(plane);
+      final gun = run.towers[0]!;
+      final impacts = <Signal>[];
+      final burstTimes = <double>[];
+      var turned = false;
+      var previousYaw = plane.pursuitHeading;
+
+      for (var i = 0; i < 60 * 45 && burstTimes.length < 10; i++) {
+        final previous = plane.at;
+        run.tick(1 / 60);
+        final turn = plane.pursuitHeading - previousYaw;
+        final bounded = math.atan2(math.sin(turn), math.cos(turn)).abs();
+        expect(bounded, lessThan(.03));
+        expect((plane.at - previous).distance, greaterThan(.1));
+        if (bounded > .01) turned = true;
+        previousYaw = plane.pursuitHeading;
+        if (i < 60) {
+          expect(run.huntsTrain(plane), isFalse);
+          expect(run.track.distanceTo(plane.at), greaterThan(40));
+        }
+        if (run.effects.any((e) => e.cue == Cue.rearStrafe && e.age == 0)) {
+          burstTimes.add(run.elapsed);
+        }
+        impacts.addAll(
+          run.effects.where(
+            (effect) =>
+                effect.age == 0 &&
+                (effect.cue == Cue.gunHit || effect.cue == Cue.trainHit),
+          ),
+        );
+      }
+
+      expect(plane.onRails, isFalse);
+      expect(plane.progress, 0);
+      expect(turned, isTrue);
+      expect(gun.hull, Tower.maxHull - (type == Contact.scout ? 9 : 14));
+      expect(burstTimes, hasLength(10));
+      for (final start in [0, 5]) {
+        for (var i = start + 1; i < start + 5; i++) {
+          expect(burstTimes[i] - burstTimes[i - 1], closeTo(.075, .02));
+        }
+      }
+      expect(impacts.first.cue, Cue.gunHit);
+      final trainHits = impacts.where((effect) => effect.cue == Cue.trainHit);
+      expect(trainHits.length, greaterThan(1));
+      expect(trainHits.map((effect) => effect.coachIndex), everyElement(1));
+      expect(run.trainHull, maxTrainHull - (type == Contact.scout ? 2 : 6));
+    });
+  }
+
+  test('a rear scout without nearby guns patrols before finding the train', () {
+    final run = Operation(mission: railYard())
+      ..dispatch()
+      ..distance = 480;
+    final plane = Bogey(29, Lane.lower, Contact.scout, rearPursuit: true)
+      ..pursuit = const Offset(170, 98);
+    run.contacts.add(plane);
+    var lastHeading = plane.pursuitHeading;
+    for (var i = 0; i < 5 * 60; i++) {
+      run.tick(1 / 60);
+      expect(run.huntsTrain(plane), isFalse);
+      expect(plane.windup, 0);
+      expect(run.track.distanceTo(plane.at), greaterThan(45));
+      final turn = plane.pursuitHeading - lastHeading;
+      expect(math.atan2(math.sin(turn), math.cos(turn)).abs(), lessThan(.027));
+      lastHeading = plane.pursuitHeading;
+      if (i == 32) {
+        expect(
+          plane.pursuitHeading.abs(),
+          inInclusiveRange(.01, .08),
+          reason: 'the patrol begins turning before the old branch point',
+        );
+      }
+    }
+    step(run, 4);
+    expect(run.huntsTrain(plane), isTrue);
+    expect(run.trainHull, maxTrainHull);
+    expect(plane.progress, 0);
   });
+
+  test(
+    'the final aircraft can clear the round at a terminal near the map edge',
+    () {
+      final mission = railYard(
+        chart: const Rect.fromLTRB(-85, -220, 1418, 220),
+        waves: const [Wave(0, 'Clear', [])],
+      );
+      for (final (type, rear) in [
+        (Contact.interceptor, false),
+        (Contact.interceptor, true),
+        (Contact.scout, true),
+      ]) {
+        for (final (offset, heading) in [
+          (const Offset(-100, 0), 0.0),
+          (const Offset(-20, 30), math.pi / 2),
+        ]) {
+          final run = Operation(mission: mission)..dispatch();
+          run.distance = run.berthEnd;
+          run.contacts.add(
+            Bogey(22, Lane.upper, type, rearPursuit: rear)
+              ..pursuit = mission.exit + offset
+              ..pursuitHeading = heading,
+          );
+
+          run.tick(1 / 60);
+          expect(run.phase, Phase.running);
+          expect(run.imminentBreach, isNotNull);
+          step(run, 15);
+          expect(run.contacts, isEmpty, reason: '$type at $offset');
+          expect(run.integrity, maxGate - type.breach);
+          expect(run.phase, Phase.won);
+        }
+      }
+    },
+  );
+
+  test(
+    'a required relay can be powered after docking to finish a clear round',
+    () {
+      final mission = railYard(
+        waves: const [Wave(0, 'Clear', [])],
+        facility: Facility.requiredScan,
+        facilityPoint: const Offset(620, 0),
+      );
+      final run = Operation(mission: mission)..dispatch();
+      expect(run.canUseFacility, isFalse);
+      run.distance = run.berthEnd;
+      run.tick(1 / 60);
+      expect(run.phase, Phase.running);
+      expect(run.contacts, isEmpty);
+      expect(run.canUseFacility, isTrue);
+      run.useFacility();
+      run.tick(1 / 60);
+      expect(run.relayOnline, isTrue);
+      expect(run.phase, Phase.won);
+    },
+  );
 
   test('an undefended train can be disabled before the gate falls', () {
     final run = Operation()..dispatch();

@@ -157,6 +157,70 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
 
+  testWidgets(
+    'tapping the train shows its roof range and follows the rear coach',
+    (tester) async {
+      final mobile = ThemeData().platform == TargetPlatform.iOS;
+      tester.view.physicalSize = mobile
+          ? const Size(844, 390)
+          : const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final audio = _ConsoleTrace();
+      addTearDown(audio.dispose);
+      final run = Operation(mission: switchyard);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: DispatchScreen(
+            createRun: () => run,
+            audio: audio,
+            onMenu: () {},
+          ),
+        ),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      final map = tester
+          .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
+          .game!;
+      run.distance = 570;
+      map.focusAt(run.train.$1);
+      await tester.pump();
+      expect(map.trainGunCoverage, isNull);
+
+      final kind = mobile ? PointerDeviceKind.touch : PointerDeviceKind.mouse;
+      await tester.tapAt(
+        map.origin + run.train.$1 * map.magnification,
+        kind: kind,
+      );
+      await tester.pump();
+      expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
+      expect(map.trainGunCoverage?.width, 220);
+
+      run.transfer(Power.guns);
+      run.distance += 15;
+      await tester.pump();
+      expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
+      expect(map.trainGunCoverage?.width, 256);
+
+      await tester.tapAt(
+        map.viewportCenter + const Offset(190, -70),
+        kind: kind,
+      );
+      await tester.pump();
+      expect(map.trainGunCoverage, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
   testWidgets('rail battery inspection shows the gun it is aiming at', (
     tester,
   ) async {
@@ -315,8 +379,8 @@ void main() {
 
       void expectElapsed(double seconds) {
         final before = game.run.elapsed;
-        for (var frame = 0; frame < 10; frame++) {
-          game.update(.05);
+        for (var frame = 0; frame < 15; frame++) {
+          game.update(1 / 30);
         }
         expect(game.run.elapsed - before, closeTo(seconds, 1 / 90));
       }
@@ -338,6 +402,16 @@ void main() {
       await tester.pump();
       expect(speed3.hitTestable(), findsOneWidget);
       expectElapsed(1.5);
+
+      final beforeHitch = game.run.elapsed;
+      game.update(.085);
+      expect(game.run.elapsed - beforeHitch, closeTo(9 / 90, .000001));
+      final afterHitch = game.run.elapsed;
+      game.update(1 / 60);
+      expect(
+        game.run.elapsed - afterHitch,
+        inInclusiveRange(4 / 90 - .000001, 5 / 90 + .000001),
+      );
 
       if (mobile) {
         await tester.tap(find.text('Pause'));
@@ -746,7 +820,10 @@ void main() {
       expect(game.selectedPad, depotPad);
       await tester.tap(find.text('Upgrade · 24'));
       await tester.pump();
-      expect(run.towers[depotPad]!.level, 2);
+      expect(run.towers[depotPad]!.level, 1);
+      expect(run.towers[depotPad]!.refitting, isTrue);
+      expect(find.text('Refit Mk 2 · 10s'), findsOneWidget);
+      expect(find.text('Upgrade · 24'), findsNothing);
       await tester.tap(find.text('Return'));
       expect(game.cameraCenter, isNot(origin.center));
       game.update(.7);

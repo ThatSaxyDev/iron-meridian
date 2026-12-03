@@ -207,14 +207,12 @@ extension ArsenalCombat on Operation {
     final arrival = rocket && !round.target.alive
         ? _flightEntry(start, end, round.guidance, 7)
         : double.infinity;
+    final sweep = Rect.fromPoints(start, end);
     var along = arrival;
     Bogey? hit;
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
-      var entry = double.infinity;
-      for (final (center, radius) in enemy.bodies) {
-        entry = math.min(entry, _flightEntry(start, end, center, radius));
-      }
+      final entry = enemy._sweptBodyEntry(start, end, sweep);
       if (entry >= along) continue;
       along = entry;
       hit = enemy;
@@ -279,6 +277,12 @@ extension ArsenalCombat on Operation {
     }
   }
 }
+
+bool _mayReachBody(Rect sweep, Offset center, double radius) =>
+    center.dx >= sweep.left - radius &&
+    center.dx <= sweep.right + radius &&
+    center.dy >= sweep.top - radius &&
+    center.dy <= sweep.bottom + radius;
 
 // Earliest intersection on the swept segment. A dart stops at the first hull.
 double _flightEntry(Offset start, Offset end, Offset center, double radius) {

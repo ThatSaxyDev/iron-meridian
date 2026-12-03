@@ -168,6 +168,26 @@ void main() {
     },
   );
 
+  test('a fast dart hits a trailing carriage before its intended target', () {
+    final run = Operation()..dispatch();
+    final rail = RailPath(const [Offset(0, 260), Offset(1300, 260)]);
+    final train = Bogey(90, Lane.upper, Contact.railBattery, path: rail)
+      ..progress = 500;
+    final car = train.bodies.last.$1;
+    final target = contact(91, Contact.scout, car + const Offset(0, 65));
+    final origin = car - const Offset(0, 31);
+    final shot = Round(origin, target, Gun.flechette, Order.hull, .4);
+    run.contacts.addAll([target, train]);
+    run.rounds.add(shot);
+
+    run.tick(.08);
+
+    expect(train.hp, train.maxHp - 13);
+    expect(target.hp, target.maxHp);
+    expect(run.rounds, isEmpty);
+    expect(shot.point.dy, lessThan(car.dy));
+  });
+
   test('rocket requires Weapons and resolves once at a lost target', () {
     final run = Operation()..place(0, Gun.rocket);
     final tower = run.towers[0]!;

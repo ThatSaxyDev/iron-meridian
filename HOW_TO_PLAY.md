@@ -35,8 +35,8 @@ its remaining hull and concentrate fire.
 
 | Enemy | What it does |
 | --- | --- |
-| **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Skiffs in rear columns chase the train. |
-| **Interceptor** | Banks off the road and builds a lock while closing on the train. It fires on the move, flies past, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
+| **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Rear Skiffs patrol their entry area, may strafe a nearby gun, then fly attack passes on the last coach. |
+| **Interceptor** | Rear Interceptors also scout and strafe before hunting the last coach. A regular Interceptor banks off the road and builds a lock while closing on the train. It fires on the move, flies past, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
 | **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
 | **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
 | **Demolition** | Stops to target a nearby gun. Its warning line identifies the pad. Destroy the rig or disable its drive to interrupt the shot. |
@@ -69,13 +69,13 @@ clears the terminal entrance, any remaining rail enemies can breach the terminal
 | **7** | Rocket Battery | 80 / 64 / 96 / 120 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
 | **8** | Phalanx | 48 / 39 / 58 / 72 | Tracks and leads nearby contacts with straight bursts. Strong against light bodies and weak against heavy armor. Works in Drive. | 3s |
 
-The train carries one light roof repeater. It automatically covers nearby train hunters and fires more often in Weapons. It does light hull damage and cannot disable drives.
+The train carries one light roof repeater. It automatically covers nearby train hunters and rear scouts, firing every 0.75 seconds in Drive or 0.53 seconds in Weapons when aimed. Tap the train to see the roof gun’s range. It does light hull damage and cannot disable drives.
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
 
 At Mk III and IV, Mortar and Rocket Battery impacts leave temporary incendiary ground. Mortar covers more ground and lasts longer. Rocket fire is more concentrated. Overlapping patches apply only the strongest burn to each enemy.
 
-Higher marks add hardware to the mount and fire brighter, larger shots. Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
+Higher marks add hardware to the mount and fire brighter, larger shots. Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Refits to Mk II, III, and IV take 10, 15, and 20 seconds of game time. The gun keeps firing at its current mark until the refit finishes. Only one refit can run on each gun at a time, and any refits ordered during deployment start at dispatch. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
 
 ## Controls
 
@@ -97,7 +97,7 @@ Higher marks add hardware to the mount and fire brighter, larger shots. Earn sal
 
 ## Across the continent
 
-Each journey plays 18 operations across six regions. Three junctions offer alternate routes, for 21 maps in all. The globe shows each branch and the eastbound route around the world. Floodworks and Meridian Icefield have powered floodgates. Relay Ridge and Polar Switchbacks can extend future warnings. Dry Docks and Saffron Estuary offer optional loading stops. Power the relays at Blackout Terminal and Homeward Junction. At Aster Station, hold both approaches until the core transfer finishes.
+Each journey plays 18 operations across six regions. Three junctions offer alternate routes, for 21 maps in all. The globe shows each branch and the eastbound route around the world. Floodworks and Meridian Icefield have powered floodgates. Relay Ridge and Polar Switchbacks can extend future warnings. Dry Docks and Saffron Estuary offer optional loading stops. Power the relays at Blackout Terminal and Homeward Junction. If you reach the berth with the relay offline, you can still power it to complete the leg. At Aster Station, hold both approaches until the core transfer finishes.
 
 Enemy hull rises more steeply toward the closing raids and the final stations.
 A final-wave Skiff at Aster has 76 hull, compared with 48 in the opening raid at Switchyard.

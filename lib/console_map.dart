@@ -57,6 +57,13 @@ class ConsoleMap extends FlameGame {
   final bool compact;
   List<Path>? _contours;
   int? selectedPad;
+  bool trainSelected = false;
+  Rect? get trainGunCoverage => !trainSelected || run.visibleTrainMarker == null
+      ? null
+      : Rect.fromCircle(
+          center: run.coachPose(1).$1,
+          radius: TrainDefense.range(weaponsOnline: run.weaponsOnline),
+        );
   int? hoverPad;
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
@@ -66,6 +73,7 @@ class ConsoleMap extends FlameGame {
   void cycleSimulationSpeed() => _simulationSpeed = _simulationSpeed % 3 + 1;
   bool reducedMotion = false;
 
+  final _paragraphs = <(String, Color, double, double, bool), ui.Paragraph>{};
   ui.Picture? _mapPlate;
   ui.Image? _webMapPlate;
   late final _webMapBounds = field.inflate(192);
@@ -113,7 +121,9 @@ class ConsoleMap extends FlameGame {
   int get recentTerminalDamage =>
       clock < _terminalDamageUntil ? _terminalLoss : 0;
   double _audioFrame = 0;
-  double _pending = 0;
+  static const _simulationRate = 90;
+  static const _maxStepsPerFrame = 9;
+  double _pendingSteps = 0;
 
   @override
   Color backgroundColor() => voidColor;
@@ -440,6 +450,7 @@ class ConsoleMap extends FlameGame {
   void reset() {
     run = createRun();
     selectedPad = null;
+    trainSelected = false;
     hoverPad = null;
     if (mission == saltland) {
       overview();
@@ -448,7 +459,7 @@ class ConsoleMap extends FlameGame {
       zoom = _departureZoom;
     }
     buildGun = Gun.repeater;
-    _pending = 0;
+    _pendingSteps = 0;
     _hud = 0;
     _simulationSpeed = 1;
     _hullDamageUntil = 0;
@@ -467,13 +478,16 @@ class ConsoleMap extends FlameGame {
     }
     if (!run.paused && !helpOpen) {
       clock += dt;
-      _pending += math.min(dt, .085) * simulationSpeed;
-      const step = 1 / 90;
+      // Sustain 3× at 30 FPS. Give unusually slow frames a bounded budget
+      // and keep fractional progress without carrying missed work forward.
+      final requested = math.min(dt, .085) * simulationSpeed * _simulationRate;
+      _pendingSteps += math.min(requested, _maxStepsPerFrame);
+      final steps = _pendingSteps.floor();
+      _pendingSteps -= steps;
       final hullBefore = run.trainHull;
       final terminalBefore = run.integrity;
-      while (_pending >= step) {
-        run.tick(step);
-        _pending -= step;
+      for (var step = 0; step < steps; step++) {
+        run.tick(1 / _simulationRate);
       }
       final lost = hullBefore - run.trainHull;
       if (lost > 0) {
@@ -556,10 +570,24 @@ class ConsoleMap extends FlameGame {
         _incendiaryGround(canvas, patch, reducedMotion);
       }
     }
-    final activePad = hoverPad ?? selectedPad ?? suggestedPad;
+    final activePad =
+        hoverPad ?? selectedPad ?? (trainSelected ? null : suggestedPad);
     if (activePad != null &&
         view.inflate(285).contains(hardpoints[activePad])) {
-      _range(canvas, activePad, suggested: activePad == suggestedPad);
+      final tower = run.towers[activePad];
+      final gun = tower?.kind ?? buildGun;
+      _range(
+        canvas,
+        Rect.fromCircle(
+          center: hardpoints[activePad],
+          radius: tower?.range ?? gun.range,
+        ),
+        mortar: gun == Gun.mortar,
+        highlightRoads: activePad != suggestedPad,
+      );
+    } else if (trainGunCoverage case final coverage?
+        when view.overlaps(coverage)) {
+      _range(canvas, coverage);
     }
     final detail = view.inflate(165);
     _railWarnings(canvas, detail);
@@ -582,7 +610,10 @@ class ConsoleMap extends FlameGame {
     for (final contact in run.contacts) {
       if (contact.pursuit != null &&
           detail.overlaps(
-            Rect.fromPoints(contact.at, run.pursuitTarget(contact)).inflate(24),
+            Rect.fromPoints(
+              contact.at,
+              contact.demolitionTarget?.at ?? run.pursuitTarget(contact),
+            ).inflate(24),
           )) {
         _pursuit(canvas, contact);
       }
@@ -627,8 +658,7 @@ class ConsoleMap extends FlameGame {
 
   void _contacts(Canvas canvas, Rect visible, {required bool airborne}) {
     for (final contact in run.contacts) {
-      if ((contact.type == Contact.interceptor) == airborne &&
-          visible.contains(contact.at)) {
+      if (contact.fliesAttackPass == airborne && visible.contains(contact.at)) {
         _contact(canvas, contact);
       }
     }
@@ -640,7 +670,7 @@ class ConsoleMap extends FlameGame {
     final marked = <Offset>[];
     for (final unit in run.contacts) {
       if (!unit.alive ||
-          (unit.type == Contact.interceptor) != airborne ||
+          unit.fliesAttackPass != airborne ||
           marked.any(
             (at) => (at - unit.at).distanceSquared < 100 * scale * scale,
           )) {
@@ -758,6 +788,10 @@ class ConsoleMap extends FlameGame {
     _webMapPlate = null;
     _mapPlate?.dispose();
     _mapPlate = null;
+    for (final paragraph in _paragraphs.values) {
+      paragraph.dispose();
+    }
+    _paragraphs.clear();
     super.onRemove();
   }
 
@@ -1403,17 +1437,17 @@ class ConsoleMap extends FlameGame {
     );
   }
 
-  void _range(Canvas canvas, int index, {required bool suggested}) {
-    final gun = run.towers[index]?.kind ?? buildGun;
+  void _range(
+    Canvas canvas,
+    Rect rect, {
+    bool mortar = false,
+    bool highlightRoads = false,
+  }) {
     const color = white;
-    final rect = Rect.fromCircle(
-      center: hardpoints[index],
-      radius: run.towers[index]?.range ?? gun.range,
-    );
     final coverage = Path()..addOval(rect);
-    if (gun == Gun.mortar) {
+    if (mortar) {
       final blindSpot = Rect.fromCircle(
-        center: hardpoints[index],
+        center: rect.center,
         radius: mortarMinimumRange,
       );
       coverage
@@ -1428,7 +1462,7 @@ class ConsoleMap extends FlameGame {
       );
     }
     canvas.drawPath(coverage, Paint()..color = color.withValues(alpha: .046));
-    if (!suggested) {
+    if (highlightRoads) {
       // Highlight the roads and announced rear entries inside weapon range.
       final reach = Paint()
         ..color = color.withValues(alpha: .48)
@@ -1492,7 +1526,7 @@ class ConsoleMap extends FlameGame {
         : friendly;
     canvas.save();
     canvas.translate(at.dx, at.dy);
-    final outline = _octagon(const Offset(0, 0), tower == null ? 15 : 18);
+    final outline = tower == null ? _emptyPadOutline : _occupiedPadOutline;
     canvas.drawPath(outline, Paint()..color = const Color(0xff111113));
     canvas.drawPath(
       outline,
@@ -1536,19 +1570,19 @@ class ConsoleMap extends FlameGame {
       burst: reducedMotion ? 0 : tower.burstRemaining,
     );
     canvas.restore();
-    if (tower.assembling || tower.recovering || tower.hull < Tower.maxHull) {
-      final remaining = tower.assembling
-          ? tower.setupRemaining
-          : tower.recoveryRemaining;
+    final service = tower.assembling || tower.recovering || tower.refitting;
+    if (service || tower.hull < Tower.maxHull) {
       _label(
         canvas,
         tower.assembling
-            ? 'SETUP ${remaining.ceil()}S'
+            ? 'SETUP ${tower.setupRemaining.ceil()}S'
             : tower.recovering
-            ? 'RECOVER ${remaining.ceil()}S'
+            ? 'RECOVER ${tower.recoveryRemaining.ceil()}S'
+            : tower.refitting
+            ? 'REFIT MK ${tower.level + 1} · ${tower.refitRemaining.ceil()}S'
             : '${tower.hull} HULL',
         const Offset(0, 24),
-        color: tower.assembling || tower.recovering ? amber : red,
+        color: service ? amber : red,
         size: 11,
         center: true,
       );
@@ -1713,7 +1747,7 @@ class ConsoleMap extends FlameGame {
 
   void _pursuit(Canvas canvas, Bogey unit) {
     if (unit.fliesAttackPass && unit.windup == 0) return;
-    final target = run.pursuitTarget(unit);
+    final target = unit.demolitionTarget?.at ?? run.pursuitTarget(unit);
     final delta = target - unit.at;
     final length = delta.distance;
     if (length <= 25) return;
@@ -1844,6 +1878,7 @@ class ConsoleMap extends FlameGame {
     }
     if (!run.terminal &&
         (unit.windup > 0 ||
+            unit.strafing ||
             unit.evading ||
             chosen ||
             mission.usesSectorRaids && zoom > 1.35)) {
@@ -1852,12 +1887,18 @@ class ConsoleMap extends FlameGame {
         canvas,
         unit.evading
             ? 'EVADING'
+            : unit.strafing
+            ? unit.demolitionTarget == null
+                  ? 'STRAFING TRAIN'
+                  : 'STRAFING GUN'
             : charging
             ? unit.fliesAttackPass
                   ? 'LINING UP'
                   : 'FIRING IN ${(unit.attackWindup - unit.windup).toStringAsFixed(1)}'
             : run.huntsTrain(unit)
             ? 'HUNTING TRAIN'
+            : unit.scouting
+            ? 'SCOUTING'
             : mission.usesSectorRaids
             ? '→ TERMINAL'
             : unit.type.label.toUpperCase(),
@@ -1866,7 +1907,7 @@ class ConsoleMap extends FlameGame {
               17 + 7 / magnification,
               charging ? -size - 8 / magnification : size + 8 / magnification,
             ),
-        color: charging || unit.evading ? red : amber,
+        color: charging || unit.evading || unit.strafing ? red : amber,
         size: 12,
       );
     }
@@ -1963,6 +2004,22 @@ class ConsoleMap extends FlameGame {
     }
     final t = (event.age / event.life).clamp(0.0, 1.0);
     final opacity = 1 - t;
+    if (event.from case final source? when event.cue == Cue.rearStrafe) {
+      final front = Offset.lerp(source, event.at, t)!;
+      final tail = Offset.lerp(source, event.at, math.max(0, t - .32))!;
+      canvas.drawLine(
+        tail,
+        front,
+        Paint()
+          ..color = red.withValues(alpha: .94 - t * .32)
+          ..strokeWidth = 2.1,
+      );
+      return;
+    }
+    if (event.from == null &&
+        (event.cue == Cue.trainHit || event.cue == Cue.gunHit)) {
+      return;
+    }
     if (event.cue == Cue.railFire || event.cue == Cue.railCrash) {
       _railCombatEffect(canvas, event, t, reducedMotion);
       return;
@@ -2150,6 +2207,42 @@ class ConsoleMap extends FlameGame {
     }
   }
 
+  void _label(
+    Canvas canvas,
+    String value,
+    Offset at, {
+    required Color color,
+    double size = 11,
+    double spacing = 1.2,
+    bool center = false,
+  }) {
+    final key = (value, color, size, spacing, center);
+    final paragraph = _paragraphs[key] ?? _createParagraph(key);
+    canvas.drawParagraph(paragraph, at - Offset(center ? 155 : 0, size * .52));
+  }
+
+  ui.Paragraph _createParagraph((String, Color, double, double, bool) key) {
+    final (value, color, size, spacing, center) = key;
+    if (_paragraphs.length >= 256) {
+      _paragraphs.remove(_paragraphs.keys.first)?.dispose();
+    }
+    final builder =
+        ui.ParagraphBuilder(
+            ui.ParagraphStyle(
+              textAlign: center ? TextAlign.center : TextAlign.left,
+              fontFamily: consoleUiFont,
+              fontSize: size,
+              fontWeight: FontWeight.w500,
+            ),
+          )
+          ..pushStyle(ui.TextStyle(color: color, letterSpacing: spacing))
+          ..addText(value);
+    final paragraph = builder.build()
+      ..layout(const ui.ParagraphConstraints(width: 310));
+    _paragraphs[key] = paragraph;
+    return paragraph;
+  }
+
   void _signalRing(Canvas canvas, Offset point, double radius, Color color) {
     final paint = Paint()
       ..color = color
@@ -2165,6 +2258,9 @@ class ConsoleMap extends FlameGame {
 
 Path _path(List<Offset> points) => Path()..addPolygon(points, false);
 
+final _emptyPadOutline = _octagon(Offset.zero, 15);
+final _occupiedPadOutline = _octagon(Offset.zero, 18);
+
 Path _octagon(Offset at, double size) => Path()
   ..addPolygon([
     for (var i = 0; i < 8; i++)
@@ -2175,31 +2271,6 @@ Path _octagon(Offset at, double size) => Path()
               ) *
               size,
   ], true);
-
-void _label(
-  Canvas canvas,
-  String value,
-  Offset at, {
-  required Color color,
-  double size = 11,
-  double spacing = 1.2,
-  bool center = false,
-}) {
-  final builder =
-      ui.ParagraphBuilder(
-          ui.ParagraphStyle(
-            textAlign: center ? TextAlign.center : TextAlign.left,
-            fontFamily: consoleUiFont,
-            fontSize: size,
-            fontWeight: FontWeight.w500,
-          ),
-        )
-        ..pushStyle(ui.TextStyle(color: color, letterSpacing: spacing))
-        ..addText(value);
-  final paragraph = builder.build()
-    ..layout(const ui.ParagraphConstraints(width: 310));
-  canvas.drawParagraph(paragraph, at - Offset(center ? 155 : 0, size * .52));
-}
 
 List<Path> _makeContours(Mission mission) {
   final area = mission.chart;

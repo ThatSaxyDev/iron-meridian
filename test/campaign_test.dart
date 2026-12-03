@@ -1,3 +1,7 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
+import 'package:iron_freight/rail_ui.dart';
 import 'package:iron_freight/campaign_front.dart';
 import 'package:flutter/material.dart';
 
@@ -18,6 +22,67 @@ import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('primary command buttons stay white with visible focus', (
+    tester,
+  ) async {
+    final manager = FocusManager.instance;
+    final original = manager.highlightStrategy;
+    manager.highlightStrategy = FocusHighlightStrategy.alwaysTraditional;
+    addTearDown(() => manager.highlightStrategy = original);
+
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: Colors.black,
+          body: Center(
+            child: RepaintBoundary(
+              key: boundary,
+              child: SizedBox(
+                width: 150,
+                height: 48,
+                child: CommandButton(
+                  'Campaign',
+                  onPressed: () {},
+                  primary: true,
+                  autofocus: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<(int, int)> buttonPixels() async {
+      final render =
+          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final result = await tester.runAsync(() async {
+        final image = await render.toImage();
+        final bytes = (await image.toByteData())!;
+        int redAt(int x, int y) => bytes.getUint8((y * image.width + x) * 4);
+        final colors = (redAt(12, 24), redAt(3, 24));
+        image.dispose();
+        return colors;
+      });
+      return result!;
+    }
+
+    expect(await buttonPixels(), (255, 8));
+    manager.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(await buttonPixels(), (255, 255));
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(find.byType(TextButton)));
+    await tester.pumpAndSettle();
+    final (fill, outline) = await buttonPixels();
+    expect(fill, 255);
+    expect(outline, lessThan(255));
+    await mouse.removePointer();
+  });
+
   testWidgets('main menu keeps the installed version at the bottom right', (
     tester,
   ) async {
@@ -532,7 +597,7 @@ void main() {
         final openingShots = <Offset>{};
         final feeders = <RaidEntrance>{};
         final usedRoutes = <RailPath>{};
-        var followedCurve = false;
+        var flewOffTrack = false;
 
         _playLeg(
           run,
@@ -545,9 +610,10 @@ void main() {
                 // Reopened access roads use the closing raid's hull curve.
                 expect(unit.maxHp, unit.type == Contact.interceptor ? 76 : 59);
               }
-              if (unit.pursuit != null && unit.rearRailDistance! > 800) {
-                expect(unit.at, run.track.sample(unit.rearRailDistance!).$1);
-                followedCurve = true;
+              expect(unit.progress, 0);
+              expect(unit.pursuit, isNotNull);
+              if (unit.scouting && run.track.distanceTo(unit.at) > 45) {
+                flewOffTrack = true;
               }
             }
             for (final round in run.rounds.where(
@@ -567,11 +633,11 @@ void main() {
         expect(usedRoutes, containsAll(feeders.map((source) => source.path)));
         for (final source in feeders) {
           expect(
-            source.path.points.last,
-            run.track.sample(source.railDistance!).$1,
+            (source.at - run.track.sample(source.railDistance!).$1).distance,
+            greaterThan(80),
           );
         }
-        if (!bypass) expect(followedCurve, isTrue);
+        expect(flewOffTrack, isTrue);
         // The opening battery and downstream guns both engage the reopened roads.
         expect(openingShots, contains(switchyard.pads[1]));
         expect(openingShots.any((origin) => origin.dx > merges[2]), isTrue);
@@ -801,10 +867,23 @@ void _playLeg(
   void Function()? onTick,
 }) {
   final startingSalvage = run.salvage;
-  run
-    ..place(0, Gun.repeater)
-    ..place(1, Gun.mortar)
-    ..dispatch();
+  final polar = run.mission.id == 'polar-switchbacks';
+  if (polar && !recoverRear) {
+    // The incoming road columns can reach the terminal before the train.
+    run
+      ..place(22, Gun.rocket)
+      ..place(0, Gun.repeater);
+  } else {
+    run
+      ..place(0, Gun.repeater)
+      ..place(1, Gun.mortar);
+  }
+  run.dispatch();
+  final backstop = switch (run.mission.id) {
+    'switchyard' => const [14, 15],
+    'viaduct' || 'blackout-terminal' => const [16, 17],
+    _ => [run.mission.pads.length - 3, run.mission.pads.length - 2],
+  };
   final recovered = <int>{};
   for (var frame = 0; frame < 8000 && !run.terminal; frame++) {
     if (recoverRear) {
@@ -820,6 +899,7 @@ void _playLeg(
     if (run.raidIndex == null && run.salvage < 135) {
       for (final tower in run.towers.values) {
         if (!tower.recovering &&
+            !backstop.contains(tower.pad) &&
             (run.train.$1 - tower.at).distance > 450 &&
             run.contacts.every(
               (unit) =>
@@ -831,18 +911,15 @@ void _playLeg(
         }
       }
     }
-    final backstop = switch (run.mission.id) {
-      'switchyard' => const [14, 15],
-      'viaduct' || 'blackout-terminal' => const [16, 17],
-      _ => [run.mission.pads.length - 3, run.mission.pads.length - 2],
-    };
     final coverTerminal =
         run.wave >=
         (run.mission.id == 'switchyard' || run.mission.id == 'aster-station'
             ? 2
             : 3);
     // Budget for the next opening. In a hull emergency, use those funds.
-    final reserve = !recoverRear && run.raidIndex == null
+    final reserve = polar && run.integrity < 100
+        ? 0
+        : !recoverRear && run.raidIndex == null
         ? 60
         : run.trainHull <= 24
         ? 0
@@ -931,7 +1008,8 @@ void _playLeg(
     );
     final underFire = run.contacts.any(
       (unit) =>
-          (unit.pursuit != null || unit.onRails && run.huntsTrain(unit)) &&
+          (unit.pursuit != null || unit.onRails) &&
+          run.huntsTrain(unit) &&
           (unit.at - run.pursuitTarget(unit)).distance < 125 &&
           run.towers.values.any(
             (tower) =>

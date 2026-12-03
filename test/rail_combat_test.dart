@@ -7,6 +7,9 @@ Mission railYard({
   bool fork = false,
   List<Wave>? waves,
   Offset pad = const Offset(391, 70),
+  Rect chart = const Rect.fromLTRB(-85, -220, 1600, 220),
+  Facility? facility,
+  Offset? facilityPoint,
 }) {
   final main = RailPath(
     const [
@@ -25,7 +28,9 @@ Mission railYard({
     name: 'Test yard',
     from: 'Entry',
     to: 'Terminal',
-    chart: const Rect.fromLTRB(-85, -220, 1600, 220),
+    chart: chart,
+    facility: facility,
+    facilityPoint: facilityPoint,
     track: main,
     bypass: fork
         ? RailPath(

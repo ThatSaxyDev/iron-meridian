@@ -82,6 +82,39 @@ class ConsoleLabel extends StatelessWidget {
   );
 }
 
+ButtonStyle consolePrimaryFeedback(ButtonStyle style) => style.copyWith(
+  overlayColor: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.pressed)
+        ? consoleDarkInk.withValues(alpha: .14)
+        : Colors.transparent,
+  ),
+  backgroundBuilder: (_, states, child) {
+    final focused = states.contains(WidgetState.focused);
+    if (!focused && !states.contains(WidgetState.hovered)) return child!;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        child!,
+        Positioned.fill(
+          child: IgnorePointer(
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: consoleDarkInk.withValues(alpha: focused ? 1 : .35),
+                    width: focused ? 2 : 1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  },
+);
+
 class CommandButton extends StatelessWidget {
   const CommandButton(
     this.label, {
@@ -117,50 +150,51 @@ class CommandButton extends StatelessWidget {
         ? consoleAccent
         : consoleText;
     final fill = primary
-        ? consoleAccent.withValues(alpha: .91)
+        ? consoleAccent
         : quiet
         ? Colors.transparent
         : consoleKeySurface;
+    final style = TextButton.styleFrom(
+      foregroundColor: ink,
+      backgroundColor: fill,
+      disabledForegroundColor: consoleMuted.withValues(alpha: .62),
+      disabledBackgroundColor: Colors.transparent,
+      minimumSize: Size(44, height),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      padding: EdgeInsets.symmetric(
+        horizontal: 12 * scale,
+        vertical: 7 * scale,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(2)),
+      ),
+      textStyle: TextStyle(
+        fontFamily: consoleUiFont,
+        fontSize: labelSize,
+        fontWeight: FontWeight.w600,
+      ),
+    );
     return Semantics(
       selected: selected,
       child: TextButton(
         onPressed: onPressed,
         autofocus: autofocus,
-        style:
-            TextButton.styleFrom(
-              foregroundColor: ink,
-              backgroundColor: fill,
-              disabledForegroundColor: consoleMuted.withValues(alpha: .62),
-              disabledBackgroundColor: Colors.transparent,
-              minimumSize: Size(44, height),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: EdgeInsets.symmetric(
-                horizontal: 12 * scale,
-                vertical: 7 * scale,
+        style: primary
+            ? consolePrimaryFeedback(style)
+            : style.copyWith(
+                overlayColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.focused)) {
+                    return consoleAccent.withValues(alpha: .22);
+                  }
+                  if (states.contains(WidgetState.hovered)) {
+                    return consoleAccent.withValues(alpha: .09);
+                  }
+                  if (states.contains(WidgetState.pressed)) {
+                    return consoleAccent.withValues(alpha: .16);
+                  }
+                  return null;
+                }),
               ),
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(2)),
-              ),
-              textStyle: TextStyle(
-                fontFamily: consoleUiFont,
-                fontSize: labelSize,
-                fontWeight: FontWeight.w600,
-              ),
-            ).copyWith(
-              overlayColor: WidgetStateProperty.resolveWith((states) {
-                final tint = primary ? consoleDarkInk : consoleAccent;
-                if (states.contains(WidgetState.focused)) {
-                  return tint.withValues(alpha: .22);
-                }
-                if (states.contains(WidgetState.hovered)) {
-                  return tint.withValues(alpha: .09);
-                }
-                if (states.contains(WidgetState.pressed)) {
-                  return tint.withValues(alpha: .16);
-                }
-                return null;
-              }),
-            ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

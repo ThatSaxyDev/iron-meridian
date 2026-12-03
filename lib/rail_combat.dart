@@ -568,23 +568,9 @@ extension RailEngagement on Operation {
 
   bool _railClearShot(Bogey shooter, Offset origin, Offset target) {
     final shot = Rect.fromPoints(origin, target);
-    bool intersects(Offset center, double radius) {
-      if (center.dx < shot.left - radius ||
-          center.dx > shot.right + radius ||
-          center.dy < shot.top - radius ||
-          center.dy > shot.bottom + radius) {
-        return false;
-      }
-      return _flightEntry(origin, target, center, radius).isFinite;
-    }
-
     for (final unit in contacts) {
-      final stock = unit.railStock;
-      if (!unit.alive || stock == null || identical(unit, shooter)) continue;
-      if (intersects(unit.at, unit.type.radius)) return false;
-      for (final center in unit._railCenters(stock)) {
-        if (intersects(center, stock.carRadius)) return false;
-      }
+      if (!unit.alive || !unit.onRails || identical(unit, shooter)) continue;
+      if (unit._sweptBodyEntry(origin, target, shot).isFinite) return false;
     }
     return true;
   }

@@ -8,10 +8,27 @@ const _flightTurnAcceleration = 4.1;
 
 enum _PassPhase { approach, flyThrough, bank }
 
+class _RearBurst {
+  _RearBurst(this.gun, this.damage);
+
+  static const shots = 5;
+  static const interval = .075;
+  final Tower? gun;
+  final int damage;
+  int fired = 0;
+  double next = 0;
+}
+
 class _InterceptorFlight {
-  _InterceptorFlight(this.id);
+  _InterceptorFlight(this.id, {this.scoutOrigin, this.scoutHeading = 0}) {
+    if (scoutOrigin != null) scoutRemaining = 6 + 2.5 * variation;
+  }
 
   final int id;
+  final Offset? scoutOrigin;
+  final double scoutHeading;
+  double scoutRemaining = 0;
+  _RearBurst? burst;
   _PassPhase phase = _PassPhase.approach;
   int pass = 0;
   double turnSpeed = 0;
@@ -42,7 +59,11 @@ class _InterceptorFlight {
 
 extension _InterceptorEngagement on Operation {
   bool get _interceptorLockInProgress => contacts.any(
-    (unit) => unit.alive && unit.fliesAttackPass && unit.windup > 0,
+    (unit) =>
+        unit.alive &&
+        unit.fliesAttackPass &&
+        unit.demolitionTarget == null &&
+        unit.windup > 0,
   );
 
   void _flyInterceptor(Bogey unit, double dt) {
@@ -65,99 +86,108 @@ extension _InterceptorEngagement on Operation {
     final range = delta.distance;
     unit.reload = math.max(0, unit.reload - dt);
 
-    double desired;
     if (docked) {
-      flight.evasionRemaining = 0;
-      unit.windup = 0;
-      if (range <= 15) {
-        _breachGate(unit);
-        return;
-      }
-      desired = delta.direction;
-    } else {
-      final error = Tower._shortAngle(delta.direction - yaw).abs();
-      switch (flight.phase) {
-        case _PassPhase.approach:
-          if (!unit.disabled &&
-              unit.tetherRemaining == 0 &&
-              unit.windup == 0 &&
-              !flight.evaded &&
-              flight.variation < .72) {
-            _checkInterceptorEvasion(unit, flight, forward, pace);
-          }
-          if (flight.evasionRemaining > 0 &&
-              !unit.disabled &&
-              unit.tetherRemaining == 0) {
-            flight.evasionRemaining = math.max(0, flight.evasionRemaining - dt);
-            desired = flight.evasionHeading;
-            break;
-          }
-          flight.evasionRemaining = 0;
-          final lead = (range / pace).clamp(0.0, 2.7);
-          final (point, heading) = _trainPose(
-            math.min(
-              berthEnd,
-              distance - Operation.coachOffsets.first + speed * lead,
-            ),
-          );
-          final flyPast =
-              point +
-              Offset.fromDirection(
-                heading + math.pi / 2,
-                flight.side * (10 + 23 * flight.variation),
-              );
-          desired = (flyPast - at).direction;
-          if (unit.windup > 0) {
-            unit.windup = math.min(interceptorWindup, unit.windup + dt);
-          } else if (unit.reload == 0 &&
-              range <= _lockRange &&
-              error <= .65 &&
-              elapsed >= _nextInterceptorLock &&
-              !_interceptorLockInProgress) {
-            unit.windup = dt;
-          }
-          if (unit.windup >= interceptorWindup &&
-              range <= _releaseRange &&
-              error <= .47) {
-            final damage = mission == saltland
-                ? (unit.disabled ? 8 : unit.type.breach)
-                : (unit.disabled ? 2 : 4);
-            _hitTrain(damage, 0, at, slowFor: mission == saltland ? .55 : 0);
-            _nextInterceptorLock = elapsed + 2.4;
-            unit.reload = mission == saltland
-                ? (unit.disabled ? 5.6 : 3.7)
-                : (unit.disabled ? 11.0 : 7.0);
-            unit.windup = 0;
-            flight.extend(yaw);
-            desired = yaw;
-          } else if (range > _lockRange + 48) {
-            // Release the run if the train moved out of the pass entirely.
-            unit.windup = 0;
-          } else if (range <= 70 && error > math.pi * .57) {
-            // An approach can miss. Keep flying and set up another pass.
-            unit.windup = 0;
-            flight.extend(yaw);
-            desired = yaw;
-          }
-        case _PassPhase.flyThrough:
-          flight.remaining -= dt;
-          desired = flight.exitHeading;
-          if (flight.remaining <= 0) flight.bank(yaw);
-        case _PassPhase.bank:
-          desired = flight.bankHeading;
-          if (Tower._shortAngle(desired - yaw).abs() < .16) {
-            flight.pass++;
-            flight.evaded = false;
-            flight.phase = _PassPhase.approach;
-          }
-      }
+      _flyToTerminal(unit, flight, pace, dt);
+      return;
     }
 
+    double desired;
+    final error = Tower._shortAngle(delta.direction - yaw).abs();
+    switch (flight.phase) {
+      case _PassPhase.approach:
+        if (!unit.disabled &&
+            unit.tetherRemaining == 0 &&
+            unit.windup == 0 &&
+            !flight.evaded &&
+            flight.variation < .72) {
+          _checkInterceptorEvasion(unit, flight, forward, pace);
+        }
+        if (flight.evasionRemaining > 0 &&
+            !unit.disabled &&
+            unit.tetherRemaining == 0) {
+          flight.evasionRemaining = math.max(0, flight.evasionRemaining - dt);
+          desired = flight.evasionHeading;
+          break;
+        }
+        flight.evasionRemaining = 0;
+        final lead = (range / pace).clamp(0.0, 2.7);
+        final (point, heading) = _trainPose(
+          math.min(
+            berthEnd,
+            distance - Operation.coachOffsets.first + speed * lead,
+          ),
+        );
+        final flyPast =
+            point +
+            Offset.fromDirection(
+              heading + math.pi / 2,
+              flight.side * (10 + 23 * flight.variation),
+            );
+        desired = (flyPast - at).direction;
+        if (unit.windup > 0) {
+          unit.windup = math.min(interceptorWindup, unit.windup + dt);
+        } else if (unit.reload == 0 &&
+            range <= _lockRange &&
+            error <= .65 &&
+            elapsed >= _nextInterceptorLock &&
+            !_interceptorLockInProgress) {
+          unit.windup = dt;
+        }
+        if (unit.windup >= interceptorWindup &&
+            range <= _releaseRange &&
+            error <= .47) {
+          final damage = mission == saltland
+              ? (unit.disabled ? 8 : unit.type.breach)
+              : (unit.disabled ? 2 : 4);
+          _hitTrain(damage, 0, at, slowFor: mission == saltland ? .55 : 0);
+          _nextInterceptorLock = elapsed + 2.4;
+          unit.reload = mission == saltland
+              ? (unit.disabled ? 5.6 : 3.7)
+              : (unit.disabled ? 11.0 : 7.0);
+          unit.windup = 0;
+          flight.extend(yaw);
+          desired = yaw;
+        } else if (range > _lockRange + 48) {
+          // Release the run if the train moved out of the pass entirely.
+          unit.windup = 0;
+        } else if (range <= 70 && error > math.pi * .57) {
+          // An approach can miss. Keep flying and set up another pass.
+          unit.windup = 0;
+          flight.extend(yaw);
+          desired = yaw;
+        }
+      case _PassPhase.flyThrough:
+        flight.remaining -= dt;
+        desired = flight.exitHeading;
+        if (flight.remaining <= 0) flight.bank(yaw);
+      case _PassPhase.bank:
+        desired = flight.bankHeading;
+        if (Tower._shortAngle(desired - yaw).abs() < .16) {
+          flight.pass++;
+          flight.evaded = false;
+          flight.phase = _PassPhase.approach;
+        }
+    }
+
+    _steerAircraft(unit, flight, desired, pace, dt);
+  }
+
+  void _steerAircraft(
+    Bogey unit,
+    _InterceptorFlight flight,
+    double desired,
+    double pace,
+    double dt, {
+    bool terminalApproach = false,
+  }) {
+    final at = unit.at;
+    final yaw = unit.pursuitHeading;
+    final forward = Offset.fromDirection(yaw);
     // Room for the bank before the chart edge. The same steering limits
     // apply at the boundary as on an ordinary approach.
     final inner = mission.chart.deflate(65);
     final projected = at + forward * 58;
-    if (!mission.chart.deflate(10).contains(projected)) {
+    if (!terminalApproach && !mission.chart.deflate(10).contains(projected)) {
       final safe = Offset(
         projected.dx.clamp(inner.left, inner.right),
         projected.dy.clamp(inner.top, inner.bottom),
@@ -179,6 +209,248 @@ extension _InterceptorEngagement on Operation {
     unit.pursuit = next;
     unit.pursuitHeading = nextYaw;
     unit.motionSpeed = pace;
+  }
+
+  void _flyToTerminal(
+    Bogey unit,
+    _InterceptorFlight flight,
+    double pace,
+    double dt,
+  ) {
+    flight.evasionRemaining = 0;
+    if (flight.burst != null) _endRearBurst(unit, flight);
+    unit.demolitionTarget = null;
+    unit.windup = 0;
+    final delta = mission.exit - unit.at;
+    final range = delta.distance;
+    if (range <= 15) {
+      _breachGate(unit);
+      return;
+    }
+
+    // Slow into the turn so a close or poorly aligned aircraft can't orbit
+    // indefinitely. The final approach may use the airspace at the chart edge.
+    _steerAircraft(
+      unit,
+      flight,
+      delta.direction,
+      math.min(pace, range * .85),
+      dt,
+      terminalApproach: true,
+    );
+  }
+
+  void _flyRearScout(Bogey unit, double dt) {
+    final flight = unit._flight ??= _InterceptorFlight(
+      unit.id,
+      scoutOrigin: unit.at,
+      scoutHeading: unit.pursuitHeading,
+    );
+    final at = unit.at;
+    final yaw = unit.pursuitHeading;
+    final trainAt = coachPose(1).$1;
+    final trainRange = (trainAt - at).distance;
+    final throttle = switch (flight.phase) {
+      _PassPhase.flyThrough => 1.40,
+      _PassPhase.bank => 1.08,
+      _PassPhase.approach when unit.scouting => 1.10,
+      _PassPhase.approach when trainRange > 270 => 1.65,
+      _PassPhase.approach => 1.20,
+    };
+    flight.speedScale += (throttle - flight.speedScale).clamp(
+      -.55 * dt,
+      .55 * dt,
+    );
+    final pace = unit.type.speed * flight.speedScale * unit.driveFactor;
+    unit.reload = math.max(0, unit.reload - dt);
+    if (docked) {
+      _flyToTerminal(unit, flight, pace, dt);
+      return;
+    }
+
+    if (unit.scouting) {
+      flight.scoutRemaining = math.max(0, flight.scoutRemaining - dt);
+      if (!unit.scouting && unit.demolitionTarget == null) {
+        _notify('Rear scout turning toward the train', null, at);
+      }
+    }
+    double desired;
+    switch (flight.phase) {
+      case _PassPhase.approach:
+        desired = _rearApproach(unit, flight, trainAt, pace, dt);
+      case _PassPhase.flyThrough:
+        desired = flight.exitHeading;
+        flight.remaining -= dt;
+        if (flight.remaining <= 0) flight.bank(yaw);
+      case _PassPhase.bank:
+        desired = flight.bankHeading;
+        if (Tower._shortAngle(desired - yaw).abs() < .16) {
+          flight.pass++;
+          flight.phase = _PassPhase.approach;
+        }
+    }
+    _fireRearBurst(unit, flight, dt);
+    _steerAircraft(unit, flight, desired, pace, dt);
+  }
+
+  void _fireRearBurst(Bogey unit, _InterceptorFlight flight, double dt) {
+    final burst = flight.burst;
+    if (burst == null) return;
+    final gun = burst.gun;
+    final target = gun?.at ?? coachPose(1).$1;
+    final delta = target - unit.at;
+    if (unit.tetherRemaining > 0 ||
+        gun != null && (unit.disabled || !identical(towers[gun.pad], gun)) ||
+        delta.distanceSquared > 150 * 150 ||
+        Tower._shortAngle(delta.direction - unit.pursuitHeading).abs() > .82) {
+      _endRearBurst(unit, flight);
+      return;
+    }
+    burst.next -= dt;
+    while (burst.next <= 0 && burst.fired < _RearBurst.shots) {
+      final index = burst.fired++;
+      burst.next += _RearBurst.interval;
+      final damage =
+          ((index + 1) * burst.damage / _RearBurst.shots).ceil() -
+          (index * burst.damage / _RearBurst.shots).ceil();
+      final spread = index.isEven ? 1.0 : -1.0;
+      final lateral = Offset.fromDirection(delta.direction + math.pi / 2);
+      final muzzle = unit.at + Offset.fromDirection(unit.pursuitHeading, 10);
+      _emit(
+        Cue.rearStrafe,
+        target + lateral * spread * (damage == 0 ? 10 : 2),
+        from: muzzle,
+      );
+      if (damage == 0) continue;
+      if (gun != null) {
+        if (_hitPad(gun, damage, muzzle, tracer: false)) {
+          _endRearBurst(unit, flight);
+          return;
+        }
+      } else {
+        _hitTrain(
+          damage,
+          1,
+          muzzle,
+          slowFor: index == 0 ? .55 : 0,
+          tracer: false,
+        );
+      }
+    }
+    if (burst.fired == _RearBurst.shots) _endRearBurst(unit, flight);
+  }
+
+  void _endRearBurst(Bogey unit, _InterceptorFlight flight) {
+    flight.burst = null;
+    unit.demolitionTarget = null;
+  }
+
+  double _rearApproach(
+    Bogey unit,
+    _InterceptorFlight flight,
+    Offset trainAt,
+    double pace,
+    double dt,
+  ) {
+    final at = unit.at;
+    final yaw = unit.pursuitHeading;
+    final canStrafe = !unit.disabled && unit.tetherRemaining == 0;
+    var gun = unit.demolitionTarget;
+    if (gun != null &&
+        (!canStrafe ||
+            !identical(towers[gun.pad], gun) ||
+            (gun.at - at).distanceSquared > _lockRange * _lockRange)) {
+      gun = null;
+      unit.windup = 0;
+    }
+    if (gun == null && flight.scoutRemaining > interceptorWindup && canStrafe) {
+      var best = 180.0 * 180;
+      for (final tower in towers.values) {
+        if (tower.recovering || tower.assembling) continue;
+        final delta = tower.at - at;
+        final distance = delta.distanceSquared;
+        if (distance >= best ||
+            distance < 65 * 65 ||
+            Tower._shortAngle(delta.direction - yaw).abs() > .68) {
+          continue;
+        }
+        gun = tower;
+        best = distance;
+      }
+      if (gun != null) {
+        _notify('Rear scout lining up on a gun', Cue.intercept, gun.at);
+      }
+    }
+    unit.demolitionTarget = gun;
+
+    if (gun == null && unit.scouting) {
+      final radial = at - flight.scoutOrigin!;
+      final radius = 82 + 38 * flight.variation;
+      final correction = ((radial.distance - radius) / radius).clamp(-.8, .9);
+      final tangent =
+          radial.direction + flight.side * (math.pi / 2 + correction);
+      // Ease out of the entry heading over the first stretch of the patrol.
+      final t = ((radial.distance - 24) / 15).clamp(0.0, 1.0);
+      final blend = t * t * (3 - 2 * t);
+      return flight.scoutHeading +
+          Tower._shortAngle(tangent - flight.scoutHeading) * blend;
+    }
+
+    final target = gun?.at ?? trainAt;
+    final delta = target - at;
+    final range = delta.distance;
+    final error = Tower._shortAngle(delta.direction - yaw).abs();
+    final aim = gun != null ? target : _rearFlyPast(flight, range, pace);
+    if (unit.tetherRemaining > 0) {
+      unit.windup = 0;
+    } else if (unit.windup > 0) {
+      unit.windup = math.min(interceptorWindup, unit.windup + dt);
+    } else if (unit.reload == 0 &&
+        range <= _lockRange &&
+        error <= .65 &&
+        (gun != null ||
+            elapsed >= _nextInterceptorLock && !_interceptorLockInProgress)) {
+      unit.windup = dt;
+    }
+    if (unit.windup >= interceptorWindup &&
+        range <= _releaseRange &&
+        error <= .47) {
+      final damage = unit.type == Contact.scout ? 2 : 6;
+      if (gun != null) {
+        flight.burst = _RearBurst(gun, unit.type == Contact.scout ? 9 : 14);
+        flight.scoutRemaining = 0;
+      } else {
+        flight.burst = _RearBurst(
+          null,
+          unit.disabled ? (damage / 2).ceil() : damage,
+        );
+        _nextInterceptorLock = elapsed + 3.4;
+      }
+      unit.reload = unit.disabled ? 15 : 11;
+      unit.windup = 0;
+      flight.extend(yaw);
+      return yaw;
+    }
+    if (range > _lockRange + 48) unit.windup = 0;
+    if (range <= 70 && error > math.pi * .57) {
+      unit.windup = 0;
+      unit.demolitionTarget = null;
+      flight.extend(yaw);
+      return yaw;
+    }
+    return (aim - at).direction;
+  }
+
+  Offset _rearFlyPast(_InterceptorFlight flight, double range, double pace) {
+    final lead = (range / pace).clamp(0.0, 2.7);
+    final (target, heading) = _trainPose(
+      math.min(berthEnd, distance - Operation.coachOffsets.last + speed * lead),
+    );
+    return target +
+        Offset.fromDirection(
+          heading + math.pi / 2,
+          flight.side * (12 + 20 * flight.variation),
+        );
   }
 
   void _checkInterceptorEvasion(

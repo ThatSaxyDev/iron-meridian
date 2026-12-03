@@ -436,7 +436,8 @@ class _DispatchScreenState extends State<DispatchScreen>
     }
     final pan = (pos.dx / math.max(1, map.viewportCenter.dx) - 1) * .40;
     final at = map.toWorld(pos);
-    if (!map.field.contains(at)) return;
+    final trainDistance = map.trainHitDistance(at, touch: touch);
+    if (!map.field.contains(at) && !trainDistance.isFinite) return;
     final pad = map.padAt(at, touch: touch);
     final padDistance = pad == null
         ? double.infinity
@@ -448,19 +449,17 @@ class _DispatchScreenState extends State<DispatchScreen>
       final alertDistance = alert == null
           ? double.infinity
           : (alert.at - at).distanceSquared;
-      if (map.trainAt(at) &&
-          (run.visibleTrainMarker! - at).distanceSquared <=
-              math.min(nearby, alertDistance)) {
+      if (trainDistance < math.min(nearby, alertDistance)) {
         _trainView();
         return;
       }
-      if (alert != null && alertDistance < nearby) {
+      if (alert != null && alertDistance < math.min(nearby, trainDistance)) {
         _visitAlert(alert);
         return;
       }
     }
     if (control case (final kind, final anchor, final distance)
-        when distance < padDistance) {
+        when distance < math.min(padDistance, trainDistance)) {
       switch (kind) {
         case ChartControl.route:
           _act(run.throwSwitch);
@@ -491,19 +490,23 @@ class _DispatchScreenState extends State<DispatchScreen>
       }
     }
     // Prefer the closer symbol where ships and emplacements are adjacent.
-    if (closest != null && best <= padDistance) {
+    if (closest != null && best <= math.min(padDistance, trainDistance)) {
       _act(
         () {
           run.designate(closest);
           map.selectedPad = null;
+          map.trainSelected = false;
         },
         sound: ConsoleSound.select,
         pan: pan,
       );
       return;
     }
-    if (pad != null) {
+    if (trainDistance < padDistance) {
+      _act(_selectTrain, sound: ConsoleSound.select, pan: pan);
+    } else if (pad != null) {
       _act(() {
+        map.trainSelected = false;
         map.selectedPad = pad;
         _gunPreviewUntil = 0;
         if (run.priority != null) run.designate(run.priority);
@@ -513,10 +516,13 @@ class _DispatchScreenState extends State<DispatchScreen>
           audio.console(ConsoleSound.select, pan: pan);
         }
       });
-    } else if (map.selectedPad != null || run.priority != null) {
+    } else if (map.selectedPad != null ||
+        run.priority != null ||
+        map.trainSelected) {
       _act(
         () {
           map.selectedPad = null;
+          map.trainSelected = false;
           if (run.priority != null) run.designate(run.priority);
         },
         sound: ConsoleSound.close,
@@ -755,7 +761,19 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   void _overview() => _camera(map.flyToOverview, sound: ConsoleSound.open);
 
-  void _trainView() => _camera(map.flyToTrain, sound: ConsoleSound.plot);
+  void _selectTrain() {
+    map.trainSelected = run.visibleTrainMarker != null;
+    map.selectedPad = null;
+    map.hoverPad = null;
+    _gunPreviewUntil = 0;
+  }
+
+  void _trainView() {
+    _camera(() {
+      _selectTrain();
+      map.flyToTrain();
+    }, sound: ConsoleSound.plot);
+  }
 
   void _visitAlert(TacticalAlert alert) => _camera(
     () {
@@ -1108,7 +1126,15 @@ class _DispatchScreenState extends State<DispatchScreen>
                               style: const TextStyle(color: dim),
                             )
                           else ...[
-                            if (tower.upgradeCost case final cost?)
+                            if (tower.refitting)
+                              Text(
+                                _refitStatus(tower),
+                                style: const TextStyle(
+                                  color: consoleAccent,
+                                  fontSize: 12,
+                                ),
+                              )
+                            else if (tower.upgradeCost case final cost?)
                               _touchControl(
                                 'Upgrade · $cost',
                                 () => _act(() => run.upgrade(pad)),
@@ -1306,26 +1332,23 @@ class _DispatchScreenState extends State<DispatchScreen>
         decorationThickness: active ? underlineThickness : null,
       ),
     );
+    final style = TextButton.styleFrom(
+      foregroundColor: primary
+          ? consoleDarkInk
+          : active
+          ? consoleAccent
+          : consoleText,
+      minimumSize: const Size(42, 44),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      shape: const RoundedRectangleBorder(),
+      backgroundColor: primary ? consoleAccent : Colors.transparent,
+      overlayColor: consoleAccent.withValues(alpha: .13),
+    );
     return Semantics(
       selected: active ? true : null,
       child: TextButton(
         onPressed: tap,
-        style: TextButton.styleFrom(
-          foregroundColor: primary
-              ? consoleDarkInk
-              : active
-              ? consoleAccent
-              : consoleText,
-          minimumSize: const Size(42, 44),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          shape: const RoundedRectangleBorder(),
-          backgroundColor: primary
-              ? consoleAccent.withValues(alpha: .91)
-              : Colors.transparent,
-          overlayColor: (primary ? consoleDarkInk : consoleAccent).withValues(
-            alpha: .13,
-          ),
-        ),
+        style: primary ? consolePrimaryFeedback(style) : style,
         child: model == null
             ? caption
             : Column(
@@ -1609,6 +1632,14 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (run.phase == Phase.staging) {
       return 'Place guns on the marked + positions.';
     }
+    if (run.docked &&
+        run.mission.facility == Facility.requiredScan &&
+        !run.relayOnline) {
+      return 'Power the terminal relay${_nativeMobile ? '' : ' [G]'}';
+    }
+    if (run.transferRemaining > 0) {
+      return 'Core transfer · ${run.transferRemaining.ceil()}s';
+    }
     if (run.loadingOpensIn case final seconds?) {
       return 'Loading supplies · rear raid in ${seconds.ceil()}s';
     }
@@ -1622,6 +1653,11 @@ class _DispatchScreenState extends State<DispatchScreen>
     }
     if (run.contacts.any((unit) => unit.railAttackingTrain)) {
       return 'Rail gun aiming at the last coach';
+    }
+    if (run.contacts.any(
+      (unit) => unit.rearPursuit && unit.demolitionTarget != null,
+    )) {
+      return 'Rear scout lining up on a gun';
     }
     if (run.contacts.any((unit) => unit.demolitionTarget != null)) {
       return 'Demolition targeting a gun';
@@ -1659,7 +1695,14 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (run.contacts.any(run.huntsTrain)) {
       return 'Interceptors are hunting the train';
     }
+    if (!run.docked && run.contacts.any((unit) => unit.scouting)) {
+      return 'Rear scouts circling the approach';
+    }
     if (run.contacts.isNotEmpty) {
+      final count = run.contacts.length;
+      if (run.docked) {
+        return count == 1 ? '1 attacker left' : '$count attackers left';
+      }
       return 'Attackers are heading for ${run.mission.to}';
     }
     if (run.raidOpensIn == 0) {
@@ -1678,14 +1721,6 @@ class _DispatchScreenState extends State<DispatchScreen>
       if (wait > 0) return 'Clear track · next wave in ${wait}s';
     }
 
-    if (run.docked &&
-        run.mission.facility == Facility.requiredScan &&
-        !run.relayOnline) {
-      return 'Power the terminal relay${_nativeMobile ? '' : ' [G]'}';
-    }
-    if (run.transferRemaining > 0) {
-      return 'Core transfer · ${run.transferRemaining.ceil()}s';
-    }
     return run.docked
         ? 'Clear the remaining attackers'
         : 'Continue to ${run.mission.to}';
@@ -1741,6 +1776,11 @@ class _DispatchScreenState extends State<DispatchScreen>
     );
   }
 
+  String _refitStatus(Tower tower) {
+    final start = run.phase == Phase.staging ? ' on dispatch' : '';
+    return 'Refit Mk ${tower.level + 1} · ${tower.refitRemaining.ceil()}s$start';
+  }
+
   Widget _emplacements(bool wide) {
     final tower = run.towers[map.selectedPad];
     final hasAimWeapons = run.towers.values.any(
@@ -1771,7 +1811,13 @@ class _DispatchScreenState extends State<DispatchScreen>
                       : consoleText,
                 ),
               ),
-              if (tower.upgradeCost case final cost?
+              if (tower.refitting)
+                ConsoleLabel(
+                  _refitStatus(tower).toUpperCase(),
+                  color: consoleAccent,
+                  size: 10,
+                )
+              else if (tower.upgradeCost case final cost?
                   when !tower.assembling && !tower.recovering)
                 _OrderLink(
                   'Upgrade · $cost',
@@ -1904,6 +1950,8 @@ class _DispatchScreenState extends State<DispatchScreen>
         ? 'GUN ${unit.demolitionTarget!.pad + 1}'
         : run.huntsTrain(unit)
         ? 'TRAIN'
+        : unit.scouting && !run.docked
+        ? 'SCOUTING'
         : run.mission.to.toUpperCase();
     final contactStatus = switch (unit) {
       Bogey(disabled: true) => 'DRIVE OUT',

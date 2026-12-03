@@ -163,6 +163,7 @@ enum Cue {
   jam,
   flood,
   intercept,
+  rearStrafe,
   trainHit,
   trainCritical,
   gunHit,
@@ -603,7 +604,7 @@ class Bogey {
     this.railCutoff = false,
     this.interceptAfter,
     this.paysSalvage = true,
-    this.rearRailDistance,
+    this.rearPursuit = false,
     double? hull,
   }) : _route = path ?? approaches[lane.index],
        maxHp = hull ?? type.hp,
@@ -613,8 +614,8 @@ class Bogey {
   final Contact type;
   final double? interceptAfter;
   final bool paysSalvage;
-  double? rearRailDistance;
-  bool get rearPursuit => rearRailDistance != null;
+  final bool rearPursuit;
+  bool get scouting => rearPursuit && (_flight?.scoutRemaining ?? 1) > 0;
   RailStock? get railStock => type.railStock;
   bool get onRails => railStock != null;
   bool railAttackingTrain = false;
@@ -651,7 +652,8 @@ class Bogey {
   double pursuitHeading = 0;
   _InterceptorFlight? _flight;
   bool get evading => (_flight?.evasionRemaining ?? 0) > 0;
-  bool get fliesAttackPass => type == Contact.interceptor && !rearPursuit;
+  bool get strafing => _flight?.burst != null;
+  bool get fliesAttackPass => type == Contact.interceptor || rearPursuit;
   double get attackWindup => type == Contact.demolition
       ? Operation.demolitionWindup
       : fliesAttackPass
@@ -670,7 +672,19 @@ class Bogey {
     return point == null ? route.sample(progress) : (point, pursuitHeading);
   }
 
-  Offset get at => pursuit ?? route._pointAt(progress);
+  (RailPath, double, Offset)? _trackPosition;
+
+  Offset get at {
+    if (pursuit case final position?) return position;
+    final path = route;
+    final cached = _trackPosition;
+    if (cached != null && identical(cached.$1, path) && cached.$2 == progress) {
+      return cached.$3;
+    }
+    final position = path._pointAt(progress);
+    _trackPosition = (path, progress, position);
+    return position;
+  }
 
   // Towers and rail guns can query the same consist several times in one tick.
   // The route can also change at a turnout without the train advancing.
@@ -698,6 +712,35 @@ class Bogey {
     }
   }
 
+  double _sweptBodyEntry(Offset start, Offset end, Rect sweep) {
+    final engine = at;
+    final stock = railStock;
+    if (stock == null || stock.carOffsets.isEmpty) {
+      return _mayReachBody(sweep, engine, type.radius)
+          ? _flightEntry(start, end, engine, type.radius)
+          : double.infinity;
+    }
+    // Cars cannot be farther from the engine than their distance along the rail.
+    final reach = math.max(
+      type.radius,
+      stock.carOffsets.last + stock.carRadius,
+    );
+    if (pursuit == null && !_mayReachBody(sweep, engine, reach)) {
+      return double.infinity;
+    }
+    var entry = _mayReachBody(sweep, engine, type.radius)
+        ? _flightEntry(start, end, engine, type.radius)
+        : double.infinity;
+    for (final center in _railCenters(stock)) {
+      if (!_mayReachBody(sweep, center, stock.carRadius)) continue;
+      entry = math.min(
+        entry,
+        _flightEntry(start, end, center, stock.carRadius),
+      );
+    }
+    return entry;
+  }
+
   Offset hitPointFrom(Offset source, {double advance = 0}) {
     var point = at;
     if (railStock case final stock?) {
@@ -719,8 +762,8 @@ class Bogey {
   }
 
   double get distanceToGate => route.total - progress - (railStock?.nose ?? 0);
-  String get fieldNote => rearPursuit && type == Contact.scout
-      ? 'Light escort. Chases and fires on the last wagon.'
+  String get fieldNote => rearPursuit
+      ? 'Scouts its entry area, can strafe a nearby gun, then hunts the rear coach.'
       : type.fieldNote;
 }
 
@@ -732,6 +775,9 @@ class Tower {
   double charge = 0;
   double setupRemaining;
   double recoveryRemaining = 0;
+  double _refitRemaining = 0;
+  double get refitRemaining => _refitRemaining;
+  bool get refitting => _refitRemaining > 0;
   Bogey? lock;
   double lockFor = 0;
   bool get assembling => setupRemaining > 0;
@@ -784,9 +830,11 @@ class Tower {
       math.atan2(math.sin(radians), math.cos(radians));
 
   static const maxLevel = 4;
+  static const _refitDurations = [10.0, 15.0, 20.0];
   int level = 1;
   int invested = 0;
   int? get upgradeCost => switch (level) {
+    _ when refitting => null,
     1 => (kind.cost * .8).ceil(),
     2 => (kind.cost * 1.2).ceil(),
     3 => (kind.cost * 1.5).ceil(),
@@ -884,6 +932,7 @@ class Signal {
     Cue.mortarImpact || Cue.rocketImpact => .68,
     Cue.arcLink => .32,
     Cue.tetherLatch || Cue.screenHit || Cue.repairLink || Cue.ramSurge => .45,
+    Cue.rearStrafe => .13,
     Cue.railFire => .40,
     Cue.railCrash => .85,
     Cue.hit => heavy ? .40 : .17,
@@ -962,7 +1011,9 @@ class Operation {
       .where(
         (enemy) =>
             enemy.alive &&
-            (enemy.pursuit != null || enemy.onRails && huntsTrain(enemy)),
+            (enemy.rearPursuit
+                ? huntsTrain(enemy)
+                : enemy.pursuit != null || enemy.onRails && huntsTrain(enemy)),
       )
       .length;
   static const coachOffsets = [25.5, 49.5];
@@ -1025,7 +1076,11 @@ class Operation {
     }
     if (phase != Phase.running || paused) return false;
     final point = mission.facilityPoint!;
-    if ((point - train.$1).distanceSquared > 245 * 245) return false;
+    final canPowerFromBerth =
+        docked && mission.facility == Facility.requiredScan;
+    if (!canPowerFromBerth && (point - train.$1).distanceSquared > 245 * 245) {
+      return false;
+    }
     return mission.facility == Facility.load
         ? !loadedSupplies && loadingRemaining == 0
         : !relayOnline && weaponsOnline;
@@ -1138,12 +1193,13 @@ class Operation {
       : math.max(0, mission.waves[raidIndex!].at - distance);
   bool huntsTrain(Bogey unit) =>
       !docked &&
-      (unit.rearPursuit ||
-          unit.type == Contact.interceptor ||
-          unit.onRails &&
-              !unit.railCutoff &&
-              (_railTrainCenter(unit.route) ?? double.negativeInfinity) >=
-                  unit.progress);
+      (unit.rearPursuit
+          ? !unit.scouting && unit.demolitionTarget == null
+          : unit.type == Contact.interceptor ||
+                unit.onRails &&
+                    !unit.railCutoff &&
+                    (_railTrainCenter(unit.route) ?? double.negativeInfinity) >=
+                        unit.progress);
   ({Bogey contact, double seconds})? get imminentBreach {
     if (phase != Phase.running) return null;
     ({Bogey contact, double seconds})? closest;
@@ -1151,7 +1207,8 @@ class Operation {
     for (final contact in contacts) {
       if (!contact.alive || contact.demolitionTarget != null) continue;
       if (contact.onRails && !contact.railCutoff && !docked) continue;
-      if (!contact.onRails &&
+      if (!docked &&
+          !contact.onRails &&
           (huntsTrain(contact) || contact.pursuit != null)) {
         continue;
       }
@@ -1159,7 +1216,10 @@ class Operation {
           contact.type.speed *
           contact.driveFactor *
           (!contact.onRails && isFlooded(contact) ? .29 : 1);
-      final seconds = math.max(0.0, contact.distanceToGate) / pace;
+      final remaining = contact.pursuit == null
+          ? contact.distanceToGate
+          : (mission.exit - contact.at).distance - 15;
+      final seconds = math.max(0.0, remaining) / pace;
       if (seconds > limit) continue;
       closest = (contact: contact, seconds: seconds);
       limit = seconds;
@@ -1252,10 +1312,12 @@ class Operation {
     }
     salvage -= cost;
     tower.invested += cost;
-    tower.level++;
+    tower._refitRemaining = Tower._refitDurations[tower.level - 1];
     _notify(
-      '${tower.kind.label} upgraded to Mk ${tower.level}',
-      Cue.upgrade,
+      phase == Phase.staging
+          ? 'Mk ${tower.level + 1} refit queued for dispatch'
+          : 'Refitting ${tower.kind.label} to Mk ${tower.level + 1}',
+      null,
       tower.at,
     );
     return true;
@@ -1265,6 +1327,7 @@ class Operation {
     if (terminal || paused) return;
     final tower = towers[pad];
     if (tower == null || tower.recovering || tower.assembling) return;
+    tower._refitRemaining = 0;
     if (mission.usesSectorRaids && phase == Phase.running) {
       tower.recoveryRemaining = recoveryDuration;
       tower.lock = null;
@@ -1458,7 +1521,7 @@ class Operation {
           );
           if (first) {
             _notify(
-              'Rear column inbound · defend the cleared line',
+              'Rear scouts inbound · cover the rear',
               Cue.intercept,
               arrival.entrance.at,
             );
@@ -1561,8 +1624,8 @@ class Operation {
     );
     final spur = RailPath([
       inside(merge + outward * 145 - forward * 52),
-      inside(merge + outward * 60 - forward * 20),
-      merge,
+      inside(merge + outward * 128 + forward * 24),
+      inside(merge + outward * 76 + forward * 104),
     ]);
     return RaidEntrance(lane, spur, spur.total, railDistance: railDistance);
   }
@@ -1575,15 +1638,16 @@ class Operation {
   }) {
     final type = index == 0 ? Contact.interceptor : Contact.scout;
     return Bogey(
-      _id++,
-      source.lane,
-      type,
-      path: source.path,
-      interceptAfter: source.interceptAfter,
-      paysSalvage: paysSalvage,
-      rearRailDistance: source.railDistance!,
-      hull: _contactHull(type, stage),
-    );
+        _id++,
+        source.lane,
+        type,
+        path: source.path,
+        paysSalvage: paysSalvage,
+        rearPursuit: true,
+        hull: _contactHull(type, stage),
+      )
+      ..pursuit = source.at
+      ..pursuitHeading = source.path.sample(0).$2;
   }
 
   Bogey _contact(
@@ -1628,7 +1692,11 @@ class Operation {
       if (enemy.onRails) continue;
       if (enemy.type == Contact.tender) _repairAlly(enemy, dt);
       if (enemy.pursuit != null) {
-        _intercept(enemy, dt);
+        if (enemy.rearPursuit) {
+          _flyRearScout(enemy, dt);
+        } else {
+          _flyInterceptor(enemy, dt);
+        }
         continue;
       }
       if (enemy.type == Contact.demolition && _attackGun(enemy, dt)) continue;
@@ -1640,21 +1708,17 @@ class Operation {
       final previousProgress = enemy.progress;
       enemy.progress += stride;
       enemy.motionSpeed = dt > 0 ? stride / dt : 0;
-      if ((huntsTrain(enemy) || enemy.rearPursuit) &&
+      if (huntsTrain(enemy) &&
           enemy.progress >=
               (enemy.interceptAfter ??
                   enemy.route.lengths[mission.interceptNode])) {
         enemy.pursuit = enemy.at;
-        enemy.pursuitHeading = enemy.route
-            .sample(enemy.fliesAttackPass ? previousProgress : enemy.progress)
-            .$2;
-        if (!enemy.rearPursuit) {
-          _notify(
-            'Interceptor broke off · defend the train',
-            Cue.intercept,
-            enemy.at,
-          );
-        }
+        enemy.pursuitHeading = enemy.route.sample(previousProgress).$2;
+        _notify(
+          'Interceptor broke off · defend the train',
+          Cue.intercept,
+          enemy.at,
+        );
       } else if (enemy.progress >= enemy.route.total) {
         _breachGate(enemy);
       }
@@ -1698,7 +1762,7 @@ class Operation {
     return true;
   }
 
-  bool _hitPad(Tower tower, int damage, Offset source) {
+  bool _hitPad(Tower tower, int damage, Offset source, {bool tracer = true}) {
     tower.hull = math.max(0, tower.hull - damage);
     final destroyed = tower.hull == 0;
     if (destroyed) towers.remove(tower.pad);
@@ -1709,11 +1773,23 @@ class Operation {
       null,
       tower.at,
     );
-    _emit(Cue.gunHit, tower.at, from: source, heavy: destroyed, value: -damage);
+    _emit(
+      Cue.gunHit,
+      tower.at,
+      from: tracer ? source : null,
+      heavy: destroyed,
+      value: -damage,
+    );
     return destroyed;
   }
 
-  void _hitTrain(int damage, int coach, Offset source, {double slowFor = .55}) {
+  void _hitTrain(
+    int damage,
+    int coach,
+    Offset source, {
+    double slowFor = .55,
+    bool tracer = true,
+  }) {
     final wasCritical = hullCondition(trainHull) == HullCondition.critical;
     final lost = math.min(trainHull, damage);
     trainHull -= lost;
@@ -1723,7 +1799,7 @@ class Operation {
     _emit(
       Cue.trainHit,
       coachPose(coach).$1,
-      from: source,
+      from: tracer ? source : null,
       heavy: true,
       value: -lost,
       coachIndex: coach,
@@ -1753,69 +1829,19 @@ class Operation {
     );
   }
 
-  void _intercept(Bogey enemy, double dt) {
-    if (enemy.fliesAttackPass) {
-      _flyInterceptor(enemy, dt);
-      return;
-    }
-    final target = pursuitTarget(enemy);
-    const attackRange = 155.0;
-    // Track followers need room to finish the original close-range windup.
-    final openingRange = enemy.windup == 0 ? attackRange * .82 : attackRange;
-    final delta = target - enemy.at;
-    final targetRail = docked ? track.total : distance - coachOffsets.last;
-    final rearRail = enemy.rearRailDistance;
-    final railGap = rearRail == null
-        ? 0.0
-        : math.max(0.0, targetRail - rearRail);
-    final range = math.max(delta.distance, railGap);
-    enemy.reload = math.max(0, enemy.reload - dt);
-    if (delta.distanceSquared > .0001) {
-      enemy.pursuitHeading = delta.direction;
-    }
-    if (docked) {
-      enemy.windup = 0;
-      if (range <= 15) {
-        _breachGate(enemy);
-        return;
-      }
-    } else if (range <= openingRange && enemy.reload == 0) {
-      enemy.windup += dt;
-      if (enemy.windup >= prefire) {
-        final rearDamage = enemy.type == Contact.scout ? 3 : 8;
-        final damage = enemy.disabled ? (rearDamage / 2).ceil() : rearDamage;
-        _hitTrain(damage, 1, enemy.at);
-        enemy.windup = 0;
-        enemy.reload = mission == saltland
-            ? (enemy.disabled ? 5.6 : 3.7)
-            : (enemy.disabled ? 15.0 : 11.0);
-      }
-      return;
-    } else {
-      enemy.windup = 0;
-    }
-    if (range <= .01) return;
-    final pace = enemy.type.speed * enemy.driveFactor;
-    final approachDistance = docked
-        ? range
-        : math.max(0.0, range - attackRange * .76);
-    if (rearRail != null) {
-      // Long-range pursuit stays on the cleared line, including its curves.
-      final stride = dt * pace * (railGap > 350 ? 1.65 : 1);
-      final next = rearRail + math.min(approachDistance, stride);
-      final (at, heading) = track.sample(next);
-      enemy.rearRailDistance = next;
-      enemy.motionSpeed = dt > 0 ? (next - rearRail) / dt : 0;
-      enemy.pursuit = at;
-      enemy.pursuitHeading = heading;
-    } else {
-      final stride = math.min(approachDistance, dt * pace);
-      enemy.motionSpeed = dt > 0 ? stride / dt : 0;
-      enemy.pursuit = enemy.at + delta / range * stride;
-    }
-  }
-
   void _tower(Tower tower, double dt) {
+    if (tower.refitting) {
+      tower._refitRemaining -= dt;
+      if (tower._refitRemaining <= 1e-8) {
+        tower._refitRemaining = 0;
+        tower.level++;
+        _notify(
+          '${tower.kind.label} upgraded to Mk ${tower.level}',
+          Cue.upgrade,
+          tower.at,
+        );
+      }
+    }
     final wasAssembling = tower.assembling;
     tower.setupRemaining = math.max(0, tower.setupRemaining - dt);
     if (wasAssembling && !tower.assembling) _emit(Cue.mountReady, tower.at);
@@ -2032,6 +2058,8 @@ class Operation {
       final threat =
           tower.kind == Gun.arc && (isJamming(enemy) || isScreening(enemy))
           ? -10.0
+          : enemy.scouting && enemy.demolitionTarget == null && !docked
+          ? 220 + (enemy.at - tower.at).distance
           : enemy.pursuit != null && !docked
           ? 34 + (enemy.at - trainTarget).distance * .68
           : enemy.distanceToGate - armorPreference;

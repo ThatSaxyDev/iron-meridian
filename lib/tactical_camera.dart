@@ -46,7 +46,11 @@ extension TacticalChart on ConsoleMap {
       if (unit.demolitionTarget case final target?) {
         yield TacticalAlert(
           target.at,
-          unit.onRails ? 'Rail battery aiming' : 'Gun targeted',
+          unit.onRails
+              ? 'Rail battery aiming'
+              : unit.rearPursuit
+              ? 'Rear scout aiming'
+              : 'Gun targeted',
           rear: unit.onRails,
         );
       } else if (unit.railAttackingTrain) {
@@ -99,9 +103,12 @@ extension TacticalChart on ConsoleMap {
       if (!unit.alive || !unit.rearPursuit) continue;
       yield TacticalAlert(
         unit.at,
-        'Rear pursuit',
+        run.docked
+            ? 'Rear scout → terminal'
+            : unit.scouting
+            ? 'Rear patrol'
+            : 'Rear pursuit',
         rear: true,
-        approach: unit.route,
       );
     }
     for (final unit in run.contacts) {
@@ -152,15 +159,22 @@ extension TacticalChart on ConsoleMap {
     return nearest;
   }
 
-  bool trainAt(Offset at) {
-    final radius = 23 / magnification;
+  double trainHitDistance(Offset at, {required bool touch}) {
     final marker = run.visibleTrainMarker;
-    if (marker == null) return false;
-    if ((marker - at).distance < radius) return true;
-    return Operation.coachOffsets.indexed.any(
-      (coach) =>
-          run.distance - coach.$2 < run.track.total &&
-          (run.coachPose(coach.$1).$1 - at).distance < radius,
-    );
+    if (marker == null) return double.infinity;
+    final inputRadius = (touch ? 23 : 12) / magnification;
+    var nearest = double.infinity;
+    void consider(Offset position, double hullRadius) {
+      final radius = math.max(hullRadius, inputRadius);
+      final distance = (position - at).distanceSquared;
+      if (distance <= radius * radius) nearest = math.min(nearest, distance);
+    }
+
+    if (run.distance < run.track.total) consider(marker, 21);
+    for (final (index, offset) in Operation.coachOffsets.indexed) {
+      if (run.distance - offset >= run.track.total) continue;
+      consider(run.coachPose(index).$1, 14);
+    }
+    return nearest;
   }
 }
