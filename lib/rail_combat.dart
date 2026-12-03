@@ -285,7 +285,7 @@ extension RailEngagement on Operation {
       : stock.reloadTime;
 
   Offset railGunOrigin(Bogey unit) =>
-      unit.route.sample(unit.progress - unit.railStock!.gunOffset).$1;
+      unit.route._pointAt(unit.progress - unit.railStock!.gunOffset);
 
   void _scheduleRailColumns(List<RailColumn> columns, int stage) {
     final next = mission.waves.elementAtOrNull(stage + 1);
@@ -566,15 +566,28 @@ extension RailEngagement on Operation {
     return true;
   }
 
-  bool _railClearShot(Bogey shooter, Offset origin, Offset target) =>
-      !contacts.any((unit) {
-        if (!unit.alive || !unit.onRails || identical(unit, shooter)) {
-          return false;
-        }
-        return unit.bodies.any(
-          (body) => _flightEntry(origin, target, body.$1, body.$2).isFinite,
-        );
-      });
+  bool _railClearShot(Bogey shooter, Offset origin, Offset target) {
+    final shot = Rect.fromPoints(origin, target);
+    bool intersects(Offset center, double radius) {
+      if (center.dx < shot.left - radius ||
+          center.dx > shot.right + radius ||
+          center.dy < shot.top - radius ||
+          center.dy > shot.bottom + radius) {
+        return false;
+      }
+      return _flightEntry(origin, target, center, radius).isFinite;
+    }
+
+    for (final unit in contacts) {
+      final stock = unit.railStock;
+      if (!unit.alive || stock == null || identical(unit, shooter)) continue;
+      if (intersects(unit.at, unit.type.radius)) return false;
+      for (final center in unit._railCenters(stock)) {
+        if (intersects(center, stock.carRadius)) return false;
+      }
+    }
+    return true;
+  }
 
   void _railTrainHit(Bogey unit, int damage, {bool crash = false}) {
     final coach = coachPose(1).$1;

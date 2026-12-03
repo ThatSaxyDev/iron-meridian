@@ -437,32 +437,42 @@ class _DispatchScreenState extends State<DispatchScreen>
     final pan = (pos.dx / math.max(1, map.viewportCenter.dx) - 1) * .40;
     final at = map.toWorld(pos);
     if (!map.field.contains(at)) return;
+    final pad = map.padAt(at, touch: touch);
+    final padDistance = pad == null
+        ? double.infinity
+        : (run.mission.pads[pad] - at).distanceSquared;
+    final control = map.controlAt(at, touch: touch);
+    final nearby = math.min(padDistance, control?.$3 ?? double.infinity);
     if (touch && map.inOverview) {
       final alert = map.alertAt(at);
+      final alertDistance = alert == null
+          ? double.infinity
+          : (alert.at - at).distanceSquared;
       if (map.trainAt(at) &&
-          (alert == null ||
-              (run.train.$1 - at).distance <= (alert.at - at).distance)) {
+          (run.visibleTrainMarker! - at).distanceSquared <=
+              math.min(nearby, alertDistance)) {
         _trainView();
         return;
       }
-      if (alert != null) {
+      if (alert != null && alertDistance < nearby) {
         _visitAlert(alert);
         return;
       }
     }
-    if (map.focusSectorAt(at)) {
-      _camera(() {}, sound: ConsoleSound.select, pan: pan);
-      return;
-    }
-    if (run.mission.switchPoint case final point?
-        when (at - point).distance < math.max(25, 13 / map.magnification)) {
-      _act(run.throwSwitch);
-      return;
-    }
-    if ((run.mission.facilityPoint ?? run.mission.sluice) case final point?
-        when (at - point).distance <
-            math.max(30, (touch ? 21 : 12) / map.magnification)) {
-      _act(run.useFacility);
+    if (control case (final kind, final anchor, final distance)
+        when distance < padDistance) {
+      switch (kind) {
+        case ChartControl.route:
+          _act(run.throwSwitch);
+        case ChartControl.facility:
+          _act(run.useFacility);
+        case ChartControl.sector:
+          _camera(
+            () => map.flyToPoint(anchor),
+            sound: ConsoleSound.select,
+            pan: pan,
+          );
+      }
       return;
     }
     Bogey? closest;
@@ -480,10 +490,8 @@ class _DispatchScreenState extends State<DispatchScreen>
         closest = enemy;
       }
     }
-    final pad = map.padAt(at, touch: touch);
     // Prefer the closer symbol where ships and emplacements are adjacent.
-    if (closest != null &&
-        (pad == null || (run.mission.pads[pad] - at).distanceSquared >= best)) {
+    if (closest != null && best <= padDistance) {
       _act(
         () {
           run.designate(closest);
@@ -519,9 +527,16 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   void _hover(Offset? pos) {
     if (!map.isLoaded || map.magnification <= 0) return;
-    map.hoverPad = pos == null || run.terminal || run.paused
-        ? null
-        : map.padAt(map.toWorld(pos));
+    map.hoverPad = null;
+    if (pos == null || run.terminal || run.paused) return;
+    final at = map.toWorld(pos);
+    final pad = map.padAt(at);
+    final control = map.controlAt(at, touch: false);
+    if (pad != null &&
+        (control == null ||
+            (run.mission.pads[pad] - at).distanceSquared <= control.$3)) {
+      map.hoverPad = pad;
+    }
   }
 
   void _pointerDown(PointerDownEvent event) {

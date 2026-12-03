@@ -27,6 +27,8 @@ const amber = Color(0xffffc56f);
 const arcInk = Color(0xffb7bcff);
 const red = Color(0xffff6857);
 
+enum ChartControl { route, facility, sector }
+
 class ConsoleMap extends FlameGame {
   ConsoleMap(
     this.onFrame, {
@@ -295,14 +297,104 @@ class ConsoleMap extends FlameGame {
     if (_panVelocity.distance < 22) stopPanGlide();
   }
 
-  bool focusSectorAt(Offset at) {
-    if (mission == saltland || zoom > 1.15) return false;
-    final selected = mission.sectors
-        .where((sector) => ((sector.$2 - at) * magnification).distance < 34)
-        .firstOrNull;
-    if (selected == null) return false;
-    flyToPoint(selected.$2);
-    return true;
+  Offset? get _facilityAnchor => mission.facilityPoint ?? mission.sluice;
+  final _controlMarkers = <Offset, Offset>{};
+  double _controlMarkerScale = 0;
+
+  Offset _controlMarker(Offset anchor) {
+    final mag = magnification;
+    if (_controlMarkerScale != mag) {
+      _controlMarkers.clear();
+      _controlMarkerScale = mag;
+    }
+    return _controlMarkers.putIfAbsent(anchor, () {
+      final clearance = math.max(40 / mag, 43.0);
+      final clearanceSquared = clearance * clearance;
+      double room(Offset point) => hardpoints.fold(
+        double.infinity,
+        (nearest, pad) => math.min(nearest, (point - pad).distanceSquared),
+      );
+
+      var best = anchor;
+      var bestRoom = room(anchor);
+      if (bestRoom >= clearanceSquared) return anchor;
+      for (var step = 0; step < 8; step++) {
+        final candidate =
+            anchor +
+            Offset.fromDirection(-math.pi / 2 + step * math.pi / 4, clearance);
+        if (!field.deflate(12 / mag).contains(candidate)) continue;
+        final available = room(candidate);
+        if (available >= clearanceSquared) return candidate;
+        if (available > bestRoom) {
+          best = candidate;
+          bestRoom = available;
+        }
+      }
+      return best;
+    });
+  }
+
+  Offset _sectorPin(Offset anchor) =>
+      anchor -
+      Offset(
+        0,
+        13 *
+            desktopInterfaceScale(Size(canvasSize.x, canvasSize.y)) /
+            magnification,
+      );
+
+  (ChartControl, Offset, double)? controlAt(Offset at, {required bool touch}) {
+    final mag = magnification;
+    (ChartControl, Offset, double)? closest;
+    var best = double.infinity;
+    void consider(
+      ChartControl kind,
+      Offset anchor,
+      Offset marker,
+      double size,
+    ) {
+      final distance = (marker - at).distanceSquared;
+      if (distance >= best || distance > size * size) return;
+      closest = (kind, anchor, distance);
+      best = distance;
+    }
+
+    if (mission.switchPoint case final point? when run.canSwitch) {
+      consider(
+        ChartControl.route,
+        point,
+        _controlMarker(point),
+        math.max(25, (touch ? 24 : 13) / mag),
+      );
+    }
+    if (_facilityAnchor case final point? when run.canUseFacility) {
+      consider(
+        ChartControl.facility,
+        point,
+        _controlMarker(point),
+        math.max(30, (touch ? 24 : 12) / mag),
+      );
+    }
+    if (mission != saltland && inOverview) {
+      for (final (_, anchor) in mission.sectors) {
+        consider(
+          ChartControl.sector,
+          anchor,
+          _controlMarker(_sectorPin(anchor)),
+          (touch ? 24 : 18) / mag,
+        );
+      }
+    }
+    return closest;
+  }
+
+  void _controlLeader(Canvas canvas, Offset anchor, Offset marker, Color ink) {
+    if (anchor == marker) return;
+    final stroke = Paint()
+      ..color = ink.withValues(alpha: .44)
+      ..strokeWidth = 1 / magnification;
+    canvas.drawLine(anchor, marker, stroke);
+    canvas.drawCircle(anchor, 2 / magnification, stroke);
   }
 
   void recenter(Offset center) {
@@ -436,8 +528,11 @@ class ConsoleMap extends FlameGame {
         _floodworks(canvas);
       }
     }
-    if (mission.facilityPoint case final point? when mission.facility != null) {
+    if (mission.facilityPoint case final anchor?
+        when mission.facility != null) {
       final ink = run.canUseFacility ? amber : scopeInk;
+      final point = _controlMarker(anchor);
+      _controlLeader(canvas, anchor, point, ink);
       _signalRing(canvas, point, 22, ink);
       _label(
         canvas,
@@ -480,11 +575,9 @@ class ConsoleMap extends FlameGame {
       );
     }
     for (var i = 0; i < hardpoints.length; i++) {
-      if (detail.contains(hardpoints[i])) _pad(canvas, i);
-    }
-    final prompt = suggestedPad;
-    if (prompt != null && detail.contains(hardpoints[prompt])) {
-      _placementCue(canvas, prompt);
+      if (!run.towers.containsKey(i) && detail.contains(hardpoints[i])) {
+        _pad(canvas, i);
+      }
     }
     for (final contact in run.contacts) {
       if (contact.pursuit != null &&
@@ -494,16 +587,28 @@ class ConsoleMap extends FlameGame {
         _pursuit(canvas, contact);
       }
     }
-    for (final contact in run.contacts) {
-      if (detail.contains(contact.at)) _contact(canvas, contact);
-    }
+
+    // Keep the same depth order for silhouettes and overview markers.
+    final showMarkers = compact && inOverview;
+    _contacts(canvas, detail, airborne: false);
+    if (showMarkers) _contactMarkers(canvas, airborne: false);
     if (detail.contains(run.train.$1) ||
         Operation.coachOffsets.asMap().keys.any(
           (i) => detail.contains(run.coachPose(i).$1),
         )) {
       _train(canvas);
     }
-    if (compact && inOverview) _tacticalMarkers(canvas);
+    if (showMarkers) _trainMarker(canvas);
+    for (final pad in run.towers.keys) {
+      if (detail.contains(hardpoints[pad])) _pad(canvas, pad);
+    }
+    final prompt = suggestedPad;
+    if (prompt != null && detail.contains(hardpoints[prompt])) {
+      _placementCue(canvas, prompt);
+    }
+    _contacts(canvas, detail, airborne: true);
+    if (showMarkers) _contactMarkers(canvas, airborne: true);
+
     for (final shot in run.rounds) {
       if (detail.overlaps(
         Rect.fromPoints(shot.endpoint, shot.origin).inflate(44),
@@ -520,12 +625,22 @@ class ConsoleMap extends FlameGame {
     canvas.restore();
   }
 
-  void _tacticalMarkers(Canvas canvas) {
+  void _contacts(Canvas canvas, Rect visible, {required bool airborne}) {
+    for (final contact in run.contacts) {
+      if ((contact.type == Contact.interceptor) == airborne &&
+          visible.contains(contact.at)) {
+        _contact(canvas, contact);
+      }
+    }
+  }
+
+  void _contactMarkers(Canvas canvas, {required bool airborne}) {
     final scale = 1 / magnification;
     final paint = Paint();
     final marked = <Offset>[];
     for (final unit in run.contacts) {
       if (!unit.alive ||
+          (unit.type == Contact.interceptor) != airborne ||
           marked.any(
             (at) => (at - unit.at).distanceSquared < 100 * scale * scale,
           )) {
@@ -544,6 +659,10 @@ class ConsoleMap extends FlameGame {
               : red,
       );
     }
+  }
+
+  void _trainMarker(Canvas canvas) {
+    final scale = 1 / magnification;
     final at = run.visibleTrainMarker;
     if (at == null) return;
     final (_, heading) = run.berthing ? run.coachPose(1) : run.train;
@@ -853,9 +972,11 @@ class ConsoleMap extends FlameGame {
     final mag = magnification;
     final scale = desktopInterfaceScale(Size(canvasSize.x, canvasSize.y));
     for (final (index, (name, at)) in mission.sectors.indexed) {
-      final pin = at - Offset(0, 13 * scale / mag);
+      final anchor = _sectorPin(at);
+      final pin = _controlMarker(anchor);
       final radius = (_smallOverview ? 4 : 11) * scale / mag;
       final tint = friendly.withValues(alpha: .92);
+      _controlLeader(canvas, anchor, pin, tint);
       canvas.drawCircle(pin, radius, Paint()..color = voidColor);
       canvas.drawCircle(
         pin,
@@ -880,7 +1001,7 @@ class ConsoleMap extends FlameGame {
       _screenTag(
         canvas,
         name,
-        at + Offset(0, 10 * scale / mag),
+        pin + Offset(0, 23 * scale / mag),
         color: tint,
         size: 13,
         center: true,
@@ -889,7 +1010,8 @@ class ConsoleMap extends FlameGame {
   }
 
   void _routeControl(Canvas canvas) {
-    final point = mission.switchPoint!;
+    final anchor = mission.switchPoint!;
+    final point = _controlMarker(anchor);
     final route = run.track;
     final color = run.switchCommitted ? friendly : white;
     canvas.drawPath(
@@ -900,6 +1022,7 @@ class ConsoleMap extends FlameGame {
         ..style = PaintingStyle.stroke,
     );
     final radius = math.max(20.0, 9.0 / magnification);
+    _controlLeader(canvas, anchor, point, color);
     _signalRing(canvas, point, radius, color);
     if (_smallOverview) return;
     _label(
@@ -1156,30 +1279,32 @@ class ConsoleMap extends FlameGame {
         ..style = PaintingStyle.stroke
         ..strokeWidth = flooded ? 1.9 : 1.2,
     );
-    final box = Rect.fromCenter(center: sluice, width: 27, height: 25);
+    final marker = _controlMarker(sluice);
+    _controlLeader(canvas, sluice, marker, water);
+    final box = Rect.fromCenter(center: marker, width: 27, height: 25);
     canvas.drawRect(box, Paint()..color = voidColor);
-    _signalRing(canvas, sluice, 15, water);
+    _signalRing(canvas, marker, 15, water);
     final icon = Paint()
       ..color = water
       ..strokeWidth = 1.8;
     canvas.drawLine(
-      sluice + const Offset(-9, -5),
-      sluice + const Offset(9, -5),
+      marker + const Offset(-9, -5),
+      marker + const Offset(9, -5),
       icon,
     );
     canvas.drawLine(
-      sluice + const Offset(-9, 4),
-      sluice + const Offset(9, 4),
+      marker + const Offset(-9, 4),
+      marker + const Offset(9, 4),
       icon,
     );
     canvas.drawLine(
-      sluice + const Offset(-5, -7),
-      sluice + const Offset(-5, 7),
+      marker + const Offset(-5, -7),
+      marker + const Offset(-5, 7),
       icon,
     );
     canvas.drawLine(
-      sluice + const Offset(5, -7),
-      sluice + const Offset(5, 7),
+      marker + const Offset(5, -7),
+      marker + const Offset(5, 7),
       icon,
     );
     _label(
@@ -1189,7 +1314,7 @@ class ConsoleMap extends FlameGame {
           : run.canFlood
           ? 'OPEN FLOODGATE  G'
           : 'FLOODGATE',
-      sluice + const Offset(0, -27),
+      marker + const Offset(0, -27),
       color: water,
       size: 11,
       center: true,

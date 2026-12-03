@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:iron_freight/campaign_progress.dart';
 import 'package:iron_freight/console_map.dart';
 import 'package:iron_freight/dispatch_audio.dart';
@@ -52,6 +54,109 @@ class _ConsoleTrace extends DispatchAudio {
 }
 
 void main() {
+  testWidgets('map renders the freight below guns and interceptors', (
+    tester,
+  ) async {
+    const crossing = Offset(391, 0);
+    final run = Operation(mission: railYard(pad: crossing));
+    final map = ConsoleMap(() {}, createRun: () => run)
+      ..onGameResize(Vector2(820, 390))
+      ..focusAt(crossing);
+    addTearDown(map.onRemove);
+
+    Future<List<int>> renderAtCrossing() async {
+      final screen = map.origin + crossing * map.magnification;
+      final recorder = ui.PictureRecorder();
+      map.render(ui.Canvas(recorder));
+      final picture = recorder.endRecording();
+      final pixel = await tester.runAsync(() async {
+        final image = await picture.toImage(820, 390);
+        final bytes = (await image.toByteData())!;
+        final index = (screen.dy.floor() * image.width + screen.dx.floor()) * 4;
+        final value = bytes.buffer.asUint8List(index, 4).toList();
+        image.dispose();
+        return value;
+      });
+      picture.dispose();
+      return pixel!;
+    }
+
+    run.distance = crossing.dx;
+    final freight = await renderAtCrossing();
+    run.towers[0] = Tower(0, Gun.repeater, position: crossing);
+    final gunOverFreight = await renderAtCrossing();
+    run.distance = 150;
+    final gun = await renderAtCrossing();
+    expect(gunOverFreight, gun);
+    expect(gunOverFreight, isNot(freight));
+
+    run.towers.clear();
+    run.contacts.add(
+      Bogey(1, Lane.upper, Contact.interceptor)..pursuit = crossing,
+    );
+    final aircraft = await renderAtCrossing();
+    run.distance = crossing.dx;
+    expect(await renderAtCrossing(), aircraft);
+    expect(aircraft, isNot(freight));
+  });
+
+  testWidgets('touch can select a pad and a nearby floodgate separately', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(844, 390);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final audio = _ConsoleTrace();
+    addTearDown(audio.dispose);
+    final mission = campaignMissions.singleWhere((m) => m.id == 'floodworks');
+    final run = Operation(mission: mission)
+      ..dispatch()
+      ..transfer(Power.guns);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: DispatchScreen(createRun: () => run, audio: audio, onMenu: () {}),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    final map = tester
+        .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
+        .game!;
+    final gate = mission.facilityPoint!;
+    final pad = mission.pads[17];
+    map.focusAt(gate);
+    await tester.pump();
+    final padScreen = map.origin + pad * map.magnification;
+    await tester.tapAt(padScreen);
+    await tester.pump();
+    expect(map.selectedPad, 17);
+    expect(run.canUseFacility, isTrue);
+
+    final gateScreen = map.origin + gate * map.magnification;
+    Offset? hit;
+    var best = double.infinity;
+    for (var dx = -56; dx <= 56; dx += 2) {
+      for (var dy = -56; dy <= 56; dy += 2) {
+        final screen = gateScreen + Offset(dx.toDouble(), dy.toDouble());
+        final candidate = map.controlAt(map.toWorld(screen), touch: true);
+        if (candidate?.$1 == ChartControl.facility && candidate!.$3 < best) {
+          hit = screen;
+          best = candidate.$3;
+        }
+      }
+    }
+    expect(hit, isNotNull);
+    expect((hit! - padScreen).distance, greaterThan(35));
+    await tester.tapAt(hit);
+    await tester.pump();
+    expect(run.floodRemaining, greaterThan(0));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.iOS}));
+
   testWidgets('rail battery inspection shows the gun it is aiming at', (
     tester,
   ) async {

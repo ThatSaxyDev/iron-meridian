@@ -60,13 +60,7 @@ void _railEngine(Canvas canvas, Contact kind, Color ink) {
   }
 }
 
-void _railCar(
-  Canvas canvas,
-  RailStock stock,
-  int index,
-  Color ink,
-  double turret,
-) {
+void _railCarBody(Canvas canvas, RailStock stock, int index, Color ink) {
   final cargo = stock == RailStock.battery && index == 1;
   final half = stock == RailStock.pursuit ? 11.0 : 6.6;
   _radarOutline(
@@ -79,9 +73,10 @@ void _railCar(
     for (final y in [-3.8, 1.2]) {
       _steelRect(canvas, _railEdge, -4.2, y, 8.4, 2.4);
     }
-    return;
   }
-  canvas.rotate(turret);
+}
+
+void _railTurret(Canvas canvas, RailStock stock, Color ink) {
   canvas.drawCircle(Offset.zero, 4.7, Paint()..color = _railPlate);
   _steelRect(
     canvas,
@@ -93,6 +88,11 @@ void _railCar(
   );
   _steelRect(canvas, ink, -1, -2.6, 3, 5.2);
 }
+
+// Stock artwork has only two live states. Wreck colors fade continuously.
+final _railEnginePictures = <(Contact, Color), ui.Picture>{};
+final _railCarPictures = <(RailStock, int, Color), ui.Picture>{};
+final _railTurretPictures = <(RailStock, Color), ui.Picture>{};
 
 extension RailChart on ConsoleMap {
   void _drawRailConsist(
@@ -108,30 +108,56 @@ extension RailChart on ConsoleMap {
     canvas.save();
     canvas.translate(at.dx, at.dy);
     canvas.rotate(heading);
-    _railEngine(canvas, kind, ink);
+    final live = ink == _railInk || ink == amber;
+    if (live) {
+      canvas.drawPicture(
+        _railEnginePictures.putIfAbsent((
+          kind,
+          ink,
+        ), () => _machinePicture((canvas) => _railEngine(canvas, kind, ink))),
+      );
+    } else {
+      _railEngine(canvas, kind, ink);
+    }
     canvas.restore();
     var coupling = at - _bearing(heading) * 11;
+    final couplingInk = Paint()
+      ..color = _railEdge.withValues(alpha: ink.a)
+      ..strokeWidth = 1.45;
     for (final (index, offset) in stock.carOffsets.indexed) {
       final (car, yaw) = route.sample(progress - offset);
       final half = stock == RailStock.pursuit ? 10.0 : 7.0;
-      canvas.drawLine(
-        coupling,
-        car + _bearing(yaw) * half,
-        Paint()
-          ..color = _railEdge.withValues(alpha: ink.a)
-          ..strokeWidth = 1.45,
-      );
+      canvas.drawLine(coupling, car + _bearing(yaw) * half, couplingInk);
       coupling = car - _bearing(yaw) * half;
       canvas.save();
       canvas.translate(car.dx, car.dy);
       canvas.rotate(yaw);
-      _railCar(
-        canvas,
-        stock,
-        index,
-        ink,
-        aim == null ? 0 : (aim - car).direction - yaw,
-      );
+      if (live) {
+        canvas.drawPicture(
+          _railCarPictures.putIfAbsent(
+            (stock, index, ink),
+            () => _machinePicture(
+              (canvas) => _railCarBody(canvas, stock, index, ink),
+            ),
+          ),
+        );
+      } else {
+        _railCarBody(canvas, stock, index, ink);
+      }
+      if (stock != RailStock.battery || index != 1) {
+        if (aim != null) canvas.rotate((aim - car).direction - yaw);
+        if (live) {
+          canvas.drawPicture(
+            _railTurretPictures.putIfAbsent(
+              (stock, ink),
+              () =>
+                  _machinePicture((canvas) => _railTurret(canvas, stock, ink)),
+            ),
+          );
+        } else {
+          _railTurret(canvas, stock, ink);
+        }
+      }
       canvas.restore();
     }
   }

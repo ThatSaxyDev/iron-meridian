@@ -78,6 +78,38 @@ void advance(Operation run, double time) {
 }
 
 void main() {
+  test('carriage positions follow progress and route changes', () {
+    final mission = railYard(fork: true);
+    var track = mission.track;
+    final unit = Bogey(
+      1,
+      Lane.upper,
+      Contact.railBattery,
+      path: track,
+      railRoute: () => track,
+    )..progress = 420;
+    final offset = RailStock.battery.carOffsets.last;
+
+    Offset lastCar() => unit.bodies.last.$1;
+    final first = lastCar();
+    expect(first, track.sample(unit.progress - offset).$1);
+    expect(unit.hitPointFrom(first), first);
+    expect(
+      unit.hitPointFrom(first, advance: 15),
+      track.sample(unit.progress - offset + 15).$1,
+    );
+
+    track = mission.bypass!;
+    final switched = lastCar();
+    expect(switched, isNot(first));
+    expect(switched, track.sample(unit.progress - offset).$1);
+    expect(unit.hitPointFrom(switched), switched);
+
+    unit.progress += 30;
+    expect(lastCar(), isNot(switched));
+    expect(lastCar(), track.sample(unit.progress - offset).$1);
+  });
+
   test('a surviving Aster pursuit gun can rearm and hit twice', () {
     final finale = campaignMissions.singleWhere(
       (mission) => mission.id == 'aster-station',

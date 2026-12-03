@@ -353,17 +353,28 @@ class RailPath {
     return low;
   }
 
+  double _segmentFraction(int segment, double distance) =>
+      (math.min(distance, total) - _distances[segment - 1]) /
+      (_distances[segment] - _distances[segment - 1]);
+
+  Offset _pointAt(double distance) {
+    if (distance >= total) return points.last;
+    final i = _segment(distance);
+    final start = _drawingPoints[i - 1];
+    return start + (_drawingPoints[i] - start) * _segmentFraction(i, distance);
+  }
+
+  late final _tangents = List.generate(_drawingPoints.length, _tangent);
+
   (Offset, double) sample(double distance) {
     final i = _segment(distance);
     final start = _drawingPoints[i - 1];
     final delta = _drawingPoints[i] - start;
     // Negative offsets place coaches on the straight approach to the depot.
-    final t =
-        (math.min(distance, total) - _distances[i - 1]) /
-        (_distances[i] - _distances[i - 1]);
+    final t = _segmentFraction(i, distance);
     final at = distance >= total ? points.last : start + delta * t;
     final heading = _curved
-        ? Offset.lerp(_tangent(i - 1), _tangent(i), t.clamp(0, 1))!
+        ? Offset.lerp(_tangents[i - 1], _tangents[i], t.clamp(0, 1))!
         : delta;
     return (at, math.atan2(heading.dy, heading.dx));
   }
@@ -659,30 +670,52 @@ class Bogey {
     return point == null ? route.sample(progress) : (point, pursuitHeading);
   }
 
-  Offset get at => pose.$1;
+  Offset get at => pursuit ?? route._pointAt(progress);
+
+  // Towers and rail guns can query the same consist several times in one tick.
+  // The route can also change at a turnout without the train advancing.
+  (RailPath, double, List<Offset>)? _bodyCache;
+
+  List<Offset> _railCenters(RailStock stock) {
+    final path = route;
+    final cached = _bodyCache;
+    if (cached != null && identical(cached.$1, path) && cached.$2 == progress) {
+      return cached.$3;
+    }
+    final centers = [
+      for (final offset in stock.carOffsets) path._pointAt(progress - offset),
+    ];
+    _bodyCache = (path, progress, centers);
+    return centers;
+  }
+
   Iterable<(Offset, double)> get bodies sync* {
     yield (at, type.radius);
     if (railStock case final stock?) {
-      for (final offset in stock.carOffsets) {
-        yield (route.sample(progress - offset).$1, stock.carRadius);
+      for (final center in _railCenters(stock)) {
+        yield (center, stock.carRadius);
       }
     }
   }
 
   Offset hitPointFrom(Offset source, {double advance = 0}) {
+    var point = at;
     if (railStock case final stock?) {
-      var distance = (at - source).distanceSquared;
+      var distance = (point - source).distanceSquared;
       var closest = progress;
-      for (final offset in stock.carOffsets) {
-        final candidate =
-            (route.sample(progress - offset).$1 - source).distanceSquared;
+      final centers = _railCenters(stock);
+      for (var i = 0; i < centers.length; i++) {
+        final candidate = (centers[i] - source).distanceSquared;
         if (candidate >= distance) continue;
+        point = centers[i];
         distance = candidate;
-        closest = progress - offset;
+        closest = progress - stock.carOffsets[i];
       }
-      return route.sample(closest + advance).$1;
+      if (advance != 0 || pursuit != null) {
+        return route._pointAt(closest + advance);
+      }
     }
-    return at;
+    return point;
   }
 
   double get distanceToGate => route.total - progress - (railStock?.nose ?? 0);
