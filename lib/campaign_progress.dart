@@ -22,12 +22,15 @@ const _regions = [
 const serviceStations = {
   'Ravine Exchange',
   'Mason Depot',
-  'Aster Approach',
+  'Signal Divide',
   'Winter Port',
   'Meridian Quay',
   'Delta Exchange',
   'Aster Outer Junction',
 };
+
+// Preserve the repair history of journeys that used the retired stop.
+const _legacyServiceStation = 'Aster Approach';
 
 class CampaignProgress {
   const CampaignProgress._(
@@ -60,6 +63,24 @@ class CampaignProgress {
       !complete &&
       serviceStations.contains(station) &&
       !serviced.contains(station);
+  ({String station, int legs})? get nextService {
+    var origin = station;
+    var legs = 0;
+    while (origin != destinationStation) {
+      final next = legs == 0
+          ? mission
+          : operations.values.firstWhere(
+              (operation) => operation.from == origin,
+            );
+      origin = next.to;
+      legs++;
+      if (serviceStations.contains(origin)) {
+        return (station: origin, legs: legs);
+      }
+    }
+    return null;
+  }
+
   bool get canRepair =>
       atService && hull < maxTrainHull && supplies >= _repairCost;
   String? get repairHint {
@@ -209,7 +230,7 @@ class CampaignProgress {
       final repaired = <String>{};
       for (final id in service) {
         if (id is! String ||
-            !serviceStations.contains(id) ||
+            (!serviceStations.contains(id) && id != _legacyServiceStation) ||
             !visited.contains(id)) {
           return null;
         }

@@ -160,7 +160,7 @@ void main() {
       final mobile = ThemeData().platform == TargetPlatform.iOS;
       tester.view.physicalSize = mobile
           ? const Size(844, 390)
-          : const Size(1200, 700);
+          : const Size(1920, 1080);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -184,6 +184,28 @@ void main() {
       final game = tester
           .widget<GameWidget<ConsoleMap>>(find.byType(GameWidget<ConsoleMap>))
           .game!;
+      Offset weapon(Gun gun) =>
+          tester.getCenter(find.byKey(ValueKey('weapon-slot-${gun.name}')));
+      for (final group in [
+        [Gun.repeater, Gun.flechette, Gun.phalanx],
+        [Gun.arc, Gun.tether],
+        [Gun.mortar, Gun.lance, Gun.rocket],
+      ]) {
+        for (var index = 1; index < group.length; index++) {
+          final previous = weapon(group[index - 1]);
+          final current = weapon(group[index]);
+          expect(current.dy, closeTo(previous.dy, .01));
+          expect(current.dx, greaterThan(previous.dx));
+        }
+      }
+      if (!mobile) {
+        expect(weapon(Gun.mortar).dy, closeTo(weapon(Gun.repeater).dy, .01));
+        expect(weapon(Gun.mortar).dx, greaterThan(weapon(Gun.tether).dx));
+        await tester.sendKeyEvent(LogicalKeyboardKey.digit8);
+        await tester.pump();
+        expect(game.buildGun, Gun.phalanx);
+      }
+
       game.run.dispatch();
 
       void expectElapsed(double seconds) {
@@ -220,6 +242,12 @@ void main() {
       await tester.pump();
       expect(speed3, findsNothing);
       expect(game.run.paused, isTrue);
+      await tester.tap(find.text('Restart'));
+      await tester.pump();
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      expect(tester.getSize(cancel).height, mobile ? 44 : greaterThan(65));
+      await tester.tap(cancel);
+      await tester.pump();
       expectElapsed(0);
       await tester.tap(find.text('Resume'));
       await tester.pump();

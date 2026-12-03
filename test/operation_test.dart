@@ -80,6 +80,31 @@ void main() {
     );
   });
 
+  test('all gun types can buy a fourth mark with a small final stat step', () {
+    for (final gun in Gun.values) {
+      final run = Operation(supplies: 1000)..place(0, gun);
+      final tower = run.towers[0]!;
+      expect(run.upgrade(0), isTrue);
+      expect(run.upgrade(0), isTrue);
+      final thirdDamage = tower.damageScale;
+      final fourthCost = (gun.cost * 1.5).ceil();
+      expect(tower.upgradeCost, fourthCost);
+      final balance = run.salvage;
+      expect(run.upgrade(0), isTrue);
+      expect(tower.level, 4);
+      expect(run.salvage, balance - fourthCost);
+      expect(tower.range, closeTo(gun.range * 1.20, .001));
+      expect(tower.damageScale, closeTo(thirdDamage * 1.08, .001));
+      expect(run.upgrade(0), isFalse);
+    }
+    expect(mortarBlastRadius(4), 67);
+    expect(rocketBlastRadius(4), 41.5);
+    expect(
+      Gun.tether.cycle(powered: true, mark: 4),
+      Gun.tether.cycle(powered: true, mark: 3),
+    );
+  });
+
   test('upgrades spend salvage and affect the shot at firing time', () {
     final run = Operation(supplies: 150)
       ..place(0, Gun.repeater)
@@ -106,16 +131,19 @@ void main() {
     expect(fire.mark, 2);
     expect(fire.heading, shot.bearing);
     expect(run.upgrade(0), isTrue);
+    expect(run.upgrade(0), isTrue);
     expect(run.upgrade(0), isFalse);
-    expect(tower.range, closeTo(145 * 1.16, .001));
+    expect(tower.range, closeTo(145 * 1.20, .001));
+    expect(shot.mark, 2);
     step(run, .25);
     expect(target.hp, Contact.armor.hp - 3 * 1.25);
     final impact = run.effects.singleWhere((effect) => effect.cue == Cue.hit);
     expect(impact.gun, Gun.repeater);
+    expect(impact.mark, 2);
     expect(impact.from, tower.at);
-    expect(run.salvage, 60);
+    expect(run.salvage, 15);
     run.recover(0);
-    expect(run.salvage, 60 + tower.resale);
+    expect(run.salvage, 15 + tower.resale);
   });
 
   test(
@@ -362,31 +390,183 @@ void main() {
     expect(run.trainHull, maxTrainHull);
   });
 
-  test(
-    'an interceptor leaves Knife Cut and warns before hitting the train',
-    () {
-      final run = Operation()..dispatch();
-      final hunter = Bogey(100, Lane.upper, Contact.interceptor)
-        ..progress = interceptFork - 1;
-      run.contacts.add(hunter);
-      step(run, .1);
-      expect(hunter.pursuit, isNotNull);
-      expect(run.pursuing, 1);
-      hunter.pursuit = run.trainTarget + const Offset(45, -30);
-      step(run, prefire - .25);
-      expect(hunter.windup, greaterThan(0));
-      expect(run.trainHull, maxTrainHull);
-      step(run, .5);
-      expect(run.trainHull, maxTrainHull - Contact.interceptor.breach);
-      expect(run.integrity, maxGate);
-      final impact = run.effects.singleWhere(
+  test('an interceptor banks off Knife Cut and fires on two moving passes', () {
+    final run = Operation()..dispatch();
+    final hunter = Bogey(
+      100,
+      Lane.upper,
+      Contact.interceptor,
+      interceptAfter: interceptFork,
+    )..progress = interceptFork - 1;
+    final tangent = hunter.pose.$2;
+    run.contacts.add(hunter);
+    const tick = 1 / 90;
+    final shots = <Signal>[];
+    final warnings = <double>[];
+    final bearings = <double>[];
+    var travelledAfterFirst = 0.0;
+    var firstHeading = tangent;
+    for (var frame = 0; frame < 30 * 90 && shots.length < 2; frame++) {
+      final at = hunter.at;
+      final heading = hunter.pose.$2;
+      final airborne = hunter.pursuit != null;
+      final warning = hunter.windup;
+      run.tick(tick);
+      run.contacts.removeWhere((contact) => !identical(contact, hunter));
+      if (airborne) {
+        final delta = hunter.pose.$2 - heading;
+        expect(
+          math.atan2(math.sin(delta), math.cos(delta)).abs(),
+          lessThanOrEqualTo(1.56 * tick),
+        );
+        expect((hunter.at - at).distance, greaterThan(.49));
+      } else if (hunter.pursuit != null) {
+        firstHeading = hunter.pose.$2;
+      }
+      if (shots.length == 1) travelledAfterFirst += (hunter.at - at).distance;
+      final impacts = run.audioEvents.where(
         (event) => event.cue == Cue.trainHit,
       );
-      expect(impact.from, isNotNull);
-      expect(impact.coachIndex, 0);
-      expect(impact.at.dy, closeTo(run.trainTarget.dy, 1));
+      for (final event in impacts) {
+        shots.add(event);
+        warnings.add(warning);
+        bearings.add(hunter.pose.$2);
+      }
+      run.audioEvents.clear();
+    }
+    expect(firstHeading, closeTo(tangent, .06));
+    expect(shots, hasLength(2));
+    expect(
+      warnings,
+      everyElement(greaterThanOrEqualTo(interceptorWindup - 2 * tick)),
+    );
+    expect(travelledAfterFirst, greaterThan(200));
+    expect(bearings.last, isNot(closeTo(bearings.first, .12)));
+    expect(
+      shots.every((shot) => shot.from != null && shot.coachIndex == 0),
+      isTrue,
+    );
+    expect(run.trainHull, maxTrainHull - 2 * Contact.interceptor.breach);
+    expect(run.integrity, maxGate);
+  });
+
+  test(
+    'a roof repeater protects the train in Drive and fires faster in Weapons',
+    () {
+      (int, double) simulate(Power power) {
+        final run = Operation()
+          ..dispatch()
+          ..distance = 370
+          ..transfer(power);
+        final attacker = Bogey(
+          810,
+          Lane.upper,
+          Contact.railPursuit,
+          path: run.track,
+        )..progress = 285;
+        run.contacts.add(attacker);
+        var shots = 0;
+        for (var i = 0; i < 260; i++) {
+          run.tick(1 / 90);
+          shots += run.audioEvents
+              .where((event) => event.cue == Cue.trainRepeater)
+              .length;
+          run.audioEvents.clear();
+        }
+        expect(attacker.alive, isTrue);
+        expect(attacker.disabled, isFalse);
+        expect(attacker.driveStress, 0);
+        return (shots, attacker.maxHp - attacker.hp);
+      }
+
+      final (driveShots, driveDamage) = simulate(Power.drive);
+      final (weaponsShots, weaponsDamage) = simulate(Power.guns);
+      expect(driveShots, greaterThan(0));
+      expect(weaponsShots, greaterThan(driveShots));
+      expect(driveDamage, greaterThan(0));
+      expect(weaponsDamage, greaterThan(driveDamage));
+      expect(weaponsDamage, lessThan(25));
     },
   );
+
+  test(
+    'roof gun holds its last shot relative to the coach when the target leaves',
+    () {
+      final run = Operation()
+        ..dispatch()
+        ..distance = 230;
+      final (rear, _) = run.coachPose(1);
+      final spot = rear + const Offset(5, -70);
+      final target = Bogey(810, Lane.upper, Contact.interceptor)
+        ..pursuit = spot
+        ..pursuitHeading = .8;
+      run.contacts.add(target);
+      Signal? shot;
+      for (var i = 0; i < 120 && shot == null; i++) {
+        run.tick(1 / 90);
+        shot = run.audioEvents
+            .where((event) => event.cue == Cue.trainRepeater)
+            .firstOrNull;
+      }
+      expect(shot, isNotNull);
+      final (firingPosition, firingCoachHeading) = run.coachPose(1);
+      final relativeBearing = shot!.heading - firingCoachHeading;
+      expect(
+        (shot.at - firingPosition).distance,
+        closeTo(run.trainDefense.muzzleAtRecoil, .0001),
+      );
+
+      run.contacts.clear();
+      run.distance = 640;
+      step(run, .45);
+      final (_, laterCoachHeading) = run.coachPose(1);
+      final resting =
+          run.trainDefense.headingFor(laterCoachHeading) - laterCoachHeading;
+      expect(laterCoachHeading, isNot(closeTo(firingCoachHeading, .025)));
+      expect(resting, closeTo(relativeBearing, .0001));
+      expect(resting.abs(), lessThan(2.8));
+    },
+  );
+
+  test('Interceptors react to an imminent mortar blast before committing', () {
+    Bogey simulate({required bool committed, required bool shell}) {
+      final run = Operation()
+        ..dispatch()
+        ..distance = 340;
+      final start = run.trainTarget + const Offset(120, -110);
+      final heading = (run.trainTarget - start).direction;
+      final attacker = Bogey(1, Lane.upper, Contact.interceptor)
+        ..pursuit = start
+        ..pursuitHeading = heading
+        ..windup = committed ? .8 : 0;
+      run.contacts.add(attacker);
+      if (shell) {
+        final predicted = start + Offset.fromDirection(heading, 24);
+        run.rounds.add(
+          Round(
+            start + const Offset(100, 52),
+            attacker,
+            Gun.mortar,
+            Order.hull,
+            .54,
+            landing: predicted,
+          ),
+        );
+      }
+      step(run, .24);
+      return attacker;
+    }
+
+    final evader = simulate(committed: false, shell: true);
+    final steady = simulate(committed: false, shell: false);
+    final committed = simulate(committed: true, shell: true);
+    expect(evader.evading, isTrue);
+    expect(evader.windup, 0);
+    expect((evader.at - steady.at).distance, greaterThan(1));
+    expect(steady.evading, isFalse);
+    expect(committed.evading, isFalse);
+    expect(committed.windup, greaterThan(.8));
+  });
 
   test('rear pursuit reports a hit on the last wagon', () {
     final run = Operation(mission: switchyard)..dispatch();

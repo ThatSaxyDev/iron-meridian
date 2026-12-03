@@ -164,6 +164,19 @@ extension RailChart on ConsoleMap {
       canvas.drawLine(source, source + delta * charge, tracer..strokeWidth = 2);
       _signalRing(canvas, aim, 18 - 7 * charge, red);
     }
+    if (unit.reload > 0 && stock.reloadTime > 0 && !unit.disabled) {
+      final (gun, heading) = unit.route.sample(unit.progress - stock.gunOffset);
+      final edge = _bearing(heading) * 8;
+      final offset = Offset(-edge.dy, edge.dx) * 1.65;
+      final ready = (1 - unit.reload / run.railReloadTime(stock)).clamp(
+        0.0,
+        1.0,
+      );
+      final from = gun + offset - edge;
+      final paint = Paint()..strokeWidth = 2.2;
+      canvas.drawLine(from, from + edge * 2, paint..color = rule);
+      canvas.drawLine(from, from + edge * (ready * 2), paint..color = amber);
+    }
     final width = stock.nose + 5;
     final start = at + Offset(-width * .5, -unit.type.radius - 7);
     final paint = Paint();

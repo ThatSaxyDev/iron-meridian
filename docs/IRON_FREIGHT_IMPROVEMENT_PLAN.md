@@ -1,6 +1,6 @@
 # Iron Freight improvement plan
 
-Draft for review · 3 December 2026
+Implementation plan · updated 3 December 2026
 
 Strengthen the existing Strategy entry for OpenGame. Keep the 2D rail chart, the moving front, and the choice between traction and weapons power. Spend the visual budget on making the player train, gun behavior, hostile intent, and impact outcomes easier to read.
 
@@ -78,9 +78,22 @@ Keep the schematic aesthetic. At overview, the train silhouette, active combat, 
 | **Flechette Rack** | Three visible channels, with a tight mechanical kick. Keep the channels readable at close zoom and the whole rack recognizable in overview. | Three fine dart trails with separate contact ticks and a readable cone. Keep the Drive grouping distinguishable from Phalanx fire. |
 | **Tether Winch** | Large spool and forked launcher. Show launch, taut hold, and release as distinct poses. | Make the head visible in flight and the cable solid while holding. Emphasize the latch point and show Mk II and III cable slots without obscuring the target. |
 | **Rocket Battery** | Boxy rack with visible tubes. Show the firing slot and a brief backwash at launch. | Layer a bright nose, a short exhaust trail, and a tight impact. At Mk III, leave a compact incendiary patch. Preserve the visible flight path and first-hull collision. |
-| **Phalanx** | Short multi-barrel cluster, broad traverse base, visible spin-up, a sustained firing pose, and a short recalibration sweep. | Draw discrete bright pulses along the swept lane. Group sound and small impact sparks over a burst to keep other cues audible and visible. The pause must read as recalibration. |
+| **Phalanx** | Round six-barrel rotary drum with a ring collar on a broad traverse base. Show spin-up, sustained fire, and recalibration. The Flechette Rack keeps three flat parallel channels. | Draw discrete bright pulses on a straight path from the turning mount. Group sound and small impact sparks over a burst to keep other cues audible and visible. The pause must read as recalibration. |
 
 For each gun, capture the idle outline, prefire cue, first shot, hit, and recovery. Then capture a crowded mixed battery where the gun is identifiable at overview without inspecting its name. Compare the same combat sequence before and after. Give the train and attack warnings priority when effects overlap. Assess sound and motion in a hands-on session as well as from frames.
+
+### Projectile refits for all eight guns
+
+Every shot takes its appearance from the mark installed **at launch**. Preserve each weapon's color family and build the refit cue from both color and size. Visual dimensions are separate from collision and blast geometry.
+
+| Mark | Drawn width or body scale | Color treatment |
+| --- | --- | --- |
+| I | 1.00× | Readable weapon-colored core. |
+| II | 1.20× | Brighter core with a fuller weapon-colored edge. |
+| III | 1.45× | Pale hot center inside a pronounced weapon-colored mantle. |
+| IV | 1.70× | Near-white center and a broad, clearly colored mantle. Keep the identifying hue on the outside. |
+
+Apply the scale to the Repeater and Phalanx tracers, Lance beam, Mortar shell, Arc strike and chain links, Flechette darts, in-flight Tether head, and Rocket body. Keep the three Flechette darts distinct and the Phalanx pulses individually readable. The mortar landing outline and persistent fire footprint follow actual combat geometry. At 3×, compare side-by-side captures of all four marks at overview and close zoom. Size should communicate the refit even in reduced motion or when hues are hard to distinguish.
 
 ## 4. Mk III incendiary artillery
 
@@ -91,20 +104,41 @@ For each gun, capture the idle outline, prefire cue, first shot, hit, and recove
 
 ## 5. Phalanx
 
-Start at **45–50 salvage** as a short-range gun that works in **Drive**. Give it many small hits during a committed burst and a visible recalibration pause. A pad that looks down a straight rail should be a strong position. At a sharp bend the burst can continue firing along the lane after its original target has moved away. New contacts crossing the lane can take hits from subsequent rounds.
+**48 salvage and 130 base range.** Phalanx is a close-defense mount that works in Drive. It traverses with a moving contact and aims ahead based on the contact's motion on the chart. Each round travels straight after release. The mount can pick up a new contact during a burst. It waits for alignment before firing again, and previously fired rounds continue on their own path.
 
-Start with a two-second burst and roughly a one-second recalibration pause. Tune rate and per-round damage together against effective output, with weak performance against heavy armor and no Drive stagger. Keep the **Repeater** the inexpensive, responsive gun that can change targets and apply Drive stagger. Keep the **Flechette Rack** the close-range spread gun. Test a line of rammers, scattered scouts, and a Breaker using the same budget and pad. Phalanx should earn its slot in the straight-lane test. The other guns should retain credible winning use cases.
+Use a **two-second burst and one-second recalibration**. Start with 2.3 damage per light hit and 0.55 against heavy armor, with no Drive stagger. Fire straight pulses every .08 active seconds when aligned. Keep the **Repeater** the cheaper gun with an uninterrupted cycle and a Drive stagger option. Keep the **Flechette Rack** the close-range spread gun. Compare them against a contact crossing the pad, a pursuit column, and an armored Breaker. Measure time on target, missed rounds while changing target, and damage over the whole cycle.
 
 Add it through the existing emplacement, setup, refit, recovery, targeting, power, input, and inspection systems. Reserve **8** as the desktop shortcut if it is free in the actual control map. Check the eighth slot at narrow desktop widths and on the existing touch layout. Keep burst state and visual or audio budgets bounded during large encounters. Decide Mk II and III upgrades once there is evidence that the base gun has a distinct role.
 
-## 6. Delivery and acceptance
+## 6. Mk IV refits
+
+Raise the maximum from Mk III to **Mk IV** for all eight guns. Preserve Mk I–III balance and costs. Mk IV uses a smaller step because it competes with buying another emplacement. These are trial values for playtesting.
+
+- **Cost:** 150% of the gun's original build cost, rounded up. The cost uses the existing salvage and recovery rules.
+- **Damage and range:** 8% more direct damage than that gun's Mk III value. Range rises from 116% to 120% of its base value. Preserve current power gates, rate limits, minimum ranges, and targeting rules.
+- **Role-specific changes:** keep each existing upgrade curve through Mk III. Apply the following limits or increments at Mk IV.
+
+| Gun | Cost of Mk IV | Mk IV behavior in addition to damage and range |
+| --- | ---: | --- |
+| Repeater | 45 | Cycle multiplier goes from 0.86× to 0.83× baseline. |
+| Rail Lance | 90 | Existing target lock, fire interval, and drive-disable behavior. |
+| Mortar | 68 | Blast radius grows from 64 to 67 chart units. The Mk III burn footprint, tick damage, and duration carry forward. |
+| Arc Projector | 60 | Chain reach gains 4 units. Jammer suppression gains 0.3s and shield suppression gains 0.2s. |
+| Flechette Rack | 53 | Three darts. Base spread tightens from 0.081 to 0.075 radians, before the existing Drive adjustment. |
+| Tether Winch | 75 | Holds three contacts. Hold duration gains a small 0.1s. The firing cycle stays at its Mk III value. |
+| Rocket Battery | 120 | Blast radius grows from 40 to 41.5 chart units. The Mk III incendiary patch carries forward. |
+| Phalanx | 72 | Two-second burst and one-second recalibration stay in place. |
+
+Give Mk IV a distinct body cue in the overhead model and inspection projection in addition to the shot treatment. Inspect normal purchase, unaffordable purchase, recovery, max-rank display, and all eight gun entries on desktop and touch. Compare one Mk IV emplacement with an equal-budget mix of lower-marks at a fork and at Aster. Confirm that Mk IV Mortar and Rocket still ignite and that an in-flight Mk III shot retains its own appearance if its gun is upgraded before it lands.
+
+## 7. Delivery and acceptance
 
 | Order | Work | Playable evidence |
 | --- | --- | --- |
 | 1 | Establish repeatable rail-wave measurements and compare the published and local builds. | Recorded loadouts and outcome summaries for Switchyard and Aster, including how many gun trains fire twice. |
 | 2 | Move the repair stop. Trial gun-train cadence, interception recovery, and closing-wave formation in small steps. | Save migration checks, a battered train reaching the moved repair, and a late wave that still produces useful decisions at midfield and the terminal. |
 | 3 | Update train and weapon readability for all existing guns. | Before-and-after captures of every gun plus the same crowded fight at overview and close zoom. |
-| 4 | Add Mk III artillery burn, then trial Phalanx. | Separate damage breakdowns and equal-budget placement comparisons. At least two materially different defensive plans can beat the test encounters. |
+| 4 | Validate incendiary artillery and Phalanx, then trial Mk IV and rank visuals across all eight guns. | Separate damage breakdowns, four-mark visual comparisons, and equal-budget placement trials. At least two materially different defensive plans can beat the test encounters. |
 | 5 | Check the release candidate end to end. | Clean analyzer and tests, Patch browser check, desktop screenshots, and real-input sessions covering launch, training, a campaign leg, a repair, the two rail routes, and the finale. |
 
 In the browser handoff, measure **Play now → usable title → deployment** on a cold visit and again on a warm visit. A short Patch smoke run cannot establish hosted time-to-play or busy-wave performance. OpenGame's performance targets include a playable frame under 10 seconds and a median of at least 45 fps at 1080p. Check busy effects on a representative desktop as well as the development machine. Keep the existing launch and build identities explicit when sharing results. A live update should use the exact build played and receive separate approval before deployment.

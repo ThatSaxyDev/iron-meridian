@@ -7,6 +7,20 @@ Offset _bearing(double yaw) => Offset(math.cos(yaw), math.sin(yaw));
 Offset _muzzleAt(Offset pivot, Gun gun, double heading, int mark) =>
     pivot + _bearing(heading) * _gunMuzzle(gun, mark);
 
+double _shotScale(int mark) => switch (mark) {
+  2 => 1.20,
+  3 => 1.45,
+  4 => 1.70,
+  _ => 1.0,
+};
+
+Color _shotCore(Color ink, int mark) => Color.lerp(ink, white, switch (mark) {
+  2 => .29,
+  3 => .60,
+  4 => .87,
+  _ => .06,
+})!;
+
 void _muzzleFlash(Canvas canvas, Signal event, double fade, bool reduced) {
   if (reduced || event.age >= .13) return;
   final gun = event.gun!;
@@ -18,6 +32,8 @@ void _muzzleFlash(Canvas canvas, Signal event, double fade, bool reduced) {
   canvas.save();
   canvas.translate(at.dx, at.dy);
   canvas.rotate(event.heading);
+  final flashSize = math.sqrt(_shotScale(event.mark));
+  canvas.scale(flashSize);
   if (gun == Gun.flechette) {
     for (final y in [-6.5, 0.0, 6.5]) {
       _plate(canvas, tint.withValues(alpha: fade * .75), [
@@ -76,7 +92,7 @@ void _muzzleFlash(Canvas canvas, Signal event, double fade, bool reduced) {
     ]);
     _steelRect(
       canvas,
-      white.withValues(alpha: fade),
+      _shotCore(tint, event.mark).withValues(alpha: fade),
       -1,
       -.7,
       length * .65,
@@ -87,10 +103,14 @@ void _muzzleFlash(Canvas canvas, Signal event, double fade, bool reduced) {
 }
 
 Color _weaponInk(Gun? gun) => switch (gun) {
+  Gun.repeater => const Color(0xffffba77),
+  Gun.lance => const Color(0xffff9e66),
+  Gun.mortar => const Color(0xffffbf8d),
   Gun.arc => arcInk,
   Gun.flechette => _dartInk,
   Gun.tether => _tetherInk,
   Gun.rocket => _rocketInk,
+  Gun.phalanx => _phalanxInk,
   _ => amber,
 };
 
@@ -105,6 +125,7 @@ void _contactImpact(Canvas canvas, Signal event, double t, bool reduced) {
       : math.atan2(incoming.dy, incoming.dx);
   final axis = _bearing(heading);
   final tint = _weaponInk(event.gun);
+  final size = math.sqrt(_shotScale(event.mark));
   final flash = reduced ? fade * .55 : fade;
   if (event.contact case final Contact kind when event.cue == Cue.kill) {
     canvas.save();
@@ -151,7 +172,7 @@ void _contactImpact(Canvas canvas, Signal event, double t, bool reduced) {
       final hot = event.cue == Cue.kill ? fade : math.pow(fade, 1.5).toDouble();
       paint
         ..color = tint.withValues(alpha: hot * .78)
-        ..strokeWidth = 3.2;
+        ..strokeWidth = 3.2 * size;
       canvas.drawLine(at - axis * 7, at + axis * 9, paint);
       paint
         ..color = white.withValues(alpha: flash * .85)
@@ -167,17 +188,18 @@ void _contactImpact(Canvas canvas, Signal event, double t, bool reduced) {
     case Gun.mortar:
     case Gun.rocket:
       paint.color = tint.withValues(alpha: flash * .65);
-      canvas.drawCircle(at, 2.2, paint);
+      canvas.drawCircle(at, 2.2 * size, paint);
     case Gun.flechette:
     case Gun.tether:
       paint
         ..color = tint.withValues(alpha: fade)
         ..strokeWidth = 1.6;
       canvas.drawLine(at - axis * 5, at + axis * 3, paint);
+    case Gun.phalanx:
     case Gun.repeater:
     case null:
       paint.color = white.withValues(alpha: flash * .85);
-      canvas.drawCircle(at, 1.8, paint);
+      canvas.drawCircle(at, 1.8 * size, paint);
   }
   if (reduced) return;
   final count = event.cue == Cue.kill ? (event.heavy ? 8 : 5) : 3;
@@ -203,11 +225,13 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
           : shot.target.hitPointFrom(origin),
       shot.fraction,
     )!;
-    _drawCable(canvas, origin, tip, .72, taut: shot.fraction > .75);
+    _drawCable(canvas, origin, tip, .88, taut: shot.fraction > .75);
     canvas.save();
     canvas.translate(tip.dx, tip.dy);
     canvas.rotate((tip - origin).direction);
+    canvas.scale(_shotScale(shot.mark));
     _plate(canvas, _tetherInk, [(-6, -2), (0, -2), (5, 0), (0, 2), (-6, 2)]);
+    _steelRect(canvas, _shotCore(_tetherInk, shot.mark), -2, -.5, 5, 1);
     canvas.restore();
     return;
   }
@@ -219,6 +243,8 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
   canvas.save();
   canvas.translate(pos.dx, pos.dy);
   canvas.rotate(shot.course);
+  final size = _shotScale(shot.mark);
+  canvas.scale(math.sqrt(size), size);
   if (shot.gun == Gun.flechette) {
     _plate(canvas, shot.order == Order.drive ? _driveInk : _dartInk, [
       (-8, -1.4),
@@ -227,6 +253,17 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
       (0, 1.4),
       (-8, 1.4),
     ]);
+    _steelRect(
+      canvas,
+      _shotCore(shot.order == Order.drive ? _driveInk : _dartInk, shot.mark),
+      -3,
+      -.45,
+      6,
+      .9,
+    );
+  } else if (shot.gun == Gun.phalanx) {
+    _steelRect(canvas, _phalanxInk.withValues(alpha: .35), -13, -1.3, 14, 2.6);
+    _steelRect(canvas, _shotCore(_phalanxInk, shot.mark), -9, -.55, 10, 1.1);
   } else {
     _plate(canvas, _rocketInk, [
       (-8, -3),
@@ -238,6 +275,7 @@ void _newProjectile(Canvas canvas, Round shot, Offset origin, bool reduced) {
       (-8, 3),
     ]);
     _steelRect(canvas, _edgeSteel, -5, -2, 5, 4);
+    _steelRect(canvas, _shotCore(_rocketInk, shot.mark), 3, -.7, 4, 1.4);
     final tail = reduced ? -14.0 : -18.0 - 3 * math.sin(shot.time * 55);
     _plate(canvas, amber, [(-7, -2), (tail, 0), (-7, 2)]);
   }
@@ -312,6 +350,15 @@ void _rocketBurst(Canvas canvas, Signal event, double t, bool reduced) {
     ..color = amber.withValues(alpha: (1 - t) * .33)
     ..style = PaintingStyle.fill;
   canvas.drawCircle(event.at, 4 + 7 * t, paint);
+  canvas.drawCircle(
+    event.at,
+    4 * (1 - t),
+    paint
+      ..color = _shotCore(
+        _rocketInk,
+        event.mark,
+      ).withValues(alpha: (1 - t) * .9),
+  );
 }
 
 void _mortarDust(
@@ -339,5 +386,36 @@ void _mortarDust(
       ..color = white.withValues(alpha: fade * fade * .55)
       ..style = PaintingStyle.fill;
     canvas.drawCircle(at, 5.5 * fade, paint);
+  }
+}
+
+void _incendiaryGround(Canvas canvas, IncendiaryPatch patch, bool reduced) {
+  final fade = (patch.remaining * 2).clamp(0.0, 1.0);
+  final bounds = Rect.fromCircle(center: patch.at, radius: patch.radius);
+  final paint = Paint();
+  canvas.drawCircle(
+    patch.at,
+    patch.radius,
+    paint..color = const Color(0xff47261b).withValues(alpha: fade * .45),
+  );
+  paint
+    ..color = _rocketInk.withValues(alpha: fade * .55)
+    ..strokeWidth = 1.45
+    ..style = PaintingStyle.stroke;
+  for (var i = 0; i < 6; i++) {
+    canvas.drawArc(bounds, i * math.pi / 3 + .1, .64, false, paint);
+  }
+  paint.style = PaintingStyle.fill;
+  for (var i = 0; i < 10; i++) {
+    final point =
+        patch.at +
+        Offset.fromDirection(i * 2.4, patch.radius * (.2 + i % 4 * .18));
+    final heat = reduced
+        ? .6
+        : .62 + math.sin(patch.remaining * 9 + i * 2) * .29;
+    canvas.drawRect(
+      Rect.fromCenter(center: point, width: 2.6, height: 1.4 + heat),
+      paint..color = amber.withValues(alpha: fade * heat),
+    );
   }
 }

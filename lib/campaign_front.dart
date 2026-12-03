@@ -275,42 +275,20 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
           : const Duration(milliseconds: 165),
       pageBuilder: (context, _, _) => Material(
         type: MaterialType.transparency,
-        child: ConsoleOverlay(
+        child: ConsoleConfirmation(
           label: 'CAMPAIGN CHECKPOINT',
           title: 'Restart campaign?',
-          onDismiss: () => Navigator.of(context).pop(false),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Starting over replaces this save and returns the train to $departureStation.',
-                style: TextStyle(
-                  color: consoleMuted,
-                  fontSize: 15,
-                  height: 1.35,
-                ),
-              ),
-              const SizedBox(height: 17),
-              ConsoleLabel('SAVED AT  ${checkpoint.station.toUpperCase()}'),
-              const SizedBox(height: 5),
-              ConsoleLabel(
-                '${checkpoint.leg} OF $campaignLegCount LEGS CLEARED',
-              ),
-            ],
-          ),
-          actions: [
-            CommandButton(
-              'Keep journey',
-              autofocus: true,
-              primary: true,
-              onPressed: () => Navigator.of(context).pop(false),
-            ),
-            CommandButton(
-              'Start over',
-              quiet: true,
-              onPressed: () => Navigator.of(context).pop(true),
-            ),
+          description:
+              'Starting over replaces this save and returns the train to $departureStation.',
+          details: [
+            'SAVED AT  ${checkpoint.station.toUpperCase()}',
+            '${checkpoint.leg} OF $campaignLegCount LEGS CLEARED',
           ],
+          cancelLabel: 'Keep journey',
+          confirmLabel: 'Start over',
+          onCancel: () => Navigator.of(context).pop(false),
+          onConfirm: () => Navigator.of(context).pop(true),
+          onDismiss: () => Navigator.of(context).pop(false),
         ),
       ),
     );
@@ -585,6 +563,14 @@ class _CampaignAtlasState extends State<CampaignAtlas> {
                         ),
                       ),
                     ],
+                    if (checkpoint.nextService case final service?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Next repair · ${service.station} · ${service.legs} ${service.legs == 1 ? 'leg' : 'legs'}',
+                          style: const TextStyle(color: consoleMuted),
+                        ),
+                      ),
                     if (checkpoint.atService)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),

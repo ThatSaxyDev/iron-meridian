@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'display_scale.dart';
@@ -251,6 +252,81 @@ class ConsoleReading extends StatelessWidget {
   );
 }
 
+class ConsoleConfirmation extends StatelessWidget {
+  const ConsoleConfirmation({
+    super.key,
+    required this.label,
+    required this.title,
+    required this.description,
+    required this.cancelLabel,
+    required this.confirmLabel,
+    required this.onCancel,
+    required this.onConfirm,
+    this.onDismiss,
+    this.details = const [],
+  });
+
+  final String label, title, description, cancelLabel, confirmLabel;
+  final VoidCallback onCancel, onConfirm;
+  final VoidCallback? onDismiss;
+  final List<String> details;
+
+  @override
+  Widget build(BuildContext context) {
+    final platform = Theme.of(context).platform;
+    final mobile =
+        !kIsWeb &&
+        (platform == TargetPlatform.iOS || platform == TargetPlatform.android);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final desktop = !mobile && size.width >= 920 && size.height >= 540;
+        final scale = desktop ? desktopMenuScale(size) : 1.0;
+        return ConsoleOverlay(
+          label: label,
+          title: title,
+          onDismiss: onDismiss,
+          scaleDesktopPanel: desktop,
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                description,
+                style: TextStyle(
+                  color: consoleMuted,
+                  fontSize: 15 * scale,
+                  height: 1.35,
+                ),
+              ),
+              for (final (index, detail) in details.indexed) ...[
+                SizedBox(height: (index == 0 ? 17 : 5) * scale),
+                ConsoleLabel(detail, size: 11 * scale),
+              ],
+            ],
+          ),
+          actions: [
+            CommandButton(
+              cancelLabel,
+              autofocus: true,
+              primary: true,
+              height: 44 * scale,
+              labelSize: 14 * scale,
+              onPressed: onCancel,
+            ),
+            CommandButton(
+              confirmLabel,
+              quiet: true,
+              height: 44 * scale,
+              labelSize: 14 * scale,
+              onPressed: onConfirm,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
 /// The modal state of the chart console. The chart remains the backdrop,
 /// with commands docked along its edge inside the safe area.
 class ConsoleOverlay extends StatelessWidget {
@@ -337,7 +413,7 @@ class ConsoleOverlay extends StatelessWidget {
                                       color: consoleAccent,
                                       size: 11 * scale,
                                     ),
-                                    const SizedBox(height: 8),
+                                    SizedBox(height: 8 * scale),
                                     Semantics(
                                       header: true,
                                       child: Text(
@@ -347,17 +423,17 @@ class ConsoleOverlay extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 13),
+                                    SizedBox(height: 13 * scale),
                                     body,
                                   ],
                                 ),
                               ),
                             ),
                             if (actions.isNotEmpty) ...[
-                              const SizedBox(height: 14),
+                              SizedBox(height: 14 * scale),
                               Wrap(
-                                spacing: 8,
-                                runSpacing: 6,
+                                spacing: 8 * scale,
+                                runSpacing: 6 * scale,
                                 children: actions,
                               ),
                             ],

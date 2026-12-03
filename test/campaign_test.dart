@@ -278,12 +278,17 @@ void main() {
   testWidgets('restart is available mid-campaign and requires confirmation', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1920, 1080);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
     final progress = initialCampaign.finish(
       initialCampaign.open()..phase = Phase.won,
     );
     var current = progress;
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.macOS),
         home: StatefulBuilder(
           builder: (context, setState) => CampaignAtlas(
             progress: current,
@@ -301,9 +306,12 @@ void main() {
     await tester.tap(restart);
     await tester.pumpAndSettle();
     final drawer = find.byKey(const ValueKey('console-overlay-panel'));
-    final chart = find.byKey(const ValueKey('full-screen-campaign-chart'));
     expect(find.byType(Dialog), findsNothing);
-    expect(tester.getRect(drawer).right, tester.getRect(chart).right);
+    expect(tester.getRect(drawer).right, 1920 - 28);
+    final keep = find.widgetWithText(TextButton, 'Keep journey');
+    expect(tester.getSize(keep).height, greaterThan(65));
+    final description = find.textContaining('Starting over replaces this save');
+    expect(tester.widget<Text>(description).style?.fontSize, greaterThan(24));
     expect(find.text('1 OF 18 LEGS CLEARED'), findsOneWidget);
     await tester.tap(find.text('Keep journey'));
     await tester.pumpAndSettle();
@@ -394,6 +402,35 @@ void main() {
     expect(restored.canReplay(aster), isTrue);
     expect(restored.replay(aster).mission, same(aster));
   });
+
+  test(
+    'repair stop moved to Signal Divide and Aster Approach history survives',
+    () {
+      var progress = initialCampaign;
+      final services = <int>[];
+      while (!progress.complete) {
+        final operation = progress.open()..phase = Phase.won;
+        progress = progress.finish(operation);
+        if (serviceStations.contains(progress.station)) {
+          services.add(progress.leg);
+        }
+        if (progress.station == 'Ravine Exchange') {
+          expect(progress.nextService, (station: 'Signal Divide', legs: 2));
+        }
+        if (progress.station == 'Aster Approach') {
+          final old = jsonDecode(progress.encode()) as Map<String, dynamic>;
+          old['serviced'] = ['Aster Approach'];
+          old['hull'] = 71;
+          final restored = CampaignProgress.decode(jsonEncode(old))!;
+          expect(restored.serviced, {'Aster Approach'});
+          expect(restored.hull, 71);
+          expect(restored.atService, isFalse);
+          expect(restored.nextService, (station: 'Winter Port', legs: 1));
+        }
+      }
+      expect(services, [2, 4, 7, 9, 12, 14, 17]);
+    },
+  );
 
   test('each of the eight world routes has 18 connected operations', () {
     final visited = <Mission>{};

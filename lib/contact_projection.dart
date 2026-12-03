@@ -81,6 +81,22 @@ class MachineProjection {
         }
         frame.shell(13, 0, 21, 26, 5, 5, 1);
         frame.shell(27, 0, 20, 6, 8, 6, 2);
+      case Gun.phalanx:
+        frame.shell(-9, 0, 14, 21, 25, 7, 8);
+        frame.shell(-11, 9, 19, 13, 8, 12, 2, electronics: true);
+        frame.drum(-6, 4, 0, 22, 8.5, sides: 12);
+        frame.drum(5, 9, 0, 22, 7.7, sides: 12);
+        frame.drum(24, 28, 0, 22, 7.8, sides: 12);
+        for (var i = 0; i < 6; i++) {
+          final angle = i * math.pi / 3;
+          frame.drum(
+            8,
+            32,
+            4.6 * math.cos(angle),
+            22 + 4.6 * math.sin(angle),
+            1.25,
+          );
+        }
       case Gun.rocket:
         frame.shell(-5, 0, 14, 26, 24, 10, 5);
         for (final y in [-9.0, 9.0]) {
@@ -94,7 +110,10 @@ class MachineProjection {
         frame.shell(-11, side * 13, 13, 12, 6, 5, 2);
       }
     }
-    if (mark == 3) {
+    if (mark == 4) {
+      frame.shell(-10, 0, 6, 24, 28, 4, 7, electronics: true);
+    }
+    if (mark >= 3) {
       switch (gun) {
         case Gun.repeater:
           frame.shell(-8, 11, 18, 18, 8, 8, 2);
@@ -111,6 +130,8 @@ class MachineProjection {
           frame.shell(-7, 0, 24, 14, 25, 5, 3);
         case Gun.tether:
           frame.shell(-12, 0, 25, 8, 10, 7, 3, electronics: true);
+        case Gun.phalanx:
+          frame.shell(-10, 0, 26, 12, 14, 7, 3, electronics: true);
         case Gun.rocket:
           frame.shell(-7, 0, 26, 10, 7, 14, 3, electronics: true);
       }
@@ -225,6 +246,37 @@ class _Face {
 
 class _Shape {
   final faces = <_Face>[];
+
+  void drum(
+    double start,
+    double end,
+    double y,
+    double z,
+    double radius, {
+    int sides = 8,
+  }) {
+    final rear = <_Vertex>[];
+    final front = <_Vertex>[];
+    for (var i = 0; i < sides; i++) {
+      final angle = i * math.pi * 2 / sides;
+      final lateral = y + math.cos(angle) * radius;
+      final vertical = z + math.sin(angle) * radius;
+      rear.add((start, lateral, vertical));
+      front.add((end, lateral, vertical));
+    }
+    for (var i = 0; i < sides; i++) {
+      final next = (i + 1) % sides;
+      faces.add(
+        _Face(
+          [rear[i], rear[next], front[next], front[i]],
+          i % 4,
+          false,
+          false,
+        ),
+      );
+    }
+    faces.add(_Face(front.reversed.toList(), 4, false, false));
+  }
 
   void shell(
     double x,

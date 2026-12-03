@@ -28,6 +28,7 @@ const _consoleMix = <ConsoleSound, _CueMix>{
 
 const _fieldMix = <Cue, _CueMix>{
   Cue.repeater: ('repeater', .36, 105),
+  Cue.trainRepeater: ('repeater', .25, 110),
   Cue.lance: ('lance', .65, 150),
   Cue.mortar: ('mortar', .55, 165),
   Cue.mortarImpact: ('mortar_impact', .64, 190),
@@ -67,6 +68,7 @@ const _fieldMix = <Cue, _CueMix>{
   Cue.railStop: ('rail_stop', .72, 700),
   Cue.railWarning: ('rail_warning', .53, 430),
   Cue.railFire: ('rail_fire', .55, 175),
+  Cue.phalanx: ('repeater', .55, 160),
   Cue.railCrash: ('rail_crash', .64, 190),
   Cue.jam: ('jam', .42, 280),
   Cue.flood: ('flood', .58, 500),
@@ -75,6 +77,8 @@ const _fieldMix = <Cue, _CueMix>{
 const _variations = {'repeater', 'strike', 'arc'};
 const _worldSounds = {
   Cue.repeater,
+  Cue.trainRepeater,
+  Cue.phalanx,
   Cue.lance,
   Cue.mortar,
   Cue.mortarImpact,

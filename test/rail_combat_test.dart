@@ -78,6 +78,29 @@ void advance(Operation run, double time) {
 }
 
 void main() {
+  test('a surviving Aster pursuit gun can rearm and hit twice', () {
+    final finale = campaignMissions.singleWhere(
+      (mission) => mission.id == 'aster-station',
+    );
+    final run = Operation(mission: finale)
+      ..dispatch()
+      ..distance = 370;
+    railUnit(run, Contact.railPursuit, 286);
+    for (var tick = 0; tick < 8 * 90; tick++) {
+      run.tick(1 / 90);
+    }
+    expect(
+      run.audioEvents.where((event) => event.cue == Cue.railFire),
+      hasLength(2),
+    );
+    expect(run.trainHull, 82);
+    expect(run.railReloadTime(RailStock.pursuit), 4.5);
+    expect(
+      Operation(mission: switchyard).railReloadTime(RailStock.pursuit),
+      6.4,
+    );
+  });
+
   test('each campaign leg ramps its depot wave toward the finale', () {
     for (final mission in campaignMissions) {
       expect(mission.waves.first.rail, isEmpty, reason: mission.id);

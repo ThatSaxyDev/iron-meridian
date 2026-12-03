@@ -6,6 +6,8 @@ part 'campaign_expansion.dart';
 part 'campaign_world.dart';
 part 'arsenal.dart';
 part 'rail_combat.dart';
+part 'interceptor_flight.dart';
+part 'train_defense.dart';
 
 const gate = Offset(1220, 350);
 const field = Rect.fromLTWH(0, 0, 1320, 700);
@@ -23,10 +25,11 @@ HullCondition hullCondition(int hull) => switch (hull) {
   <= 45 => HullCondition.damaged,
   _ => HullCondition.sound,
 };
-const interceptRange = 83.0;
 const prefire = 1.20;
 const mortarMinimumRange = 72.0;
-double mortarBlastRadius(int mark) => 52 + 6.0 * (mark - 1);
+double _refitSteps(int mark) => mark == 4 ? 2.5 : (mark - 1).toDouble();
+
+double mortarBlastRadius(int mark) => 52 + 6 * _refitSteps(mark);
 const driveSpeed = 8.4;
 const coastSpeed = 2.35;
 
@@ -74,9 +77,17 @@ enum Gun {
     80,
     270,
     'Guided rocket with a tight blast. Uses Weapons power.',
+  ),
+  phalanx(
+    'Phalanx',
+    48,
+    130,
+    'Tracks and leads nearby targets with straight bursts.',
   );
 
   const Gun(this.label, this.cost, this.range, this.description);
+  static const phalanxBurstDuration = 2.0;
+  static const phalanxRearmDuration = 1.0;
   final String label, description;
   bool get needsWeapons => this == lance || this == arc || this == rocket;
   bool get supportsDriveAim =>
@@ -87,22 +98,25 @@ enum Gun {
 
   double cycle({required bool powered, int mark = 1}) => switch (this) {
     Gun.lance => 2.8,
-    Gun.repeater => (powered ? .42 : .62) * (1 - .07 * (mark - 1)),
+    Gun.repeater =>
+      (powered ? .42 : .62) * (mark == 4 ? .83 : 1 - .07 * (mark - 1)),
     Gun.mortar => powered ? 2.8 : 3.65,
     Gun.arc => 1.65,
     Gun.flechette => powered ? .82 : 1.06,
-    Gun.tether => 2.5 / mark,
+    Gun.tether => 2.5 / math.min(mark, 3),
     Gun.rocket => 3.6,
+    Gun.phalanx => phalanxRearmDuration,
   };
 
   String get refitNote => switch (this) {
     Gun.repeater => 'Faster cycling',
     Gun.lance => 'Greater impact',
-    Gun.mortar => 'Wider blast',
+    Gun.mortar => 'Wider blast · Mk III leaves fire',
     Gun.arc => 'Longer chains and disruption',
     Gun.flechette => 'Tighter spread',
     Gun.tether => 'Another cable and longer hold',
-    Gun.rocket => 'Wider blast',
+    Gun.rocket => 'Wider blast · Mk III leaves fire',
+    Gun.phalanx => 'Stronger bursts',
   };
 }
 
@@ -110,6 +124,7 @@ enum Order { hull, drive }
 
 enum Cue {
   repeater,
+  trainRepeater,
   lance,
   mortar,
   mortarImpact,
@@ -119,6 +134,7 @@ enum Cue {
   tether,
   tetherLatch,
   rocket,
+  phalanx,
   rocketImpact,
   screenHit,
   repairLink,
@@ -192,7 +208,7 @@ enum Contact {
 
   String get fieldNote => switch (this) {
     scout => 'Fast, light terminal attacker.',
-    interceptor => 'Breaks off the road to fire on the train.',
+    interceptor => 'Banks off the approach and fires in moving passes.',
     jammer => 'Slows nearby guns. Arc hits briefly shut off jamming.',
     armor => 'Heavy armor. Hits the terminal hardest.',
     demolition =>
@@ -622,6 +638,14 @@ class Bogey {
       : 1;
   Offset? pursuit;
   double pursuitHeading = 0;
+  _InterceptorFlight? _flight;
+  bool get evading => (_flight?.evasionRemaining ?? 0) > 0;
+  bool get fliesAttackPass => type == Contact.interceptor && !rearPursuit;
+  double get attackWindup => type == Contact.demolition
+      ? Operation.demolitionWindup
+      : fliesAttackPass
+      ? interceptorWindup
+      : prefire;
   double windup = 0;
   double reload = 0;
   bool disabled = false;
@@ -685,6 +709,9 @@ class Tower {
   double swivelSpeed = 0;
   Bogey? tracking;
   double kick = 0;
+  double burstRemaining = 0;
+  double nextBurstRound = 0;
+  int burstRounds = 0;
   bool jammed = false;
   final Offset at;
   double get maxSwivelSpeed => switch (kind) {
@@ -695,6 +722,7 @@ class Tower {
     Gun.flechette => 9.2,
     Gun.tether => 6.4,
     Gun.rocket => 4.8,
+    Gun.phalanx => 7.0,
   };
 
   double slewToward(double? bearing, double dt) {
@@ -722,18 +750,28 @@ class Tower {
   static double _shortAngle(double radians) =>
       math.atan2(math.sin(radians), math.cos(radians));
 
-  static const maxLevel = 3;
+  static const maxLevel = 4;
   int level = 1;
   int invested = 0;
-  int? get upgradeCost =>
-      level == maxLevel ? null : (kind.cost * (level == 1 ? .8 : 1.2)).ceil();
-  double get range => kind.range * (1 + .08 * (level - 1));
-  double get damageScale => switch (kind) {
-    Gun.lance when level == 3 => 1.45,
-    Gun.flechette || Gun.rocket => 1 + .18 * (level - 1),
-    Gun.tether => 1 + .15 * (level - 1),
-    _ => 1 + .25 * (level - 1),
+  int? get upgradeCost => switch (level) {
+    1 => (kind.cost * .8).ceil(),
+    2 => (kind.cost * 1.2).ceil(),
+    3 => (kind.cost * 1.5).ceil(),
+    _ => null,
   };
+  double get range => kind.range * (1 + .08 * _refitSteps(level));
+  int get tetherCapacity => math.min(level, 3);
+  double get damageScale {
+    final mark = math.min(level, 3);
+    final scale = switch (kind) {
+      Gun.lance when mark == 3 => 1.45,
+      Gun.flechette || Gun.rocket => 1 + .18 * (mark - 1),
+      Gun.tether => 1 + .15 * (mark - 1),
+      _ => 1 + .25 * (mark - 1),
+    };
+    return level == 4 ? scale * 1.08 : scale;
+  }
+
   int get resale => ((kind.cost + invested) * .70 * hull / maxHull).floor();
 }
 
@@ -752,6 +790,7 @@ class Round {
     this.dartHits,
     this.muzzleOffset = 0,
     this.launchHeading = 0,
+    this.roofMounted = false,
   }) : endpoint = landing ?? target.at,
        point = origin,
        course = bearing ?? (target.at - origin).direction,
@@ -767,10 +806,19 @@ class Round {
   final Tower? mount;
   final Map<Bogey, int>? dartHits;
   final double muzzleOffset, launchHeading;
+  final bool roofMounted;
   Offset point, guidance;
   double course;
   double time = 0;
   double get fraction => (time / duration).clamp(0, 1);
+}
+
+class IncendiaryPatch {
+  IncendiaryPatch(this.at, this.gun, this.radius, this.remaining, this.damage);
+  final Offset at;
+  final Gun gun;
+  final double radius, damage;
+  double remaining;
 }
 
 class Signal {
@@ -876,6 +924,7 @@ class Operation {
   int integrity = maxGate;
   int trainHull;
   double trainHitFor = 0;
+  final trainDefense = TrainDefense();
   int get pursuing => contacts
       .where(
         (enemy) =>
@@ -906,6 +955,7 @@ class Operation {
       : trainTarget;
 
   double elapsed = 0;
+  double _nextInterceptorLock = 0;
   double distance = 0;
   double speed = 0;
   int destroyed = 0;
@@ -1091,6 +1141,8 @@ class Operation {
   final contacts = <Bogey>[];
   final rounds = <Round>[];
   final effects = <Signal>[];
+  final incendiaryPatches = <IncendiaryPatch>[];
+  double _burnClock = 0;
   final audioEvents = <Signal>[];
   Bogey? priority;
   String? notice;
@@ -1140,6 +1192,7 @@ class Operation {
             Gun.mortar || Gun.arc || Gun.tether => 3.0,
             Gun.lance => 5.0,
             Gun.rocket => 6.0,
+            Gun.phalanx => 3.0,
           }
         : 0.0;
     towers[pad] = Tower(
@@ -1287,10 +1340,13 @@ class Operation {
     _advanceRailTraffic(dt);
     if (integrity <= 0 || trainHull <= 0) {
       phase = Phase.lost;
+      incendiaryPatches.clear();
       _emit(Cue.defeat, trainHull == 0 ? train.$1 : mission.exit);
       return;
     }
+    _updateIncendiary(dt);
     _hitRounds(dt);
+    _updateTrainDefense(dt);
     List<Tower>? recovered;
     for (final tower in towers.values) {
       if (tower.recovering) {
@@ -1314,6 +1370,7 @@ class Operation {
         _railArrivals.isEmpty &&
         contacts.isEmpty) {
       phase = Phase.won;
+      incendiaryPatches.clear();
       _emit(
         mission.id == 'aster-station' ? Cue.delivery : Cue.dock,
         mission.exit,
@@ -1547,6 +1604,7 @@ class Operation {
           enemy.driveFactor *
           (isFlooded(enemy) ? .29 : 1) *
           dt;
+      final previousProgress = enemy.progress;
       enemy.progress += stride;
       enemy.motionSpeed = dt > 0 ? stride / dt : 0;
       if ((huntsTrain(enemy) || enemy.rearPursuit) &&
@@ -1554,7 +1612,9 @@ class Operation {
               (enemy.interceptAfter ??
                   enemy.route.lengths[mission.interceptNode])) {
         enemy.pursuit = enemy.at;
-        enemy.pursuitHeading = enemy.route.sample(enemy.progress).$2;
+        enemy.pursuitHeading = enemy.route
+            .sample(enemy.fliesAttackPass ? previousProgress : enemy.progress)
+            .$2;
         if (!enemy.rearPursuit) {
           _notify(
             'Interceptor broke off · defend the train',
@@ -1661,12 +1721,14 @@ class Operation {
   }
 
   void _intercept(Bogey enemy, double dt) {
+    if (enemy.fliesAttackPass) {
+      _flyInterceptor(enemy, dt);
+      return;
+    }
     final target = pursuitTarget(enemy);
-    final attackRange = enemy.rearPursuit ? 155.0 : interceptRange;
-    // A hunter following a moving train needs room to finish its windup.
-    final openingRange = enemy.rearPursuit && enemy.windup == 0
-        ? attackRange * .82
-        : attackRange;
+    const attackRange = 155.0;
+    // Track followers need room to finish the original close-range windup.
+    final openingRange = enemy.windup == 0 ? attackRange * .82 : attackRange;
     final delta = target - enemy.at;
     final targetRail = docked ? track.total : distance - coachOffsets.last;
     final rearRail = enemy.rearRailDistance;
@@ -1676,7 +1738,7 @@ class Operation {
     final range = math.max(delta.distance, railGap);
     enemy.reload = math.max(0, enemy.reload - dt);
     if (delta.distanceSquared > .0001) {
-      enemy.pursuitHeading = math.atan2(delta.dy, delta.dx);
+      enemy.pursuitHeading = delta.direction;
     }
     if (docked) {
       enemy.windup = 0;
@@ -1688,16 +1750,12 @@ class Operation {
       enemy.windup += dt;
       if (enemy.windup >= prefire) {
         final rearDamage = enemy.type == Contact.scout ? 3 : 8;
-        final damage = enemy.rearPursuit
-            ? (enemy.disabled ? (rearDamage / 2).ceil() : rearDamage)
-            : (enemy.disabled ? 8 : enemy.type.breach);
-        _hitTrain(damage, enemy.rearPursuit ? 1 : 0, enemy.at);
+        final damage = enemy.disabled ? (rearDamage / 2).ceil() : rearDamage;
+        _hitTrain(damage, 1, enemy.at);
         enemy.windup = 0;
         enemy.reload = mission == saltland
             ? (enemy.disabled ? 5.6 : 3.7)
-            : enemy.rearPursuit
-            ? (enemy.disabled ? 15.0 : 11.0)
-            : (enemy.disabled ? 11.0 : 7.0);
+            : (enemy.disabled ? 15.0 : 11.0);
       }
       return;
     } else {
@@ -1710,7 +1768,6 @@ class Operation {
         : math.max(0.0, range - attackRange * .76);
     if (rearRail != null) {
       // Long-range pursuit stays on the cleared line, including its curves.
-      // Fast raiders gain speed on the straight pursuit before closing to fire.
       final stride = dt * pace * (railGap > 350 ? 1.65 : 1);
       final next = rearRail + math.min(approachDistance, stride);
       final (at, heading) = track.sample(next);
@@ -1737,6 +1794,10 @@ class Operation {
     );
     if (tower.jammed && !wasJammed) _emit(Cue.jam, tower.at);
     final gun = tower.kind;
+    if (gun == Gun.phalanx) {
+      _updatePhalanx(tower, dt);
+      return;
+    }
     final preferred = priority;
     final tetherReady =
         gun != Gun.tether ||
@@ -1746,7 +1807,7 @@ class Operation {
                 rounds
                     .where((shot) => shot.mount == tower && shot.target.alive)
                     .length <
-            tower.level;
+            tower.tetherCapacity;
     bool eligible(Bogey unit) =>
         unit.alive &&
         _inRange(tower, unit) &&
@@ -1769,6 +1830,7 @@ class Operation {
       Gun.flechette => tower.range / _flechetteSpeed,
       Gun.tether => .33,
       Gun.rocket => 1.65,
+      Gun.phalanx => tower.range / _phalanxSpeed,
       Gun.repeater =>
         target == null
             ? .06
@@ -1830,7 +1892,8 @@ class Operation {
         ? .27
         : .11;
     final spread =
-        (.105 - .012 * (tower.level - 1)) * (order == Order.drive ? .76 : 1);
+        (.105 - .012 * _refitSteps(tower.level)) *
+        (order == Order.drive ? .76 : 1);
     final dartHits = gun == Gun.flechette && order == Order.drive
         ? <Bogey, int>{}
         : null;
@@ -1861,6 +1924,7 @@ class Operation {
       Gun.flechette => Cue.flechette,
       Gun.tether => Cue.tether,
       Gun.rocket => Cue.rocket,
+      Gun.phalanx => Cue.phalanx,
     };
     _emit(
       cue,
@@ -1950,7 +2014,9 @@ class Operation {
 
   void _hitRounds(double dt) {
     for (final round in rounds) {
-      if (round.gun == Gun.flechette || round.gun == Gun.rocket) {
+      if (round.gun == Gun.flechette ||
+          round.gun == Gun.rocket ||
+          round.gun == Gun.phalanx) {
         _stepFlight(round, dt);
         continue;
       }
@@ -1983,6 +2049,7 @@ class Operation {
               gun: round.gun,
               from: round.origin,
               heavy: true,
+              mark: round.mark,
               disableDrive: drive,
             );
           case Gun.repeater:
@@ -1991,6 +2058,7 @@ class Operation {
               (enemy.type.heavyArmor ? 3 : 10) * round.damageScale,
               gun: round.gun,
               from: round.origin,
+              mark: round.mark,
               impact: round.order == Order.drive ? enemy.drivePoint : null,
             );
             if (round.order == Order.drive) _pressureDrive(enemy, round.origin);
@@ -2001,6 +2069,7 @@ class Operation {
           case Gun.mortar:
           case Gun.flechette:
           case Gun.rocket:
+          case Gun.phalanx:
             break;
         }
       }
@@ -2012,6 +2081,7 @@ class Operation {
     final point = round.endpoint;
     final radius = mortarBlastRadius(round.mark);
     _emit(Cue.mortarImpact, point, heavy: true, mark: round.mark);
+    _ignite(round, point);
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
       final distance = (enemy.hitPointFrom(point) - point).distance;
@@ -2029,14 +2099,69 @@ class Operation {
         enemy,
         damage * falloff * round.damageScale,
         gun: Gun.mortar,
+        mark: round.mark,
         from: point,
         heavy: true,
       );
     }
   }
 
+  void _ignite(Round round, Offset point) {
+    if (round.mark < 3) return;
+    final mortar = round.gun == Gun.mortar;
+    if (incendiaryPatches.length == 16) incendiaryPatches.removeAt(0);
+    incendiaryPatches.add(
+      IncendiaryPatch(
+        point,
+        round.gun,
+        mortar ? 51 : 29,
+        mortar ? 3 : 2,
+        mortar ? 1.8 : 2.6,
+      ),
+    );
+  }
+
+  void _updateIncendiary(double dt) {
+    if (incendiaryPatches.isEmpty) {
+      _burnClock = 0;
+      return;
+    }
+    for (final patch in incendiaryPatches) {
+      patch.remaining -= dt;
+    }
+    incendiaryPatches.removeWhere((patch) => patch.remaining <= 0);
+    _burnClock += dt;
+    while (_burnClock >= .25) {
+      _burnClock -= .25;
+      for (final enemy in contacts) {
+        if (!enemy.alive) continue;
+        IncendiaryPatch? hottest;
+        var damage = 0.0;
+        for (final patch in incendiaryPatches) {
+          if (!enemy.bodies.any((body) {
+            final reach = patch.radius + body.$2;
+            return (body.$1 - patch.at).distanceSquared <= reach * reach;
+          })) {
+            continue;
+          }
+          final heat =
+              patch.damage *
+              (patch.gun == Gun.mortar && enemy.type == Contact.railBreaker
+                  ? .3
+                  : 1);
+          if (heat <= damage) continue;
+          hottest = patch;
+          damage = heat;
+        }
+        if (hottest != null) {
+          _damage(enemy, damage, gun: hottest.gun, from: hottest.at);
+        }
+      }
+    }
+  }
+
   void _conduct(Round round, Bogey primary) {
-    final reach = 70 + 8 * (round.mark - 1);
+    final reach = 70 + 8 * _refitSteps(round.mark);
     final nearby = contacts
         .where(
           (enemy) =>
@@ -2065,15 +2190,16 @@ class Operation {
         mark: round.mark,
       );
       if (enemy.type == Contact.jammer) {
-        enemy.suppressed = 3.6 + .6 * (round.mark - 1);
+        enemy.suppressed = 3.6 + .6 * _refitSteps(round.mark);
       }
       if (enemy.type == Contact.ward) {
-        enemy.suppressed = 2.4 + .4 * (round.mark - 1);
+        enemy.suppressed = 2.4 + .4 * _refitSteps(round.mark);
       }
       _damage(
         enemy,
         damage * round.damageScale * (enemy.type.heavyArmor ? .65 : 1),
         gun: Gun.arc,
+        mark: round.mark,
         from: origin,
       );
     }
@@ -2085,6 +2211,7 @@ class Operation {
     bool heavy = false,
     bool disableDrive = false,
     Offset? impact,
+    int mark = 1,
     required Gun gun,
     required Offset from,
   }) {
@@ -2105,6 +2232,7 @@ class Operation {
         heavy: true,
         from: from,
         heading: enemy.pose.$2,
+        mark: mark,
       );
     }
     if (enemy.hp > 0 &&
@@ -2128,6 +2256,7 @@ class Operation {
         gun: gun,
         contact: enemy.type,
         heading: enemy.pose.$2,
+        mark: mark,
         from: from,
       );
     } else {
@@ -2137,6 +2266,7 @@ class Operation {
         heavy: heavy,
         from: from,
         gun: gun,
+        mark: mark,
         audible: heavy,
       );
     }

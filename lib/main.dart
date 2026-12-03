@@ -846,6 +846,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     LogicalKeyboardKey.digit5,
     LogicalKeyboardKey.digit6,
     LogicalKeyboardKey.digit7,
+    LogicalKeyboardKey.digit8,
   ];
 
   void _selectGun(Gun gun) => _act(
@@ -1141,13 +1142,14 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _touchGuns() => _gunRoster((gun) {
     final name = switch (gun) {
-      Gun.repeater => 'Repeat',
+      Gun.repeater => 'Repeater',
       Gun.lance => 'Lance',
       Gun.mortar => 'Mortar',
       Gun.arc => 'Arc',
-      Gun.flechette => 'Darts',
+      Gun.flechette => 'Flechette',
       Gun.tether => 'Tether',
       Gun.rocket => 'Rocket',
+      Gun.phalanx => 'Phalanx',
     };
     return _touchControl(
       '$name ${gun.cost}',
@@ -1167,13 +1169,63 @@ class _DispatchScreenState extends State<DispatchScreen>
     );
   });
 
+  static const _weaponGroups = [
+    ('LIGHT', [Gun.repeater, Gun.flechette, Gun.phalanx]),
+    ('CONTROL', [Gun.arc, Gun.tether]),
+    ('HEAVY', [Gun.mortar, Gun.lance, Gun.rocket]),
+  ];
+
   Widget _gunRoster(Widget Function(Gun) slot) => LayoutBuilder(
     builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 560 ? Gun.values.length : 4;
+      final width = constraints.maxWidth;
+      final columns = width >= 576
+          ? 8
+          : width >= 360
+          ? 5
+          : 3;
+      const gap = 12.0;
+      final gaps = columns == 8
+          ? 2
+          : columns == 5
+          ? 1
+          : 0;
+      final slotWidth = (width - gap * gaps) / columns;
       return Wrap(
+        spacing: gap,
+        runSpacing: 8,
         children: [
-          for (final gun in Gun.values)
-            SizedBox(width: constraints.maxWidth / columns, child: slot(gun)),
+          for (final (label, guns) in _weaponGroups)
+            SizedBox(
+              width: guns.length * slotWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ConsoleLabel(label, size: 9),
+                        const Divider(
+                          height: 6,
+                          thickness: 1,
+                          color: consoleTrack,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      for (final gun in guns)
+                        Expanded(
+                          key: ValueKey('weapon-slot-${gun.name}'),
+                          child: slot(gun),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
         ],
       );
     },
@@ -1265,7 +1317,10 @@ class _DispatchScreenState extends State<DispatchScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ExcludeSemantics(child: model),
-                  caption,
+                  SizedBox(
+                    height: 16,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: caption),
+                  ),
                 ],
               ),
       ),
@@ -1819,6 +1874,13 @@ class _DispatchScreenState extends State<DispatchScreen>
         : run.towers[map.selectedPad];
     final gun = tower?.kind ?? map.buildGun;
     final label = unit?.type.label ?? gun.label;
+    final cycle = gun.cycle(
+      powered: run.weaponsOnline || gun.needsWeapons,
+      mark: tower?.level ?? 1,
+    );
+    final firingCycle = gun == Gun.phalanx
+        ? '${Gun.phalanxBurstDuration.round()}S BURST / ${Gun.phalanxRearmDuration.round()}S REARM'
+        : '${cycle.toStringAsFixed(2)}S CYCLE';
     final reduced = MediaQuery.disableAnimationsOf(context);
     final tint = unit == null ? consoleAccent : consoleDanger;
     final target = unit == null
@@ -1926,8 +1988,7 @@ class _DispatchScreenState extends State<DispatchScreen>
               ],
               if (unit == null)
                 ConsoleLabel(
-                  '${(tower?.range ?? gun.range).round()} RANGE  ·  '
-                  '${gun.cycle(powered: run.weaponsOnline || gun.needsWeapons, mark: tower?.level ?? 1).toStringAsFixed(2)}S CYCLE',
+                  '${(tower?.range ?? gun.range).round()} RANGE  ·  $firingCycle',
                   size: compact ? 8 : 9,
                   color: consoleMuted,
                 ),
@@ -1954,7 +2015,25 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   Widget _overlay() {
-    final completed = run.terminal && !map.helpOpen && !abortPrompt;
+    if (abortPrompt) {
+      return ConsoleConfirmation(
+        label: run.mission.name.toUpperCase(),
+        title: 'Restart run?',
+        description: 'Return to deployment and discard progress in this run.',
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Restart run',
+        onCancel: () => _act(
+          () {
+            abortPrompt = false;
+            map.helpOpen = false;
+          },
+          sound: ConsoleSound.close,
+          pan: .26,
+        ),
+        onConfirm: () => _act(_reset, sound: ConsoleSound.close, pan: .26),
+      );
+    }
+    final completed = run.terminal && !map.helpOpen;
     if (completed &&
         run.phase == Phase.won &&
         run.mission.to == destinationStation &&
@@ -1972,9 +2051,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         saveWarning: widget.saveWarning,
       );
     }
-    final title = abortPrompt
-        ? 'Restart run?'
-        : map.helpOpen
+    final title = map.helpOpen
         ? 'Field controls'
         : completed
         ? _resultTitle()
@@ -1987,39 +2064,12 @@ class _DispatchScreenState extends State<DispatchScreen>
                 : 'OPERATION FAILED'
           : run.mission.name.toUpperCase(),
       title: title,
-      body: abortPrompt
-          ? const Text(
-              'Return to deployment and discard progress in this run.',
-              style: TextStyle(color: consoleMuted, fontSize: 15, height: 1.35),
-            )
-          : map.helpOpen
+      body: map.helpOpen
           ? _fieldGuide()
           : completed
           ? _missionReport()
           : _pauseOrders(),
-      actions: abortPrompt
-          ? [
-              CommandButton(
-                'Cancel',
-                autofocus: true,
-                primary: true,
-                onPressed: () => _act(
-                  () {
-                    abortPrompt = false;
-                    map.helpOpen = false;
-                  },
-                  sound: ConsoleSound.close,
-                  pan: .26,
-                ),
-              ),
-              CommandButton(
-                'Restart run',
-                quiet: true,
-                onPressed: () =>
-                    _act(_reset, sound: ConsoleSound.close, pan: .26),
-              ),
-            ]
-          : map.helpOpen
+      actions: map.helpOpen
           ? [
               CommandButton(
                 'Back to pause',
@@ -2143,7 +2193,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       const ConsoleLabel('GUNS & POWER', color: consoleAccent),
       const SizedBox(height: 5),
       _HelpRow(
-        _nativeMobile ? 'Build' : '1–7',
+        _nativeMobile ? 'Build' : '1–8',
         _nativeMobile
             ? 'Choose a gun, select a pad, then tap Build.'
             : 'Choose a gun, then click an empty pad to build.',
@@ -2350,7 +2400,7 @@ class _WeaponSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final tint = selected ? consoleAccent : consoleMuted;
     return Padding(
-      padding: const EdgeInsets.only(right: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Tooltip(
         message: '${gun.label} · ${gun.cost} salvage',
         child: Semantics(
@@ -2382,15 +2432,22 @@ class _WeaponSlot extends StatelessWidget {
                 ),
                 if (showName) ...[
                   const SizedBox(height: 3),
-                  Text(
-                    gun.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: tint,
-                      fontFamily: consoleUiFont,
-                      fontSize: 11,
-                      decoration: selected ? TextDecoration.underline : null,
+                  SizedBox(
+                    height: 14,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        gun.label,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: tint,
+                          fontFamily: consoleUiFont,
+                          fontSize: 11,
+                          decoration: selected
+                              ? TextDecoration.underline
+                              : null,
+                        ),
+                      ),
                     ),
                   ),
                 ],

@@ -1,10 +1,13 @@
 part of 'operation.dart';
 
 const _flechetteSpeed = 620.0;
+const _phalanxSpeed = 690.0;
+const _phalanxCadence = .08;
+const _phalanxFireAngle = .055;
 const shieldRadius = 88.0;
 const repairRadius = 76.0;
 
-double rocketBlastRadius(int mark) => 34 + 3.0 * (mark - 1);
+double rocketBlastRadius(int mark) => 34 + 3 * _refitSteps(mark);
 
 extension ArsenalCombat on Operation {
   bool isScreening(Bogey unit) =>
@@ -87,11 +90,14 @@ extension ArsenalCombat on Operation {
       enemy,
       16 * round.damageScale,
       gun: Gun.tether,
+      mark: round.mark,
       from: round.origin,
       impact: impact,
     );
     if (!enemy.alive || enemy.disabled) return;
-    final duration = (1.4 + .3 * (round.mark - 1)) * (drive ? .90 : 1);
+    final duration =
+        (round.mark == 4 ? 2.1 : 1.4 + .3 * (round.mark - 1)) *
+        (drive ? .90 : 1);
     if (duration >= enemy.tetherRemaining) {
       enemy.tetherRemaining = duration;
       enemy.tetherOwner = owner;
@@ -101,11 +107,94 @@ extension ArsenalCombat on Operation {
     _emit(Cue.tetherLatch, impact, from: round.origin, mark: round.mark);
   }
 
+  void _updatePhalanx(Tower tower, double dt) {
+    final rate = tower.jammed ? .34 : 1.0;
+    if (tower.burstRemaining == 0) {
+      tower.charge = math.min(
+        1,
+        tower.charge + dt * rate / Gun.phalanxRearmDuration,
+      );
+    }
+    bool eligible(Bogey unit) => unit.alive && _inRange(tower, unit);
+    final preferred = priority;
+    final tracked = tower.tracking;
+    final target = tower.assembling
+        ? null
+        : preferred != null && eligible(preferred)
+        ? preferred
+        : tracked != null && eligible(tracked)
+        ? tracked
+        : _findTarget(tower, eligible);
+    tower.tracking = target;
+
+    final aimPoint = target == null ? null : _phalanxLead(tower, target);
+    final error = tower.slewToward(
+      aimPoint == null ? null : (aimPoint - tower.at).direction,
+      dt,
+    );
+    final aligned = target != null && error <= _phalanxFireAngle;
+    if (tower.burstRemaining == 0) {
+      if (!aligned || tower.charge < 1) return;
+      tower.charge = 0;
+      tower.burstRemaining = Gun.phalanxBurstDuration;
+      tower.nextBurstRound = 0;
+      tower.burstRounds = 0;
+    }
+
+    final active = math.min(tower.burstRemaining, dt);
+    tower.burstRemaining -= active;
+    tower.nextBurstRound -= active * rate;
+    while (tower.nextBurstRound <= 0) {
+      tower.nextBurstRound += _phalanxCadence;
+      if (!aligned) continue;
+      tower.kick = .075;
+      if (tower.burstRounds++ % 4 == 0) {
+        _emit(
+          Cue.phalanx,
+          tower.at,
+          gun: Gun.phalanx,
+          heading: tower.aim,
+          mark: tower.level,
+        );
+      }
+      rounds.add(
+        Round(
+          tower.at,
+          target,
+          Gun.phalanx,
+          Order.hull,
+          tower.range / _phalanxSpeed,
+          landing: aimPoint,
+          bearing: tower.aim,
+          launchHeading: tower.aim,
+          damageScale: tower.damageScale,
+          mark: tower.level,
+        ),
+      );
+    }
+  }
+
+  Offset _phalanxLead(Tower tower, Bogey target) {
+    final hull = target.hitPointFrom(tower.at);
+    final flight =
+        math.min(tower.range, (hull - tower.at).distance) / _phalanxSpeed;
+    final advance = flight * target.motionSpeed;
+    if (target.onRails) return target.hitPointFrom(tower.at, advance: advance);
+    if (target.pursuit != null) {
+      return hull + Offset.fromDirection(target.pose.$2, advance);
+    }
+    return target.route.sample(target.progress + advance).$1;
+  }
+
   void _stepFlight(Round round, double dt) {
     final rocket = round.gun == Gun.rocket;
     final step = math.min(dt, round.duration - round.time);
     final start = round.point;
-    final speed = rocket ? 215 + 240 * round.fraction : _flechetteSpeed;
+    final speed = rocket
+        ? 215 + 240 * round.fraction
+        : round.gun == Gun.phalanx
+        ? _phalanxSpeed
+        : _flechetteSpeed;
     if (rocket) {
       if (round.target.alive) round.guidance = round.target.hitPointFrom(start);
       final turn = Tower._shortAngle(
@@ -138,11 +227,14 @@ extension ArsenalCombat on Operation {
         round.time = round.duration;
       }
     } else if (victim != null) {
-      final damage = victim.type.heavyArmor ? 5.0 : 13.0;
+      final damage = round.gun == Gun.phalanx
+          ? (victim.type.heavyArmor ? .55 : 2.3)
+          : (victim.type.heavyArmor ? 5.0 : 13.0);
       _damage(
         victim,
         damage * round.damageScale,
         gun: round.gun,
+        mark: round.mark,
         from: start,
         impact: round.point,
       );
@@ -160,6 +252,9 @@ extension ArsenalCombat on Operation {
     final point = round.point;
     final radius = rocketBlastRadius(round.mark);
     _emit(Cue.rocketImpact, point, heavy: true, mark: round.mark);
+    if (direct != null || (point - round.guidance).distanceSquared <= 49) {
+      _ignite(round, point);
+    }
     for (final enemy in contacts) {
       if (!enemy.alive) continue;
       var distance = double.infinity;
@@ -177,6 +272,7 @@ extension ArsenalCombat on Operation {
         enemy,
         damage * round.damageScale,
         gun: Gun.rocket,
+        mark: round.mark,
         from: point,
         heavy: true,
       );

@@ -142,6 +142,16 @@ List<RailColumn> _campaignRailGroups(
   ];
   final needed = sizes.fold(0, (sum, count) => sum + count);
   final stock = [for (var i = 0; i < needed; i++) base[i % base.length]];
+  if (closing && mission.id == 'aster-station') {
+    // Keep the closing manifest intact. Give a pursuit gun room behind its
+    // faster ram screen and send the first breaker into a later group.
+    final heavy = stock.indexOf(Contact.railBreaker);
+    final trailingRam = stock.lastIndexOf(Contact.railRam);
+    if (heavy >= 0 && trailingRam > heavy) {
+      stock[heavy] = Contact.railRam;
+      stock[trailingRam] = Contact.railBreaker;
+    }
+  }
   final delay = formation?.delay ?? (opening || stage.isEven ? 4.0 : 8.0);
   final gap = barrage && closing ? 6.0 : 19.0;
   final groups = <RailColumn>[];
@@ -269,6 +279,11 @@ const _playerTail = 60.0;
 const _railAimSpeedFactor = .85;
 
 extension RailEngagement on Operation {
+  double railReloadTime(RailStock stock) =>
+      stock == RailStock.pursuit && _isRailBarrage(mission)
+      ? 4.5
+      : stock.reloadTime;
+
   Offset railGunOrigin(Bogey unit) =>
       unit.route.sample(unit.progress - unit.railStock!.gunOffset).$1;
 
@@ -506,7 +521,7 @@ extension RailEngagement on Operation {
       _railTrainHit(unit, 9);
       unit.railAttackingTrain = false;
       unit.windup = 0;
-      unit.reload = stock.reloadTime;
+      unit.reload = railReloadTime(stock);
     }
     return true;
   }
@@ -546,7 +561,7 @@ extension RailEngagement on Operation {
       _hitPad(tower, 22, origin);
       unit.windup = 0;
       unit.demolitionTarget = null;
-      unit.reload = stock.reloadTime;
+      unit.reload = railReloadTime(stock);
     }
     return true;
   }

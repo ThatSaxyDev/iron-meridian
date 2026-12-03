@@ -36,7 +36,7 @@ its remaining hull and concentrate fire.
 | Enemy | What it does |
 | --- | --- |
 | **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Skiffs in rear columns chase the train. |
-| **Interceptor** | Leaves the road to hunt the moving train and tries to breach the terminal after it docks. |
+| **Interceptor** | Banks off the road and builds a lock while closing on the train. It fires on the move, flies past, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
 | **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
 | **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
 | **Demolition** | Stops to target a nearby gun. Its warning line identifies the pad. Destroy the rig or disable its drive to interrupt the shot. |
@@ -52,25 +52,30 @@ its remaining hull and concentrate fire.
 | **Armored Breaker** | Resists mortar splash with roof plating and rams for greater damage. Use a Rail Lance against it. |
 
 Enemy trains pass through slower or stopped trains on the same track. Wrecks fade where they fall. The depot pad
-covers the pursuit route. Raid two sends 12 trains in two groups. From raid three onward, each interval sends 20–30 trains in three groups, including pursuit while the player train travels to the next raid. Keep aft guns to
+covers the pursuit route. Raid two sends 12 trains in two groups. From raid three onward, three groups enter per interval, with up to 50 trains in a closing raid. Late gun trains rearm more quickly. Keep aft guns to
 cover the chase and build another defense near the terminal. Once the last coach
 clears the terminal entrance, any remaining rail enemies can breach the terminal.
 
 ## Guns and salvage
 
-| Key | Gun | Build / Mk II / Mk III | Job | Field setup |
+| Key | Gun | Build / Mk II / Mk III / Mk IV | Job | Field setup |
 | --- | --- | --- | --- | --- |
-| **1** | Repeater | 30 / 24 / 36 | Fast fire against light contacts and hunters. Sustained Drive fire can briefly stagger a target. | 2s |
-| **2** | Rail Lance | 60 / 48 / 72 | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
-| **3** | Mortar | 45 / 36 / 54 | Delayed bursts against clusters. The inner ring is its blind spot. | 3s |
-| **4** | Arc Projector | 40 / 32 / 48 | Chains between contacts and disrupts jammers and shield carriers. Needs Weapons power. | 3s |
-| **5** | Flechette Rack | 35 / 28 / 42 | Fires three darts. Drive tightens their spread and can stagger a target hit by multiple darts from one volley. | 2s |
-| **6** | Tether Winch | 50 / 40 / 60 | Holds one, two, or three enemies at Mk I, II, or III. Hull holds longer. Drive checks movement more sharply. | 3s |
-| **7** | Rocket Battery | 80 / 64 / 96 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
+| **1** | Repeater | 30 / 24 / 36 / 45 | Fast fire against light contacts and hunters. Sustained Drive fire can briefly stagger a target. | 2s |
+| **2** | Rail Lance | 60 / 48 / 72 / 90 | Takes down heavy targets. Switch between hull damage and drive disruption with **X** or **Aim**. Needs Weapons power and a brief target lock. | 5s |
+| **3** | Mortar | 45 / 36 / 54 / 68 | Delayed bursts against clusters. The inner ring is its blind spot. | 3s |
+| **4** | Arc Projector | 40 / 32 / 48 / 60 | Chains between contacts and disrupts jammers and shield carriers. Needs Weapons power. | 3s |
+| **5** | Flechette Rack | 35 / 28 / 42 / 53 | Fires three darts. Drive tightens their spread and can stagger a target hit by multiple darts from one volley. | 2s |
+| **6** | Tether Winch | 50 / 40 / 60 / 75 | Holds one, two, or three enemies at Mk I, II, or III. Hull holds longer. Drive checks movement more sharply. | 3s |
+| **7** | Rocket Battery | 80 / 64 / 96 / 120 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
+| **8** | Phalanx | 48 / 39 / 58 / 72 | Tracks and leads nearby contacts with straight bursts. Strong against light bodies and weak against heavy armor. Works in Drive. | 3s |
+
+The train carries one light roof repeater. It automatically covers nearby train hunters and fires more often in Weapons. It does light hull damage and cannot disable drives.
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
 
-Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
+At Mk III and IV, Mortar and Rocket Battery impacts leave temporary incendiary ground. Mortar covers more ground and lasts longer. Rocket fire is more concentrated. Overlapping patches apply only the strongest burn to each enemy.
+
+Higher marks add hardware to the mount and fire brighter, larger shots. Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more range and damage. Repeaters also cycle faster, Mortars cover a wider area, and Arc Projectors chain farther and suppress jammers for longer. **Recover** takes a gun offline for three seconds. Its hull condition determines the salvage returned, and a demolition rig can destroy it before recovery finishes.
 
 ## Controls
 
@@ -81,7 +86,7 @@ Earn salvage by advancing and destroying raid units. **Upgrade** a gun for more 
 | See the full area | Tap **Map**. | **0** |
 | Return to the train | Tap **Train**. | **F** |
 | Inspect an enemy and prioritize it | Tap its symbol. Tap again to clear it. | Click its symbol. Click again to clear it. |
-| Build | Select a gun, tap a pad, then tap **Build**. | Select **1–7**, then click an empty pad. |
+| Build | Select a gun, tap a pad, then tap **Build**. | Select **1–8**, then click an empty pad. |
 | Jump to a sector | Use the map. | **Shift+1–4** |
 | Change aim | Tap **Aim Hull** or **Aim Drive**. | **X** |
 | Change power | Tap **Drive** or **Weapons**. | **D** or **C** |
@@ -115,6 +120,6 @@ Bastions reach 216 hull at Aster. Shield carriers can cover nearby units, so mix
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. A new campaign starts with 120 salvage. Between operations, hull damage and your remaining salvage carry forward. You can carry up to 235 salvage. Repair at marked service stations from the campaign screen. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Repairs are available whenever the train is damaged and you can afford the 35 salvage. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. A new campaign starts with 120 salvage. Between operations, hull damage and your remaining salvage carry forward. You can carry up to 235 salvage. Repair at marked service stations from the campaign screen. The atlas shows the next service stop. Repairs are available after legs 2, 4, 7, 9, 12, 14, and 17. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Repairs are available whenever the train is damaged and you can afford the 35 salvage. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
 To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

@@ -30,6 +30,118 @@ void fireAt(Operation run, Bogey target, Gun gun, {int mark = 1}) {
 }
 
 void main() {
+  test('Phalanx leads a crossing target and each shot stays straight', () {
+    final run = Operation()..place(0, Gun.phalanx);
+    final gun = run.towers[0]!;
+    final start = gun.at + const Offset(84, -32);
+    final target = Bogey(
+      90,
+      Lane.upper,
+      Contact.armor,
+      path: RailPath([start, start + const Offset(0, 3200)]),
+    );
+    run
+      ..contacts.add(target)
+      ..dispatch()
+      ..designate(target);
+    gun.charge = 1;
+    for (var i = 0; i < 45 && run.rounds.isEmpty; i++) {
+      run.tick(1 / 90);
+    }
+    final first = run.rounds.single;
+    final initialAim = gun.aim;
+    expect(first.endpoint.dy, greaterThan(target.at.dy));
+    expect(first.course, first.launchHeading);
+    final before = first.point;
+    advance(run, .06);
+    final travel = first.point - before;
+    expect(travel.distance, greaterThan(0));
+    expect(travel.direction, closeTo(first.launchHeading, .0001));
+    expect(first.course, first.launchHeading);
+    advance(run, .34);
+    expect(gun.aim, greaterThan(initialAim));
+    advance(run, .56);
+    expect(target.hp, lessThan(target.maxHp));
+  });
+
+  test('Phalanx leads the near car of a moving rail target', () {
+    final run = Operation()..place(0, Gun.phalanx);
+    final gun = run.towers[0]!;
+    final start = gun.at + const Offset(88, -46);
+    final consist = Bogey(
+      90,
+      Lane.upper,
+      Contact.railPursuit,
+      path: RailPath([start, start + const Offset(0, 3200)]),
+    )..progress = 55;
+    run
+      ..contacts.add(consist)
+      ..dispatch()
+      ..designate(consist);
+    gun.charge = 1;
+    for (var i = 0; i < 45 && run.rounds.isEmpty; i++) {
+      run.tick(1 / 90);
+    }
+    final shot = run.rounds.single;
+    final closestCar = consist.hitPointFrom(gun.at);
+    expect(consist.motionSpeed, greaterThan(0));
+    expect(shot.endpoint.dy, greaterThan(closestCar.dy));
+    expect(shot.course, shot.launchHeading);
+    advance(run, .7);
+    expect(consist.hp, lessThan(consist.maxHp));
+  });
+
+  test('Phalanx reacquires in the same burst and still has to rearm', () {
+    final run = Operation()..place(0, Gun.phalanx);
+    final gun = run.towers[0]!;
+    final front = contact(90, Contact.scout, gun.at + const Offset(33, 0))
+      ..hp = 2;
+    final side = contact(91, Contact.armor, gun.at + const Offset(47, 62));
+    run
+      ..contacts.addAll([front, side])
+      ..dispatch()
+      ..designate(front);
+    gun.charge = 1;
+    run.tick(.01);
+    expect(gun.burstRemaining, greaterThan(1.9));
+    advance(run, .12);
+    expect(front.alive, isFalse);
+    expect(gun.tracking, same(side));
+    expect(run.rounds, isEmpty);
+    advance(run, .8);
+    expect(gun.aim, greaterThan(.55));
+    expect(side.hp, lessThan(side.maxHp));
+    advance(run, 1.15);
+    expect(gun.burstRemaining, 0);
+    expect(gun.charge, lessThan(.3));
+  });
+
+  test('Mk III and IV artillery ignite and overlapping burns do not stack', () {
+    final run = Operation()..dispatch();
+    final target = contact(90, Contact.armor, const Offset(410, 360));
+    target.hp = 500;
+    run.contacts.add(target);
+    fireAt(run, target, Gun.mortar, mark: 2);
+    expect(run.incendiaryPatches, isEmpty);
+    fireAt(run, target, Gun.mortar, mark: 3);
+    final mortar = run.incendiaryPatches.single;
+    expect(mortar.gun, Gun.mortar);
+    fireAt(run, target, Gun.rocket, mark: 4);
+    expect(run.incendiaryPatches, hasLength(2));
+    final rocket = run.incendiaryPatches.last;
+    expect(rocket.radius, lessThan(mortar.radius));
+    expect(rocket.remaining, lessThan(mortar.remaining));
+    final before = target.hp;
+    run.paused = true;
+    advance(run, .4);
+    expect(target.hp, before);
+    run.paused = false;
+    advance(run, .26);
+    expect(before - target.hp, closeTo(rocket.damage, .001));
+    advance(run, 3.1);
+    expect(run.incendiaryPatches, isEmpty);
+  });
+
   test(
     'Flechette launches three distinct darts and stops on the first hull',
     () {
