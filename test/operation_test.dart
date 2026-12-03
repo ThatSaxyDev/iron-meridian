@@ -181,7 +181,7 @@ void main() {
     expect(run.salvage, 42);
   });
 
-  test('starting a Phalanx refit cancels its current burst', () {
+  test('starting a Phalanx refit stops its continuous fire', () {
     final run = Operation(mission: railYard(), supplies: 150)
       ..place(0, Gun.phalanx)
       ..dispatch();
@@ -195,13 +195,12 @@ void main() {
         path: RailPath([position, position + const Offset(50, 0)]),
       ),
     );
-    tower.charge = 1;
     run.tick(.01);
     final round = run.rounds.single;
-    expect(tower.burstRemaining, greaterThan(0));
+    expect(tower.phalanxFiring, isTrue);
     expect(run.upgrade(0), isTrue);
     run.tick(.1);
-    expect(tower.burstRemaining, 0);
+    expect(tower.phalanxFiring, isFalse);
     expect(run.rounds.every((shot) => identical(shot, round)), isTrue);
   });
 
@@ -312,7 +311,12 @@ void main() {
           greaterThan(0),
           reason: '${gun.label} vs ${type.label}',
         );
-        expect(unit.hullFraction, lessThan(1));
+        if (gun == Gun.phalanx) {
+          expect(unit.driveWear, greaterThan(0));
+          expect(unit.hullFraction, 1);
+        } else {
+          expect(unit.hullFraction, lessThan(1));
+        }
       }
     }
   });

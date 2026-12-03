@@ -1581,7 +1581,9 @@ class ConsoleMap extends FlameGame {
       recoil: reducedMotion ? 0 : _gunRecoil(tower.kind, tower.kick),
       charge: run.weaponsOnline || !tower.kind.needsWeapons ? tower.charge : 0,
       level: tower.level,
-      burst: reducedMotion ? 0 : tower.burstRemaining,
+      phalanxRotation: tower.phalanxFiring
+          ? (reducedMotion ? 0 : tower.phalanxRotation)
+          : null,
     );
     canvas.restore();
     final service = tower.assembling || tower.recovering || tower.refitting;
@@ -1602,8 +1604,8 @@ class ConsoleMap extends FlameGame {
       );
     }
     final driveAim =
-        tower.kind.supportsDriveAim &&
-        run.railOrder == Order.drive &&
+        (tower.kind == Gun.phalanx ||
+            tower.kind.supportsDriveAim && run.railOrder == Order.drive) &&
         !tower.assembling &&
         !tower.recovering &&
         !tower.refitting;

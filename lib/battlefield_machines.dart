@@ -317,7 +317,7 @@ void drawGunMark(
   Color color, {
   double recoil = 0,
   double charge = 0,
-  double burst = 0,
+  double? phalanxRotation,
   int level = 1,
   bool outline = false,
 }) {
@@ -563,18 +563,24 @@ void drawGunMark(
       rect(edge, 3, -7, 3.3, 14);
       rect(edge, muzzle - 4, -6.7, 4, 13.4);
       for (var chamber = 0; chamber < 6; chamber++) {
-        final phase = chamber * math.pi / 3 + burst * 31;
+        final phase = chamber * math.pi / 3 + (phalanxRotation ?? 0);
         final offset = math.sin(phase) * 4.8;
         if (math.cos(phase) < -.18) continue;
         rect(face, 6, offset - .55, muzzle - 10, 1.1);
-        rect(burst > 0 ? _phalanxInk : recess, muzzle - 2, offset - .7, 2, 1.4);
+        rect(
+          phalanxRotation != null ? _phalanxInk : recess,
+          muzzle - 2,
+          offset - .7,
+          2,
+          1.4,
+        );
       }
       rect(
-        load,
+        phalanxRotation != null ? _phalanxInk : load,
         -10,
         -6,
         2,
-        11 * (burst > 0 ? burst / Gun.phalanxBurstDuration : charge),
+        11 * charge,
       );
   }
   if (level == 4) {

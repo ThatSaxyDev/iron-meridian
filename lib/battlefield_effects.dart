@@ -360,7 +360,12 @@ void _contactDriveDetails(Canvas canvas, Bogey unit, bool reduced) {
     _drawCable(canvas, post, anchor, alpha, taut: unit.tetherRemaining > .22);
     canvas.drawCircle(anchor, 2.4, Paint()..color = _tetherInk);
   }
-  if (unit.driveStress < .6 && unit.driveStagger == 0 && !unit.disabled) return;
+  if (unit.driveWear == 0 &&
+      unit.driveStress < .6 &&
+      unit.driveStagger == 0 &&
+      !unit.disabled) {
+    return;
+  }
   final point = unit.drivePoint;
   final heading = _bearing(unit.pose.$2);
   final normal = Offset(-heading.dy, heading.dx);

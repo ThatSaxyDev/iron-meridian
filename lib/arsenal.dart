@@ -2,7 +2,7 @@ part of 'operation.dart';
 
 const _flechetteSpeed = 620.0;
 const _phalanxSpeed = 690.0;
-const _phalanxCadence = .08;
+const _phalanxHitsToMaxWear = 16;
 const _phalanxFireAngle = .055;
 const shieldRadius = 88.0;
 const repairRadius = 76.0;
@@ -109,13 +109,8 @@ extension ArsenalCombat on Operation {
 
   void _updatePhalanx(Tower tower, double dt) {
     final rate = tower.jammed ? .34 : 1.0;
-    if (tower.burstRemaining == 0) {
-      tower.charge = math.min(
-        1,
-        tower.charge + dt * rate / Gun.phalanxRearmDuration,
-      );
-    }
     bool eligible(Bogey unit) => unit.alive && _inRange(tower, unit);
+
     final preferred = priority;
     final tracked = tower.tracking;
     final target = tower.assembling
@@ -132,58 +127,93 @@ extension ArsenalCombat on Operation {
       aimPoint == null ? null : (aimPoint - tower.at).direction,
       dt,
     );
-    final aligned = target != null && error <= _phalanxFireAngle;
-    if (tower.burstRemaining == 0) {
-      if (!aligned || tower.charge < 1) return;
-      tower.charge = 0;
-      tower.burstRemaining = Gun.phalanxBurstDuration;
-      tower.nextBurstRound = 0;
-      tower.burstRounds = 0;
+    if (tower._phalanxReloadRemaining > 0) {
+      tower._phalanxReloadRemaining = math.max(
+        0,
+        tower._phalanxReloadRemaining - dt * rate,
+      );
+      tower.charge = 1 - tower._phalanxReloadRemaining / Gun.phalanxReloadTime;
+      if (tower._phalanxReloadRemaining == 0) {
+        tower._phalanxRoundsLeft = Gun.phalanxMagazine;
+      }
+    }
+    tower._phalanxCooldown -= dt * rate;
+    if (target == null ||
+        error > _phalanxFireAngle ||
+        tower._phalanxReloadRemaining > 0) {
+      tower._phalanxCooldown = math.max(0, tower._phalanxCooldown);
+      tower._phalanxFiring = false;
+      return;
     }
 
-    final active = math.min(tower.burstRemaining, dt);
-    tower.burstRemaining -= active;
-    tower.nextBurstRound -= active * rate;
-    while (tower.nextBurstRound <= 0) {
-      tower.nextBurstRound += _phalanxCadence;
-      if (!aligned) continue;
-      tower.kick = .075;
-      if (tower.burstRounds++ % 4 == 0) {
-        _emit(
-          Cue.phalanx,
-          tower.at,
-          gun: Gun.phalanx,
-          heading: tower.aim,
-          mark: tower.level,
-        );
-      }
-      rounds.add(
-        Round(
-          tower.at,
-          target,
-          Gun.phalanx,
-          Order.hull,
-          tower.range / _phalanxSpeed,
-          landing: aimPoint,
-          bearing: tower.aim,
-          launchHeading: tower.aim,
-          damageScale: tower.damageScale,
-          mark: tower.level,
-        ),
+    tower._phalanxFiring = true;
+    tower._phalanxRotation =
+        (tower._phalanxRotation + dt * rate * 31) % (2 * math.pi);
+    if (tower._phalanxCooldown > 0) return;
+    tower._phalanxCooldown = math.max(
+      0,
+      tower._phalanxCooldown + Gun.phalanxShotInterval,
+    );
+    tower.kick = .075;
+    if (tower._phalanxRoundsLeft % 4 == 0) {
+      _emit(
+        Cue.phalanx,
+        tower.at,
+        gun: Gun.phalanx,
+        heading: tower.aim,
+        mark: tower.level,
       );
+    }
+    rounds.add(
+      Round(
+        tower.at,
+        target,
+        Gun.phalanx,
+        Order.drive,
+        tower.range / _phalanxSpeed,
+        landing: aimPoint,
+        bearing: tower.aim,
+        launchHeading: tower.aim,
+        damageScale: tower.damageScale,
+        mark: tower.level,
+      ),
+    );
+    tower._phalanxRoundsLeft--;
+    tower.charge = tower._phalanxRoundsLeft / Gun.phalanxMagazine;
+    if (tower._phalanxRoundsLeft == 0) {
+      tower._phalanxReloadRemaining = Gun.phalanxReloadTime;
     }
   }
 
   Offset _phalanxLead(Tower tower, Bogey target) {
-    final hull = target.hitPointFrom(tower.at);
+    // Rail cars can be within reach before their locomotive is. Lead the
+    // running gear on the nearest part of the consist.
+    final rail = target.onRails;
+    final drive = rail ? target.hitPointFrom(tower.at) : target.drivePoint;
     final flight =
-        math.min(tower.range, (hull - tower.at).distance) / _phalanxSpeed;
+        math.min(tower.range, (drive - tower.at).distance) / _phalanxSpeed;
     final advance = flight * target.motionSpeed;
-    if (target.onRails) return target.hitPointFrom(tower.at, advance: advance);
-    if (target.pursuit != null) {
-      return hull + Offset.fromDirection(target.pose.$2, advance);
+    if (rail) {
+      return target.hitPointFrom(tower.at, advance: advance, drive: true);
     }
-    return target.route.sample(target.progress + advance).$1;
+    if (target.pursuit != null) {
+      return drive + Offset.fromDirection(target.pursuitHeading, advance);
+    }
+    final (point, heading) = target.route.sample(target.progress + advance);
+    return point - Offset.fromDirection(heading, target.type.radius * .58);
+  }
+
+  void _wearDrive(Bogey unit, Round round, Offset from) {
+    _emit(Cue.hit, round.point, gun: Gun.phalanx, mark: round.mark, from: from);
+    if (unit.disabled || unit.driveWear >= unit._driveWearLimit) return;
+    final screen = _screenFor(unit, Gun.phalanx);
+    final wear =
+        unit._driveWearLimit /
+        _phalanxHitsToMaxWear *
+        round.damageScale *
+        (screen == null ? 1 : .72);
+    unit._driveWear = math.min(unit._driveWearLimit, unit.driveWear + wear);
+    if (screen != null) _emit(Cue.screenHit, unit.at, from: screen.at);
   }
 
   void _stepFlight(Round round, double dt) {
@@ -225,9 +255,12 @@ extension ArsenalCombat on Operation {
         round.time = round.duration;
       }
     } else if (victim != null) {
-      final damage = round.gun == Gun.phalanx
-          ? (victim.type.heavyArmor ? .55 : 2.3)
-          : (victim.type.heavyArmor ? 5.0 : 13.0);
+      if (round.gun == Gun.phalanx) {
+        _wearDrive(victim, round, start);
+        round.time = round.duration;
+        return;
+      }
+      final damage = victim.type.heavyArmor ? 5.0 : 13.0;
       _damage(
         victim,
         damage * round.damageScale,

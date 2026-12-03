@@ -67,6 +67,9 @@ class IronFreight extends StatelessWidget {
       theme: ThemeData(brightness: Brightness.dark, fontFamily: consoleUiFont)
           .copyWith(
             scaffoldBackgroundColor: consoleBackground,
+            iconButtonTheme: IconButtonThemeData(
+              style: ButtonStyle(overlayColor: consoleControlOverlay),
+            ),
             tooltipTheme: const TooltipThemeData(
               decoration: BoxDecoration(color: consoleBackground),
               padding: EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1224,8 +1227,8 @@ class _DispatchScreenState extends State<DispatchScreen>
   });
 
   static const _weaponGroups = [
-    ('LIGHT', [Gun.repeater, Gun.flechette, Gun.phalanx]),
-    ('CONTROL', [Gun.arc, Gun.tether]),
+    ('LIGHT', [Gun.repeater, Gun.flechette]),
+    ('CONTROL', [Gun.arc, Gun.phalanx, Gun.tether]),
     ('HEAVY', [Gun.mortar, Gun.lance, Gun.rocket]),
   ];
 
@@ -1292,19 +1295,22 @@ class _DispatchScreenState extends State<DispatchScreen>
       active: map.simulationSpeed > 1,
     ),
     if (run.phase == Phase.staging)
-      _touchControl('Dispatch', () => _act(run.dispatch), primary: true)
+      _touchControl(
+        'Dispatch',
+        () => _act(run.dispatch),
+        primary: true,
+        active: true,
+      )
     else if (!run.docked) ...[
       _touchControl(
         'Drive',
         () => _act(() => run.transfer(Power.drive)),
         active: !run.weaponsOnline,
-        underlineThickness: 2.5,
       ),
       _touchControl(
         'Weapons',
         () => _act(() => run.transfer(Power.guns)),
         active: run.weaponsOnline,
-        underlineThickness: 2.5,
       ),
     ],
     if (run.canSwitch)
@@ -1330,7 +1336,6 @@ class _DispatchScreenState extends State<DispatchScreen>
     bool primary = false,
     String? label,
     Widget? model,
-    double? underlineThickness,
   }) {
     final caption = Text(
       text,
@@ -1342,7 +1347,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         fontSize: 13,
         fontWeight: FontWeight.w600,
         decoration: active ? TextDecoration.underline : null,
-        decorationThickness: active ? underlineThickness : null,
+        decorationThickness: active ? consoleSelectionUnderline : null,
       ),
     );
     final style = TextButton.styleFrom(
@@ -1355,13 +1360,14 @@ class _DispatchScreenState extends State<DispatchScreen>
       padding: const EdgeInsets.symmetric(horizontal: 6),
       shape: const RoundedRectangleBorder(),
       backgroundColor: primary ? consoleAccent : Colors.transparent,
-      overlayColor: consoleAccent.withValues(alpha: .13),
     );
     return Semantics(
       selected: active ? true : null,
       child: TextButton(
         onPressed: tap,
-        style: primary ? consolePrimaryFeedback(style) : style,
+        style: primary
+            ? consolePrimaryFeedback(style)
+            : style.copyWith(overlayColor: consoleControlOverlay),
         child: model == null
             ? caption
             : Column(
@@ -1901,7 +1907,6 @@ class _DispatchScreenState extends State<DispatchScreen>
                 'Drive',
                 'D',
                 selected: !run.weaponsOnline,
-                underlineThickness: 2.5,
                 onTap: () => _act(() => run.transfer(Power.drive)),
               ),
             ),
@@ -1911,7 +1916,6 @@ class _DispatchScreenState extends State<DispatchScreen>
                 'Weapons',
                 'C',
                 selected: run.weaponsOnline,
-                underlineThickness: 2.5,
                 onTap: () => _act(() => run.transfer(Power.guns)),
               ),
             ),
@@ -1953,7 +1957,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       mark: tower?.level ?? 1,
     );
     final firingCycle = gun == Gun.phalanx
-        ? '${Gun.phalanxBurstDuration.round()}S BURST / ${Gun.phalanxRearmDuration.round()}S REARM'
+        ? 'CONTINUOUS FIRE · 1S RELOAD'
         : '${cycle.toStringAsFixed(2)}S CYCLE';
     final reduced = MediaQuery.disableAnimationsOf(context);
     final tint = unit == null ? consoleAccent : consoleDanger;
@@ -1972,6 +1976,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       Bogey(type: Contact.ward, suppressed: > 0) => 'SHIELD OFF',
       Bogey(type: Contact.jammer, suppressed: > 0) => 'JAM OFF',
       Bogey(type: Contact.ram, surged: true) => 'CHARGING',
+      Bogey(driveWear: > 0) => 'DRIVE DAMAGED',
       _ => '',
     };
     final contactModel = _contactModels[unit?.type];
@@ -2441,13 +2446,11 @@ class _OrderLink extends StatelessWidget {
     this.title,
     this.shortcut, {
     this.selected = false,
-    this.underlineThickness,
     required this.onTap,
   });
 
   final String title, shortcut;
   final bool selected;
-  final double? underlineThickness;
   final VoidCallback? onTap;
 
   @override
@@ -2455,7 +2458,6 @@ class _OrderLink extends StatelessWidget {
     title,
     hint: shortcut,
     selected: selected,
-    underlineThickness: underlineThickness,
     onPressed: onTap,
     height: 36,
   );
@@ -2487,11 +2489,10 @@ class _WeaponSlot extends StatelessWidget {
             style: TextButton.styleFrom(
               foregroundColor: tint,
               backgroundColor: Colors.transparent,
-              overlayColor: consoleAccent.withValues(alpha: .13),
               shape: const RoundedRectangleBorder(),
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            ),
+            ).copyWith(overlayColor: consoleControlOverlay),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -2522,12 +2523,20 @@ class _WeaponSlot extends StatelessWidget {
                           decoration: selected
                               ? TextDecoration.underline
                               : null,
+                          decorationThickness: selected
+                              ? consoleSelectionUnderline
+                              : null,
                         ),
                       ),
                     ),
                   ),
                 ],
-                ConsoleLabel('${gun.cost}', color: tint, size: 9),
+                ConsoleLabel(
+                  '${gun.cost}',
+                  color: tint,
+                  size: 9,
+                  underlined: selected && !showName,
+                ),
               ],
             ),
           ),
@@ -2661,7 +2670,6 @@ class _Tool extends StatelessWidget {
         fixedSize: Size(keyHint == null ? 36 : 56, 38),
         backgroundColor: Colors.transparent,
         disabledBackgroundColor: Colors.transparent,
-        overlayColor: consoleAccent.withValues(alpha: .13),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: const RoundedRectangleBorder(),
       ),

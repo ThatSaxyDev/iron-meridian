@@ -67,7 +67,7 @@ clears the terminal entrance, any remaining rail enemies can breach the terminal
 | **5** | Flechette Rack | 35 / 28 / 42 / 53 | Fires three darts. Drive tightens their spread and can stagger a target hit by multiple darts from one volley. | 2s |
 | **6** | Tether Winch | 50 / 40 / 60 / 75 | Holds one, two, or three enemies at Mk I, II, or III. Hull holds longer. Drive checks movement more sharply. | 3s |
 | **7** | Rocket Battery | 80 / 64 / 96 / 120 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
-| **8** | Phalanx | 48 / 39 / 58 / 72 | Tracks and leads nearby contacts with straight bursts. Strong against light bodies and weak against heavy armor. Works in Drive. | 3s |
+| **8** | Phalanx | 48 / 39 / 58 / 72 | Always aims at drives. Fires continuously until its 1s reload. Hits leave a lasting slowdown, up to 30% or 20% against heavy armor. Works in either power mode. | 3s |
 
 The train carries one light roof repeater. It automatically covers nearby train hunters and rear scouts, firing every 0.75 seconds in Drive or 0.50 seconds in Weapons when aimed. Its range is 120 in Drive and 138 in Weapons, where each hit also deals 20% more damage. Tap the train to see the range. It does light hull damage and cannot disable drives.
 

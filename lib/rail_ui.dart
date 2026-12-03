@@ -19,6 +19,15 @@ const consoleDanger = Color(0xffeeeeee);
 const consoleKeySurface = Color(0xb8000000);
 
 const consoleUiFont = 'Chakra Petch';
+const consoleSelectionUnderline = 5.0;
+
+final consoleControlOverlay = WidgetStateProperty.resolveWith<Color?>((states) {
+  if (states.contains(WidgetState.disabled)) return Colors.transparent;
+  if (states.contains(WidgetState.pressed)) return const Color(0x52ffffff);
+  if (states.contains(WidgetState.focused)) return const Color(0x45ffffff);
+  if (states.contains(WidgetState.hovered)) return const Color(0x36ffffff);
+  return Colors.transparent;
+});
 
 const consoleTitle = TextStyle(
   fontFamily: 'Oxanium',
@@ -60,12 +69,14 @@ class ConsoleLabel extends StatelessWidget {
     this.color = consoleMuted,
     this.size = 11,
     this.maxLines = 1,
+    this.underlined = false,
   });
 
   final String text;
   final Color color;
   final double size;
   final int maxLines;
+  final bool underlined;
 
   @override
   Widget build(BuildContext context) => Text(
@@ -78,6 +89,8 @@ class ConsoleLabel extends StatelessWidget {
       fontWeight: FontWeight.w500,
       color: color,
       letterSpacing: .95,
+      decoration: underlined ? TextDecoration.underline : null,
+      decorationThickness: underlined ? consoleSelectionUnderline : null,
     ),
   );
 }
@@ -102,8 +115,8 @@ ButtonStyle consolePrimaryFeedback(ButtonStyle style) => style.copyWith(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border.all(
-                    color: consoleDarkInk.withValues(alpha: focused ? 1 : .35),
-                    width: focused ? 2 : 1,
+                    color: consoleDarkInk.withValues(alpha: focused ? 1 : .65),
+                    width: 2,
                   ),
                 ),
               ),
@@ -129,7 +142,6 @@ class CommandButton extends StatelessWidget {
     this.height = 44,
     this.labelSize = 14,
     this.labelLines = 1,
-    this.underlineThickness,
   });
 
   final String label;
@@ -139,7 +151,6 @@ class CommandButton extends StatelessWidget {
   final bool primary, selected, quiet, autofocus;
   final double height, labelSize;
   final int labelLines;
-  final double? underlineThickness;
 
   @override
   Widget build(BuildContext context) {
@@ -181,20 +192,7 @@ class CommandButton extends StatelessWidget {
         autofocus: autofocus,
         style: primary
             ? consolePrimaryFeedback(style)
-            : style.copyWith(
-                overlayColor: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.focused)) {
-                    return consoleAccent.withValues(alpha: .22);
-                  }
-                  if (states.contains(WidgetState.hovered)) {
-                    return consoleAccent.withValues(alpha: .09);
-                  }
-                  if (states.contains(WidgetState.pressed)) {
-                    return consoleAccent.withValues(alpha: .16);
-                  }
-                  return null;
-                }),
-              ),
+            : style.copyWith(overlayColor: consoleControlOverlay),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -213,7 +211,9 @@ class CommandButton extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   letterSpacing: .12,
                   decoration: selected ? TextDecoration.underline : null,
-                  decorationThickness: selected ? underlineThickness : null,
+                  decorationThickness: selected
+                      ? consoleSelectionUnderline
+                      : null,
                 ),
               ),
             ),

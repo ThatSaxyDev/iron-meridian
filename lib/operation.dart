@@ -82,12 +82,13 @@ enum Gun {
     'Phalanx',
     48,
     130,
-    'Tracks and leads nearby targets with straight bursts.',
+    'Drive only · continuous fire leaves a lasting slowdown.',
   );
 
   const Gun(this.label, this.cost, this.range, this.description);
-  static const phalanxBurstDuration = 2.0;
-  static const phalanxRearmDuration = 1.0;
+  static const phalanxShotInterval = .08;
+  static const phalanxMagazine = 40;
+  static const phalanxReloadTime = 1.0;
   final String label, description;
   bool get needsWeapons => this == lance || this == arc || this == rocket;
   bool get supportsDriveAim =>
@@ -105,7 +106,7 @@ enum Gun {
     Gun.flechette => powered ? .82 : 1.06,
     Gun.tether => 2.5 / math.min(mark, 3),
     Gun.rocket => 3.6,
-    Gun.phalanx => phalanxRearmDuration,
+    Gun.phalanx => phalanxShotInterval,
   };
 
   String get refitNote => switch (this) {
@@ -116,7 +117,7 @@ enum Gun {
     Gun.flechette => 'Tighter spread',
     Gun.tether => 'Another cable and longer hold',
     Gun.rocket => 'Wider blast · Mk III leaves fire',
-    Gun.phalanx => 'Stronger bursts',
+    Gun.phalanx => 'Faster drive wear',
   };
 }
 
@@ -634,6 +635,9 @@ class Bogey {
   double driveStress = 0;
   double driveStagger = 0;
   double driveRecovery = 0;
+  double _driveWear = 0;
+  double get driveWear => _driveWear;
+  double get _driveWearLimit => type.heavyArmor ? .20 : .30;
   Offset get drivePoint =>
       at - Offset.fromDirection(pose.$2, type.radius * .58);
   double repairDelay = 0;
@@ -645,9 +649,7 @@ class Bogey {
       ? (tetherDrive ? .31 : .48)
       : driveStagger > 0
       ? .60
-      : surged
-      ? 1.65
-      : 1;
+      : (surged ? 1.65 : 1) * (1 - _driveWear);
   Offset? pursuit;
   double pursuitHeading = 0;
   _InterceptorFlight? _flight;
@@ -741,11 +743,12 @@ class Bogey {
     return entry;
   }
 
-  Offset hitPointFrom(Offset source, {double advance = 0}) {
+  Offset hitPointFrom(Offset source, {double advance = 0, bool drive = false}) {
     var point = at;
     if (railStock case final stock?) {
       var distance = (point - source).distanceSquared;
       var closest = progress;
+      var radius = type.radius;
       final centers = _railCenters(stock);
       for (var i = 0; i < centers.length; i++) {
         final candidate = (centers[i] - source).distanceSquared;
@@ -753,12 +756,17 @@ class Bogey {
         point = centers[i];
         distance = candidate;
         closest = progress - stock.carOffsets[i];
+        radius = stock.carRadius;
+      }
+      if (drive) {
+        final (point, heading) = route.sample(closest + advance);
+        return point - Offset.fromDirection(heading, radius * .58);
       }
       if (advance != 0 || pursuit != null) {
         return route._pointAt(closest + advance);
       }
     }
-    return point;
+    return drive ? drivePoint : point;
   }
 
   double get distanceToGate => route.total - progress - (railStock?.nose ?? 0);
@@ -769,10 +777,11 @@ class Bogey {
 
 class Tower {
   Tower(this.pad, this.kind, {Offset? position, this.setupRemaining = 0})
-    : at = position ?? hardpoints[pad];
+    : at = position ?? hardpoints[pad],
+      charge = kind == Gun.phalanx ? 1 : 0;
   final int pad;
   final Gun kind;
-  double charge = 0;
+  double charge;
   double setupRemaining;
   double recoveryRemaining = 0;
   double _refitRemaining = 0;
@@ -788,9 +797,14 @@ class Tower {
   double swivelSpeed = 0;
   Bogey? tracking;
   double kick = 0;
-  double burstRemaining = 0;
-  double nextBurstRound = 0;
-  int burstRounds = 0;
+  double _phalanxCooldown = 0;
+  int _phalanxRoundsLeft = Gun.phalanxMagazine;
+  double _phalanxReloadRemaining = 0;
+  bool _phalanxFiring = false;
+  double _phalanxRotation = 0;
+
+  bool get phalanxFiring => _phalanxFiring;
+  double get phalanxRotation => _phalanxRotation;
   bool jammed = false;
   final Offset at;
   double get maxSwivelSpeed => switch (kind) {
@@ -1317,7 +1331,11 @@ class Operation {
     tower.tracking = null;
     tower.lock = null;
     tower.lockFor = 0;
-    tower.burstRemaining = 0;
+    tower._phalanxFiring = false;
+    tower._phalanxCooldown = 0;
+    tower._phalanxRoundsLeft = Gun.phalanxMagazine;
+    tower._phalanxReloadRemaining = 0;
+    if (tower.kind == Gun.phalanx) tower.charge = 1;
     tower.kick = 0;
     _notify(
       phase == Phase.staging
@@ -1340,6 +1358,7 @@ class Operation {
       tower.lockFor = 0;
       tower.tracking = null;
       tower.swivelSpeed = 0;
+      tower._phalanxFiring = false;
       return;
     }
     _completeRecovery(tower);

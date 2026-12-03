@@ -5,6 +5,7 @@ import 'package:iron_freight/console_map.dart';
 import 'package:iron_freight/dispatch_audio.dart';
 import 'package:iron_freight/main.dart';
 import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/rail_ui.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -356,8 +357,8 @@ void main() {
       Offset weapon(Gun gun) =>
           tester.getCenter(find.byKey(ValueKey('weapon-slot-${gun.name}')));
       for (final group in [
-        [Gun.repeater, Gun.flechette, Gun.phalanx],
-        [Gun.arc, Gun.tether],
+        [Gun.repeater, Gun.flechette],
+        [Gun.arc, Gun.phalanx, Gun.tether],
         [Gun.mortar, Gun.lance, Gun.rocket],
       ]) {
         for (var index = 1; index < group.length; index++) {
@@ -374,6 +375,31 @@ void main() {
         await tester.pump();
         expect(game.buildGun, Gun.phalanx);
       }
+
+      if (mobile) {
+        await tester.tapAt(weapon(Gun.phalanx));
+        await tester.pump();
+      }
+      expect(game.buildGun, Gun.phalanx);
+      final phalanxSlot = find.byKey(const ValueKey('weapon-slot-phalanx'));
+      final phalanxCaption = tester.widget<Text>(
+        find.descendant(
+          of: phalanxSlot,
+          matching: find.text(mobile ? 'Phalanx 48' : 'Phalanx'),
+        ),
+      );
+      expect(phalanxCaption.style!.decoration, TextDecoration.underline);
+      expect(phalanxCaption.style!.decorationThickness, 5);
+      final phalanxButton = tester.widget<TextButton>(
+        find.descendant(of: phalanxSlot, matching: find.byType(TextButton)),
+      );
+      final overlay = phalanxButton.style!.overlayColor!;
+      expect(overlay, same(consoleControlOverlay));
+      expect(overlay.resolve({WidgetState.hovered})!.a, greaterThan(.18));
+      expect(
+        overlay.resolve({WidgetState.pressed})!.a,
+        greaterThan(overlay.resolve({WidgetState.hovered})!.a),
+      );
 
       game.run.dispatch();
 

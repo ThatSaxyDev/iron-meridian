@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:iron_freight/operation.dart';
 
+import 'rail_combat_test.dart' show railYard;
+
 Bogey contact(int id, Contact type, Offset at) => Bogey(
   id,
   Lane.upper,
@@ -44,13 +46,13 @@ void main() {
       ..contacts.add(target)
       ..dispatch()
       ..designate(target);
-    gun.charge = 1;
     for (var i = 0; i < 45 && run.rounds.isEmpty; i++) {
       run.tick(1 / 90);
     }
     final first = run.rounds.single;
     final initialAim = gun.aim;
-    expect(first.endpoint.dy, greaterThan(target.at.dy));
+    expect(first.order, Order.drive);
+    expect(first.endpoint.dy, greaterThan(target.drivePoint.dy));
     expect(first.course, first.launchHeading);
     final before = first.point;
     advance(run, .06);
@@ -61,59 +63,102 @@ void main() {
     advance(run, .34);
     expect(gun.aim, greaterThan(initialAim));
     advance(run, .56);
-    expect(target.hp, lessThan(target.maxHp));
+    expect(target.hp, target.maxHp);
+    expect(target.driveWear, greaterThan(0));
   });
 
-  test('Phalanx leads the near car of a moving rail target', () {
-    final run = Operation()..place(0, Gun.phalanx);
+  test(
+    'Phalanx leads the nearest rail car even when the engine is out of range',
+    () {
+      final run = Operation(mission: railYard())..place(0, Gun.phalanx);
+      final gun = run.towers[0]!;
+      final start = gun.at + const Offset(0, 18);
+      final consist = contact(90, Contact.railPursuit, start)..progress = 141;
+      run
+        ..contacts.add(consist)
+        ..dispatch();
+      expect((consist.drivePoint - gun.at).distance, greaterThan(gun.range));
+      for (var i = 0; i < 35 && run.rounds.isEmpty; i++) {
+        run.tick(1 / 90);
+      }
+      final shot = run.rounds.single;
+      expect(
+        shot.endpoint.dx,
+        greaterThan(consist.hitPointFrom(gun.at, drive: true).dx),
+      );
+      expect(shot.endpoint.dx, lessThan(consist.at.dx));
+      expect(shot.course, shot.launchHeading);
+      advance(run, .35);
+      expect(consist.hp, consist.maxHp);
+      expect(consist.driveWear, greaterThan(0));
+    },
+  );
+
+  test('Phalanx fires until empty, reloads, and picks up the next target', () {
+    final run = Operation(mission: railYard())..place(0, Gun.phalanx);
     final gun = run.towers[0]!;
-    final start = gun.at + const Offset(88, -46);
-    final consist = Bogey(
-      90,
-      Lane.upper,
-      Contact.railPursuit,
-      path: RailPath([start, start + const Offset(0, 3200)]),
-    )..progress = 55;
+    final front = contact(90, Contact.scout, gun.at + const Offset(48, 0));
     run
-      ..contacts.add(consist)
-      ..dispatch()
-      ..designate(consist);
-    gun.charge = 1;
-    for (var i = 0; i < 45 && run.rounds.isEmpty; i++) {
+      ..contacts.add(front)
+      ..dispatch();
+
+    final shots = <Round, double>{};
+    for (var frame = 0; frame < 450; frame++) {
+      front.progress = 0;
       run.tick(1 / 90);
+      for (final round in run.rounds.where(
+        (round) => round.gun == Gun.phalanx,
+      )) {
+        shots.putIfAbsent(round, () => frame / 90);
+      }
     }
-    final shot = run.rounds.single;
-    final closestCar = consist.hitPointFrom(gun.at);
-    expect(consist.motionSpeed, greaterThan(0));
-    expect(shot.endpoint.dy, greaterThan(closestCar.dy));
-    expect(shot.course, shot.launchHeading);
-    advance(run, .7);
-    expect(consist.hp, lessThan(consist.maxHp));
+    final times = shots.values.toList();
+    expect(times.length, greaterThan(Gun.phalanxMagazine));
+    for (var i = 1; i < Gun.phalanxMagazine; i++) {
+      expect(times[i] - times[i - 1], closeTo(Gun.phalanxShotInterval, 1 / 90));
+    }
+    expect(
+      times[Gun.phalanxMagazine] - times[Gun.phalanxMagazine - 1],
+      closeTo(Gun.phalanxReloadTime, 1 / 90),
+    );
+    expect(front.driveWear, .30);
+    expect(front.hp, front.maxHp);
+
+    front.progress = 200;
+    final side = contact(91, Contact.armor, gun.at + const Offset(47, 62));
+    run.contacts.add(side);
+    advance(run, .75);
+    expect(gun.tracking, same(side));
+    expect(gun.aim, greaterThan(.55));
+    expect(side.driveWear, greaterThan(0));
   });
 
-  test('Phalanx reacquires in the same burst and still has to rearm', () {
-    final run = Operation()..place(0, Gun.phalanx);
-    final gun = run.towers[0]!;
-    final front = contact(90, Contact.scout, gun.at + const Offset(33, 0))
-      ..hp = 2;
-    final side = contact(91, Contact.armor, gun.at + const Offset(47, 62));
-    run
-      ..contacts.addAll([front, side])
-      ..dispatch()
-      ..designate(front);
-    gun.charge = 1;
-    run.tick(.01);
-    expect(gun.burstRemaining, greaterThan(1.9));
-    advance(run, .12);
-    expect(front.alive, isFalse);
-    expect(gun.tracking, same(side));
-    expect(run.rounds, isEmpty);
-    advance(run, .8);
-    expect(gun.aim, greaterThan(.55));
-    expect(side.hp, lessThan(side.maxHp));
-    advance(run, 1.15);
-    expect(gun.burstRemaining, 0);
-    expect(gun.charge, lessThan(.3));
+  test('Phalanx wear persists past its range and caps below Aim Drive', () {
+    for (final (type, cap) in [(Contact.scout, .30), (Contact.armor, .20)]) {
+      final run = Operation()..place(0, Gun.phalanx);
+      final gun = run.towers[0]!;
+      final target = contact(90, type, gun.at + const Offset(35, 0));
+      run
+        ..contacts.add(target)
+        ..dispatch();
+      advance(run, .45);
+      final earlyWear = target.driveWear;
+      expect(earlyWear, greaterThan(0));
+      expect(earlyWear, lessThan(cap));
+      advance(run, .45);
+      expect(target.driveWear, greaterThan(earlyWear));
+      expect(target.driveWear, lessThan(cap));
+      advance(run, .75);
+      expect(target.driveWear, cap);
+      expect(target.hp, target.maxHp);
+      expect(target.disabled, isFalse);
+      run.railOrder = Order.drive;
+      advance(run, 4);
+      expect((target.at - gun.at).distance, greaterThan(gun.range));
+      expect(target.motionSpeed, closeTo(type.speed * (1 - cap), 1e-8));
+      expect(target.driveWear, cap);
+      expect(target.driveFactor, greaterThan(.6));
+    }
   });
 
   test('Mk III and IV artillery ignite and overlapping burns do not stack', () {
