@@ -148,6 +148,57 @@ void main() {
     }
   });
 
+  testWidgets('fresh Campaign opens the tutorial and skip opens the atlas', (
+    tester,
+  ) async {
+    const channel = MethodChannel('dev.ironfreight/rail_audio');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (_) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final prefs = _CampaignTestPreferences();
+    await tester.pumpWidget(IronFreight(initialProgress: null, prefs: prefs));
+    final flame = find.byKey(const ValueKey('startup-flame'));
+    for (var attempt = 0; attempt < 10 && flame.evaluate().isEmpty; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      );
+      await tester.pump();
+    }
+    expect(flame, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 4200));
+    await tester.pump();
+
+    expect(find.text('Field tutorial'), findsNothing);
+    await tester.tap(find.text('Training'));
+    await tester.pump();
+    expect(find.text('Field tutorial'), findsOneWidget);
+    expect(find.text('Free practice'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await tester.pump();
+
+    await tester.tap(find.text('Campaign'));
+    await tester.pump();
+    expect(find.text('Cover the upper road'), findsOneWidget);
+    expect(find.text('Enter operation'), findsNothing);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.tap(find.text('Skip tutorial'));
+    await tester.pump();
+    expect(find.text('Enter operation'), findsOneWidget);
+    expect(prefs.tutorialSeen, isTrue);
+
+    final menu = find.text('Main menu');
+    await tester.tap(
+      menu.evaluate().isNotEmpty ? menu : find.byTooltip('Main menu'),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Campaign'));
+    await tester.pump();
+    expect(find.text('Enter operation'), findsOneWidget);
+  });
+
   testWidgets('campaign keeps the menu score playing until deployment', (
     tester,
   ) async {
@@ -1093,6 +1144,13 @@ void _playLeg(
 }
 
 class _CampaignTestPreferences implements SharedPreferencesAsync {
+  bool tutorialSeen = false;
+
+  @override
+  Future<void> setBool(String key, bool value) async {
+    if (key == 'iron_meridian.tutorial_seen.v1') tutorialSeen = value;
+  }
+
   @override
   Future<void> setString(String key, String value) async {}
 

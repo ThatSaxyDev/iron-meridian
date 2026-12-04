@@ -14,7 +14,12 @@ Critical hull pulses red around the HUD and sounds a separate alarm.
 4. Watch the raid markers. Use the first district supplies to cover the depot pad. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
 5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
 
-**Training** is a standalone evacuation in Saltland. It teaches the guns, power modes, and floodgate in a shorter operation.
+**Field tutorial** guides you through an opening battery, an incoming scout,
+and the switch from Drive to Weapons and back. The first time you choose
+**Campaign**, the tutorial opens automatically. Finish it or use **Skip tutorial**
+in the pause menu to open the campaign chart. Open **Training → Field tutorial**
+to replay it or **Training → Free
+practice** for the full Saltland evacuation, including its floodgate.
 
 ## Read the chart
 

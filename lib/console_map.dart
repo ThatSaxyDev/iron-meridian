@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import 'display_scale.dart';
+import 'field_tutorial.dart';
 import 'operation.dart';
 import 'rail_ui.dart' show consoleUiFont;
 
@@ -37,7 +38,7 @@ class ConsoleMap extends FlameGame {
     this.onAudioFrame,
   }) : createRun = createRun ?? Operation.new {
     run = this.createRun();
-    if (mission != saltland) {
+    if (!mission.usesSaltlandTerrain) {
       zoom = _departureZoom;
       cameraCenter = _departureCenter;
     } else {
@@ -51,7 +52,7 @@ class ConsoleMap extends FlameGame {
   Rect get field => mission.chart;
   List<Offset> get hardpoints => mission.pads;
   List<RailPath> get approaches => mission.approaches;
-  double get maxZoom => mission == saltland ? 3.6 : 7.2;
+  double get maxZoom => mission.usesSaltlandTerrain ? 3.6 : 7.2;
   final VoidCallback onFrame;
   final VoidCallback? onAudioFrame;
   final bool compact;
@@ -108,8 +109,9 @@ class ConsoleMap extends FlameGame {
   double get _departureZoom => compact ? 4.8 : 5.2;
 
   int? get suggestedPad {
+    if (run case final FieldTutorial tutorial) return tutorial.suggestedPad;
     if (run.phase != Phase.staging ||
-        mission != saltland && mission != switchyard) {
+        !mission.usesSaltlandTerrain && mission != switchyard) {
       return null;
     }
     final covered = {for (final pad in run.towers.keys) _padLanes[pad]};
@@ -150,7 +152,7 @@ class ConsoleMap extends FlameGame {
   bool get inOverview => zoom <= 1.15;
   bool get _smallOverview => compact && inOverview && canvasSize.x < 620;
   double get focusZoom {
-    final preferred = mission == saltland ? 2.5 : 5.2;
+    final preferred = mission.usesSaltlandTerrain ? 2.5 : 5.2;
     if (!compact || _fit <= 0) return preferred;
     return math.max(preferred, (.92 / _fit).clamp(1.0, maxZoom));
   }
@@ -264,8 +266,8 @@ class ConsoleMap extends FlameGame {
 
   void focusAt(Offset at) {
     cancelCameraMotion();
-    zoom = mission == saltland ? 2.5 : 5.2;
-    if (mission == saltland) {
+    zoom = mission.usesSaltlandTerrain ? 2.5 : 5.2;
+    if (mission.usesSaltlandTerrain) {
       recenter(at);
     } else {
       cameraCenter = at;
@@ -392,7 +394,7 @@ class ConsoleMap extends FlameGame {
         math.max(30, (touch ? 24 : 12) / mag),
       );
     }
-    if (mission != saltland && inOverview) {
+    if (!mission.usesSaltlandTerrain && inOverview) {
       for (final (_, anchor) in mission.sectors) {
         consider(
           ChartControl.sector,
@@ -416,7 +418,7 @@ class ConsoleMap extends FlameGame {
 
   void recenter(Offset center) {
     if (magnification <= 0) return;
-    if (mission != saltland && zoom > 1) {
+    if (!mission.usesSaltlandTerrain && zoom > 1) {
       cameraCenter = Offset(
         center.dx.clamp(field.left, field.right),
         center.dy.clamp(field.top, field.bottom),
@@ -459,7 +461,7 @@ class ConsoleMap extends FlameGame {
     selectedPad = null;
     trainSelected = false;
     hoverPad = null;
-    if (mission == saltland) {
+    if (mission.usesSaltlandTerrain) {
       overview();
     } else {
       focusAt(_departureCenter);
@@ -543,7 +545,7 @@ class ConsoleMap extends FlameGame {
       );
     }
     if (mission.sluice != null) {
-      if (mission == saltland) {
+      if (mission.usesSaltlandTerrain) {
         _floodway(canvas);
       } else {
         _floodworks(canvas);
@@ -567,7 +569,7 @@ class ConsoleMap extends FlameGame {
     if (mission.switchPoint != null) _routeControl(canvas);
     _gate(canvas);
     if (mission.usesSectorRaids) _raidMarkers(canvas);
-    if (mission != saltland && zoom <= 1.15) _sectorMarkers(canvas);
+    if (!mission.usesSaltlandTerrain && zoom <= 1.15) _sectorMarkers(canvas);
     final view = Rect.fromPoints(
       toWorld(Offset.zero),
       toWorld(viewportCenter * 2),
@@ -655,6 +657,11 @@ class ConsoleMap extends FlameGame {
     }
     _contacts(canvas, detail, airborne: true);
     if (showMarkers) _contactMarkers(canvas, airborne: true);
+    final activeRun = run;
+    final scout = activeRun is FieldTutorial ? activeRun.scout : null;
+    if (scout != null && detail.contains(scout.at)) {
+      _tutorialTarget(canvas, scout.at);
+    }
 
     for (final shot in run.rounds) {
       if (detail.overlaps(
@@ -759,7 +766,7 @@ class ConsoleMap extends FlameGame {
     canvas.save();
     _ChartTerrain(canvas, mission).paint();
     canvas.restore();
-    if (mission == saltland) {
+    if (mission.usesSaltlandTerrain) {
       _approach(
         canvas,
         approaches[0],
@@ -847,14 +854,14 @@ class ConsoleMap extends FlameGame {
           ..strokeWidth = i.isEven ? .84 : .61,
       );
     }
-    if (mission != saltland) return;
+    if (!mission.usesSaltlandTerrain) return;
     for (final (name, at) in mission.sectors) {
       _label(
         canvas,
         name,
         at,
         color: const Color(0xff8c9096),
-        size: mission == saltland ? 18 : 27,
+        size: mission.usesSaltlandTerrain ? 18 : 27,
         spacing: 3.6,
         center: true,
       );
@@ -1198,7 +1205,7 @@ class ConsoleMap extends FlameGame {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.45,
     );
-    if (mission != saltland) return;
+    if (!mission.usesSaltlandTerrain) return;
     _label(
       canvas,
       'EVACUATION LINE',
@@ -1524,14 +1531,31 @@ class ConsoleMap extends FlameGame {
         ..strokeWidth = 1.4
         ..style = PaintingStyle.stroke,
     );
+    final active = run;
+    final gun = active is FieldTutorial
+        ? active.requestedGun ?? buildGun
+        : buildGun;
+    if (active is FieldTutorial) _tutorialTarget(canvas, at);
     _label(
       canvas,
-      'PLACE ${buildGun.label.toUpperCase()}',
+      'PLACE ${gun.label.toUpperCase()}',
       at + const Offset(67, -15),
       size: 13,
       spacing: 1.3,
       color: color,
     );
+  }
+
+  void _tutorialTarget(Canvas canvas, Offset at) {
+    final radius = math.max(28.0, 19 / magnification);
+    final paint = Paint()
+      ..color = amber
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6 / magnification;
+    final arc = Rect.fromCircle(center: at, radius: radius);
+    for (var side = 0; side < 4; side++) {
+      canvas.drawArc(arc, side * math.pi / 2 + .16, .96, false, paint);
+    }
   }
 
   void _pad(Canvas canvas, int index, {Gun? placement}) {
@@ -1768,7 +1792,7 @@ class ConsoleMap extends FlameGame {
       canvas,
       run.berthing
           ? 'BERTHING'
-          : mission == saltland
+          : mission.usesSaltlandTerrain
           ? 'EVAC 07'
           : 'FREIGHT',
       marker +
@@ -2328,7 +2352,7 @@ List<Path> _makeContours(Mission mission) {
       return elevation * math.exp(-(u * u + v * v));
     }
 
-    if (mission != saltland) {
+    if (!mission.usesSaltlandTerrain) {
       final localX = x / mission.longitudinalScale - authoredOrigin.dx;
       final localY = y - authoredOrigin.dy;
       var height = .21 * math.sin(localX * .018 + localY * .023);

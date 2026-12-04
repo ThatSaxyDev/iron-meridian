@@ -137,12 +137,12 @@ extension _InterceptorEngagement on Operation {
         if (unit.windup >= interceptorWindup &&
             range <= _releaseRange &&
             error <= .47) {
-          final damage = mission == saltland
+          final damage = mission.usesSaltlandTerrain
               ? (unit.disabled ? 8 : unit.type.breach)
               : (unit.disabled ? 2 : 4);
-          _hitTrain(damage, 0, at, slowFor: mission == saltland ? .55 : 0);
+          _hitTrain(damage, 0, at, slowFor: mission.usesSaltlandTerrain ? .55 : 0);
           _nextInterceptorLock = elapsed + 2.4;
-          unit.reload = mission == saltland
+          unit.reload = mission.usesSaltlandTerrain
               ? (unit.disabled ? 5.6 : 3.7)
               : (unit.disabled ? 11.0 : 7.0);
           unit.windup = 0;

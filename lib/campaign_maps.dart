@@ -109,6 +109,7 @@ class Mission {
       : _project(_authoredFacility);
 
   bool get usesSectorRaids => waveEntries != null;
+  bool get usesSaltlandTerrain => id == saltland.id;
   late final raidEntrances = [
     for (var stage = 0; stage < waves.length; stage++)
       {for (final lane in Lane.values) lane: _entrance(stage, lane)},

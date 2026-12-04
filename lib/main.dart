@@ -17,6 +17,9 @@ import 'console_map.dart';
 import 'contact_projection.dart';
 import 'dispatch_audio.dart';
 import 'display_scale.dart';
+import 'field_tutorial.dart';
+import 'menu_train.dart';
+import 'tutorial_prompt.dart';
 import 'operation.dart';
 import 'rail_ui.dart';
 import 'spatial_audio.dart';
@@ -39,7 +42,19 @@ Future<void> main() async {
   } catch (error) {
     debugPrint('Campaign checkpoint unavailable: $error');
   }
-  runApp(IronFreight(initialProgress: saved, prefs: prefs));
+  var tutorialSeen = false;
+  try {
+    tutorialSeen = await prefs.getBool(_tutorialKey) ?? false;
+  } catch (error) {
+    debugPrint('Tutorial preference unavailable: $error');
+  }
+  runApp(
+    IronFreight(
+      initialProgress: saved,
+      prefs: prefs,
+      initialTutorialSeen: tutorialSeen,
+    ),
+  );
 }
 
 bool get _nativeMobile =>
@@ -49,15 +64,20 @@ bool get _nativeMobile =>
 
 // Keep existing checkpoints readable after the title change.
 const _campaignKey = 'iron_meridian.campaign.v1';
+const _tutorialKey = 'iron_meridian.tutorial_seen.v1';
+
+enum _Training { menu, guided, practice }
 
 class IronFreight extends StatelessWidget {
   const IronFreight({
     super.key,
     required this.initialProgress,
     required this.prefs,
+    this.initialTutorialSeen = false,
   });
   final CampaignProgress? initialProgress;
   final SharedPreferencesAsync prefs;
+  final bool initialTutorialSeen;
 
   @override
   Widget build(BuildContext context) {
@@ -86,13 +106,16 @@ class IronFreight extends StatelessWidget {
               onSurface: consoleText,
             ),
           ),
-      home: Startup(home: _Journey(initialProgress, prefs)),
+      home: Startup(
+        home: _Journey(initialProgress, prefs, initialTutorialSeen),
+      ),
     );
   }
 }
 
 class _Journey extends StatefulWidget {
-  const _Journey(this.initialProgress, this.prefs);
+  const _Journey(this.initialProgress, this.prefs, this.initialTutorialSeen);
+  final bool initialTutorialSeen;
   final CampaignProgress? initialProgress;
   final SharedPreferencesAsync prefs;
 
@@ -117,7 +140,8 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   CampaignProgress? current;
   bool atlasOpen = false;
   Mission? replay;
-  bool training = false;
+  _Training? training;
+  late bool tutorialSeen = widget.initialTutorialSeen || saved != null;
   bool playing = false;
   String? saveWarning;
 
@@ -169,7 +193,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
 
   void _menu() => setState(() {
     audio.console(ConsoleSound.close);
-    training = false;
+    training = null;
     playing = false;
     atlasOpen = false;
     replay = null;
@@ -177,7 +201,35 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     audio.menu(title: true);
   });
 
+  void _dismissTutorial() {
+    if (tutorialSeen) return;
+    tutorialSeen = true;
+    unawaited(
+      widget.prefs
+          .setBool(_tutorialKey, true)
+          .catchError(
+            (Object error) =>
+                debugPrint('Tutorial preference unavailable: $error'),
+          ),
+    );
+  }
+
+  void _openTraining(_Training choice) => setState(() {
+    audio.console(ConsoleSound.plot, pan: -.18);
+    training = choice;
+  });
+
+  void _startCampaign() {
+    if (tutorialSeen) {
+      _openAtlas();
+    } else {
+      _openTraining(_Training.guided);
+    }
+  }
+
   void _openAtlas() => setState(() {
+    _dismissTutorial();
+    training = null;
     audio.console(ConsoleSound.open, pan: -.22);
     current = null;
     replay = null;
@@ -194,7 +246,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
       onKeyEvent: (_, event) {
         if (event is KeyDownEvent) {
           audio.userGesture();
-          if (!training &&
+          if (training == null &&
               !playing &&
               event.logicalKey == LogicalKeyboardKey.keyM) {
             _toggleMute();
@@ -210,31 +262,68 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   void _toggleMute() => setState(() => audio.toggleMute(pan: .32));
 
   Widget _screen() {
-    if (training || playing) {
+    if (training == _Training.menu) {
+      return Scaffold(
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const MenuTrain(),
+            ConsoleOverlay(
+              label: 'SALTLAND',
+              title: 'Training',
+              body: const Text(
+                'Learn dispatch and power orders in a guided raid, or run the full Saltland evacuation.',
+                style: TextStyle(color: consoleMuted, fontSize: 16),
+              ),
+              actions: [
+                CommandButton(
+                  'Field tutorial',
+                  primary: true,
+                  onPressed: () => _openTraining(_Training.guided),
+                ),
+                CommandButton(
+                  'Free practice',
+                  onPressed: () => _openTraining(_Training.practice),
+                ),
+                CommandButton('Back', quiet: true, onPressed: _menu),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    if (training != null || playing) {
+      final guided = training == _Training.guided;
+      final practiceMode = training == _Training.practice;
       final active = current;
       final practice = replay;
       final replayLeg = practice == null
           ? null
           : saved!.completed.indexOf(practice.id);
       return DispatchScreen(
-        key: ValueKey(
-          training ? 'training' : practice?.id ?? active!.mission.id,
-        ),
+        key: ValueKey(training?.name ?? practice?.id ?? active!.mission.id),
         audio: audio,
-        createRun: training
+        createRun: guided
+            ? FieldTutorial.new
+            : practiceMode
             ? Operation.new
             : practice == null
             ? active!.open
             : () => saved!.replay(practice),
-        leg: training ? null : replayLeg ?? active!.leg,
+        leg: training != null ? null : replayLeg ?? active!.leg,
         onMenu: practice != null ? _openAtlas : _menu,
         saveWarning: saveWarning,
-        onCleared: active == null || practice != null
+        onSkipTutorial: guided ? _openAtlas : null,
+        onCleared: guided
+            ? (_) => setState(_dismissTutorial)
+            : active == null || practice != null
             ? null
             : (result) {
                 setState(() => _save(active.finish(result)));
               },
-        onContinue: active == null || practice != null ? null : _openAtlas,
+        onContinue: guided || (active != null && practice == null)
+            ? _openAtlas
+            : null,
       );
     }
     if (atlasOpen) {
@@ -262,11 +351,8 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     }
     return CampaignFront(
       release: _release,
-      onPlan: _openAtlas,
-      onTraining: () => setState(() {
-        audio.console(ConsoleSound.plot, pan: -.18);
-        training = true;
-      }),
+      onPlan: _startCampaign,
+      onTraining: () => _openTraining(_Training.menu),
       muted: audio.muted,
       onToggleMute: _toggleMute,
     );
@@ -281,6 +367,7 @@ class DispatchScreen extends StatefulWidget {
     this.leg,
     this.onCleared,
     this.onContinue,
+    this.onSkipTutorial,
     this.saveWarning,
     this.audio,
   });
@@ -290,7 +377,7 @@ class DispatchScreen extends StatefulWidget {
   final VoidCallback onMenu;
   final int? leg;
   final ValueChanged<Operation>? onCleared;
-  final VoidCallback? onContinue;
+  final VoidCallback? onContinue, onSkipTutorial;
   final String? saveWarning;
 
   @override
@@ -332,6 +419,51 @@ class _DispatchScreenState extends State<DispatchScreen>
   Duration? _lastTouchMove;
 
   Operation get run => map.run;
+  FieldTutorial? get _tutorial => switch (run) {
+    final FieldTutorial tutorial => tutorial,
+    _ => null,
+  };
+  bool get _practiceIsOpen => _tutorial?.openPlay ?? true;
+  bool get _canDispatch => _tutorial?.canDispatch ?? true;
+
+  bool _canBuild(int pad) =>
+      _tutorial?.acceptsPlacement(pad, map.buildGun) ?? true;
+
+  void _buildPad(int pad) {
+    if (run.place(pad, map.buildGun) && !_practiceIsOpen) {
+      map.selectedPad = null;
+      map.hoverPad = null;
+    }
+  }
+
+  Widget _tutorialReadout() => TutorialPrompt(
+    lesson: _tutorial!.lesson,
+    nativeTouch: _nativeMobile,
+    touchBrowser:
+        kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.android),
+    onLocate: _tutorial!.focusPoint == null ? null : _locateTutorial,
+  );
+
+  void _locateTutorial() {
+    final drill = _tutorial;
+    final point = drill?.focusPoint;
+    if (point == null) return;
+    if (drill!.lesson == TutorialLesson.findTrain) {
+      _trainView();
+      return;
+    }
+    _camera(() {
+      final frame = _nativeMobile ? _touchChartFrame() : null;
+      const zoom = 1.65;
+      final targetScale = map.magnification * zoom / map.zoom;
+      final offset = frame == null
+          ? Offset.zero
+          : (frame.center - map.viewportCenter) / targetScale;
+      map.flyToPoint(point - offset, zoom: zoom);
+    }, sound: ConsoleSound.plot);
+  }
 
   @override
   void initState() {
@@ -504,7 +636,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         _gunPreviewUntil = 0;
         if (run.priority != null) run.designate(run.priority);
         if (!touch && !run.towers.containsKey(pad)) {
-          run.place(pad, map.buildGun);
+          _buildPad(pad);
         } else {
           audio.console(ConsoleSound.select, pan: pan);
         }
@@ -778,6 +910,7 @@ class _DispatchScreenState extends State<DispatchScreen>
   void _overview() => _camera(map.flyToOverview, sound: ConsoleSound.open);
 
   void _selectTrain() {
+    _tutorial?.confirmTrainView();
     map.trainSelected = run.visibleTrainMarker != null;
     map.selectedPad = null;
     map.hoverPad = null;
@@ -816,8 +949,11 @@ class _DispatchScreenState extends State<DispatchScreen>
   void _cycleSpeed() =>
       _act(map.cycleSimulationSpeed, sound: ConsoleSound.select, pan: .26);
 
-  void _swapAim() =>
+  void _swapAim() {
+    if (_practiceIsOpen) {
       run.railOrder = run.railOrder == Order.hull ? Order.drive : Order.hull;
+    }
+  }
 
   KeyEventResult _key(FocusNode node, KeyEvent event) {
     final key = event.logicalKey;
@@ -1035,36 +1171,39 @@ class _DispatchScreenState extends State<DispatchScreen>
                       ),
                     ],
                   ),
-                  IgnorePointer(
-                    child: Row(
-                      children: [
-                        if (!land) ...[
-                          ConsoleLabel(
-                            '${run.trainHull}% ${hullCondition(run.trainHull) == HullCondition.critical ? 'CRITICAL' : 'HULL'}',
-                            color: _hullInk(run.trainHull),
-                            size: 9,
-                          ),
-                          const SizedBox(width: 6),
-                          ConsoleLabel('${run.integrity}% TERM.', size: 9),
-                          const SizedBox(width: 10),
-                        ],
-                        Expanded(
-                          child: Text(
-                            land
-                                ? '${run.mission.name}  /  ${_missionStatus()}'
-                                : _missionStatus(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _missionStatusInk,
-                              fontWeight: FontWeight.w500,
+                  if (_tutorial != null)
+                    _tutorialReadout()
+                  else
+                    IgnorePointer(
+                      child: Row(
+                        children: [
+                          if (!land) ...[
+                            ConsoleLabel(
+                              '${run.trainHull}% ${hullCondition(run.trainHull) == HullCondition.critical ? 'CRITICAL' : 'HULL'}',
+                              color: _hullInk(run.trainHull),
+                              size: 9,
+                            ),
+                            const SizedBox(width: 6),
+                            ConsoleLabel('${run.integrity}% TERM.', size: 9),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(
+                            child: Text(
+                              land
+                                  ? '${run.mission.name}  /  ${_missionStatus()}'
+                                  : _missionStatus(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: _missionStatusInk,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -1131,8 +1270,10 @@ class _DispatchScreenState extends State<DispatchScreen>
                           if (tower == null)
                             _touchControl(
                               'Build · ${map.buildGun.cost}',
-                              () => _act(() => run.place(pad, map.buildGun)),
-                              primary: true,
+                              _canBuild(pad)
+                                  ? () => _act(() => _buildPad(pad))
+                                  : null,
+                              primary: _canBuild(pad),
                             )
                           else if (tower.assembling || tower.recovering)
                             Text(
@@ -1141,7 +1282,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                                   : 'Recovering ${tower.recoveryRemaining.ceil()}s',
                               style: const TextStyle(color: dim),
                             )
-                          else ...[
+                          else if (_practiceIsOpen) ...[
                             if (tower.refitting)
                               Text(
                                 _refitStatus(tower),
@@ -1213,6 +1354,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       () => _selectGun(gun),
       label: '${gun.label}, ${gun.cost} salvage',
       active: map.buildGun == gun,
+      highlighted: _tutorial?.requestedGun == gun,
       model: RepaintBoundary(
         child: CustomPaint(
           key: ValueKey('touch-weapon-model-${gun.name}'),
@@ -1297,25 +1439,28 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (run.phase == Phase.staging)
       _touchControl(
         'Dispatch',
-        () => _act(run.dispatch),
-        primary: true,
-        active: true,
+        _canDispatch ? () => _act(run.dispatch) : null,
+        primary: _canDispatch,
+        active: _canDispatch,
       )
     else if (!run.docked) ...[
       _touchControl(
         'Drive',
         () => _act(() => run.transfer(Power.drive)),
+        highlighted: _tutorial?.lesson == TutorialLesson.drive,
         active: !run.weaponsOnline,
       ),
       _touchControl(
         'Weapons',
         () => _act(() => run.transfer(Power.guns)),
+        highlighted: _tutorial?.lesson == TutorialLesson.weapons,
         active: run.weaponsOnline,
       ),
     ],
     if (run.canSwitch)
       _touchControl(run.routeName, () => _act(run.throwSwitch)),
-    if (run.towers.values.any((tower) => tower.kind.supportsDriveAim))
+    if (_practiceIsOpen &&
+        run.towers.values.any((tower) => tower.kind.supportsDriveAim))
       _touchControl(
         run.railOrder == Order.drive ? 'Aim Drive' : 'Aim Hull',
         () => _act(_swapAim, sound: ConsoleSound.select, pan: .26),
@@ -1331,8 +1476,9 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _touchControl(
     String text,
-    VoidCallback tap, {
+    VoidCallback? tap, {
     bool active = false,
+    bool highlighted = false,
     bool primary = false,
     String? label,
     Widget? model,
@@ -1357,6 +1503,7 @@ class _DispatchScreenState extends State<DispatchScreen>
           : active
           ? consoleAccent
           : consoleText,
+      side: highlighted ? const BorderSide(color: consoleAccent) : null,
       minimumSize: const Size(42, 44),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       shape: const RoundedRectangleBorder(),
@@ -1407,7 +1554,11 @@ class _DispatchScreenState extends State<DispatchScreen>
                 padding: EdgeInsets.fromLTRB(edge, 10, edge, 10),
                 child: Row(
                   children: [
-                    Expanded(child: IgnorePointer(child: _waveReadout(wide))),
+                    Expanded(
+                      child: _tutorial == null
+                          ? IgnorePointer(child: _waveReadout(wide))
+                          : _tutorialReadout(),
+                    ),
                     const SizedBox(width: 10),
                     SizedBox(
                       width: wide ? 101 : 69,
@@ -1434,7 +1585,8 @@ class _DispatchScreenState extends State<DispatchScreen>
                     ),
                     const SizedBox(width: 5),
                     _MapText('Overview', _overview),
-                    if (wide) _MapText('Train', _trainView),
+                    if (wide || _tutorial != null)
+                      _MapText('Train', _trainView),
                     const SizedBox(width: 5),
                     Tooltip(
                       message: 'Change game speed (T)',
@@ -1810,7 +1962,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (tower != null) ...[
+        if (tower != null && _practiceIsOpen) ...[
           Wrap(
             spacing: 6,
             runSpacing: 4,
@@ -1861,10 +2013,11 @@ class _DispatchScreenState extends State<DispatchScreen>
             gun: gun,
             selected: map.buildGun == gun,
             showName: wide,
+            highlighted: _tutorial?.requestedGun == gun,
             onTap: () => _selectGun(gun),
           ),
         ),
-        if (hasAimWeapons)
+        if (_practiceIsOpen && hasAimWeapons)
           _OrderLink(
             run.railOrder == Order.drive ? 'Aim at drive' : 'Aim at hull',
             'X',
@@ -1896,9 +2049,9 @@ class _DispatchScreenState extends State<DispatchScreen>
         _Key(
           'Dispatch train',
           hint: 'ENTER',
-          solid: true,
-          selected: true,
-          onTap: () => _act(run.dispatch),
+          solid: _canDispatch,
+          selected: _canDispatch,
+          onTap: _canDispatch ? () => _act(run.dispatch) : null,
         )
       else if (!run.docked)
         Row(
@@ -1907,6 +2060,7 @@ class _DispatchScreenState extends State<DispatchScreen>
               child: _OrderLink(
                 'Drive',
                 'D',
+                highlighted: _tutorial?.lesson == TutorialLesson.drive,
                 selected: !run.weaponsOnline,
                 onTap: () => _act(() => run.transfer(Power.drive)),
               ),
@@ -1916,6 +2070,7 @@ class _DispatchScreenState extends State<DispatchScreen>
               child: _OrderLink(
                 'Weapons',
                 'C',
+                highlighted: _tutorial?.lesson == TutorialLesson.weapons,
                 selected: run.weaponsOnline,
                 onTap: () => _act(() => run.transfer(Power.guns)),
               ),
@@ -2142,7 +2297,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       scaleDesktopPanel: !completed,
       label: completed
           ? run.phase == Phase.won
-                ? 'OPERATION CLEARED'
+                ? (_tutorial == null ? 'OPERATION CLEARED' : 'FIELD TUTORIAL')
                 : 'OPERATION FAILED'
           : run.mission.name.toUpperCase(),
       title: title,
@@ -2167,7 +2322,9 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   String _resultTitle() => run.phase == Phase.won
-      ? widget.leg == null
+      ? _tutorial != null
+            ? 'Tutorial complete'
+            : widget.leg == null
             ? 'Evacuation complete'
             : run.mission.to == destinationStation
             ? 'Relay core delivered'
@@ -2212,8 +2369,8 @@ class _DispatchScreenState extends State<DispatchScreen>
       labelSize: 14 * scale,
     );
     final home = CommandButton(
-      'Return to main menu',
-      onPressed: widget.onMenu,
+      widget.onSkipTutorial == null ? 'Return to main menu' : 'Skip tutorial',
+      onPressed: widget.onSkipTutorial ?? widget.onMenu,
       quiet: true,
       height: 44 * scale,
       labelSize: 14 * scale,
@@ -2290,7 +2447,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         _nativeMobile ? 'Power' : 'D / C',
         'Drive moves the train faster. Weapons powers Rail Lances, Arc Projectors and Rocket Batteries.',
       ),
-      if (run.mission.facility != null || widget.leg == null)
+      if (run.facilityLabel != null)
         _HelpRow(
           _nativeMobile ? 'Facility' : 'G',
           'Use the marked facility when its action becomes available.',
@@ -2333,7 +2490,9 @@ class _DispatchScreenState extends State<DispatchScreen>
   Widget _missionReport() {
     final won = run.phase == Phase.won;
     final summary = won
-        ? widget.leg == null
+        ? _tutorial != null
+              ? 'Opening batteries held. The route to Switchyard is ready.'
+              : widget.leg == null
               ? '$passengers passengers reached safety.'
               : run.mission.to == destinationStation
               ? 'The replacement relay core reached Aster Station.'
@@ -2386,6 +2545,29 @@ class _DispatchScreenState extends State<DispatchScreen>
   }
 
   List<Widget> _missionReportActions() {
+    if (_tutorial != null) {
+      final won = run.phase == Phase.won;
+      return [
+        if (won)
+          CommandButton(
+            'Continue to Campaign',
+            primary: true,
+            onPressed: widget.onContinue ?? widget.onMenu,
+          ),
+        CommandButton(
+          won ? 'Replay tutorial' : 'Restart tutorial',
+          icon: Icons.replay_rounded,
+          primary: !won,
+          onPressed: () => _act(_reset, sound: ConsoleSound.close),
+        ),
+        CommandButton(
+          'Return to main menu',
+          quiet: true,
+          onPressed: widget.onMenu,
+        ),
+      ];
+    }
+
     final continuing = run.phase == Phase.won && widget.leg != null;
     return [
       if (continuing)
@@ -2447,11 +2629,12 @@ class _OrderLink extends StatelessWidget {
     this.title,
     this.shortcut, {
     this.selected = false,
+    this.highlighted = false,
     required this.onTap,
   });
 
   final String title, shortcut;
-  final bool selected;
+  final bool selected, highlighted;
   final VoidCallback? onTap;
 
   @override
@@ -2459,6 +2642,7 @@ class _OrderLink extends StatelessWidget {
     title,
     hint: shortcut,
     selected: selected,
+    primary: highlighted,
     onPressed: onTap,
     height: 36,
   );
@@ -2469,10 +2653,11 @@ class _WeaponSlot extends StatelessWidget {
     required this.gun,
     required this.selected,
     required this.showName,
+    required this.highlighted,
     required this.onTap,
   });
   final Gun gun;
-  final bool selected, showName;
+  final bool selected, showName, highlighted;
   final VoidCallback onTap;
 
   @override
@@ -2491,6 +2676,7 @@ class _WeaponSlot extends StatelessWidget {
               foregroundColor: tint,
               backgroundColor: Colors.transparent,
               shape: const RoundedRectangleBorder(),
+              side: highlighted ? const BorderSide(color: consoleAccent) : null,
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
             ).copyWith(overlayColor: consoleControlOverlay),

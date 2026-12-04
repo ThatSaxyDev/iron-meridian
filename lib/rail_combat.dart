@@ -321,7 +321,7 @@ extension RailEngagement on Operation {
       );
     }
     if (opensIn > 0 ||
-        (mission.usesSectorRaids || mission == saltland) &&
+        (mission.usesSectorRaids || mission.usesSaltlandTerrain) &&
             distance < math.min(265, track.total * .24) ||
         contacts.where((unit) => unit.alive && unit.onRails).length >=
             (_isRailBarrage(mission) ? 44 : 24)) {
