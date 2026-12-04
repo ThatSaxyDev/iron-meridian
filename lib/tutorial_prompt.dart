@@ -21,10 +21,10 @@ class TutorialPrompt extends StatelessWidget {
     final touch = nativeTouch || touchBrowser;
     String buildOrder(String gun, int key) {
       if (nativeTouch) {
-        return 'Select $gun, tap the marked pad, then tap Build.';
+        return 'Select $gun. Tap the marked pad only, then tap Build.';
       }
-      if (touchBrowser) return 'Select $gun, then tap the marked pad.';
-      return 'Select $gun [$key], then click the marked pad.';
+      if (touchBrowser) return 'Select $gun. Tap the marked pad only.';
+      return 'Select $gun [$key]. Click the marked pad only.';
     }
 
     final (title, instruction) = switch (lesson) {
@@ -117,4 +117,68 @@ class TutorialPrompt extends StatelessWidget {
       ],
     );
   }
+}
+
+class TutorialControlOutline extends StatelessWidget {
+  const TutorialControlOutline({
+    super.key,
+    required this.active,
+    required this.child,
+  });
+
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      child,
+      if (active)
+        const Positioned.fill(child: IgnorePointer(child: _OutlinePulse())),
+    ],
+  );
+}
+
+class _OutlinePulse extends StatefulWidget {
+  const _OutlinePulse();
+
+  @override
+  State<_OutlinePulse> createState() => _OutlinePulseState();
+}
+
+class _OutlinePulseState extends State<_OutlinePulse>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1150),
+  );
+  late final _opacity = _pulse
+      .drive(CurveTween(curve: Curves.easeInOutSine))
+      .drive(Tween(begin: 1.0, end: .25));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.reset();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _opacity,
+    child: const DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.fromBorderSide(BorderSide(color: consoleAccent)),
+      ),
+    ),
+  );
 }

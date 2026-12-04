@@ -19,6 +19,7 @@ import 'dispatch_audio.dart';
 import 'display_scale.dart';
 import 'field_tutorial.dart';
 import 'menu_train.dart';
+import 'tutorial_briefing.dart';
 import 'tutorial_prompt.dart';
 import 'operation.dart';
 import 'rail_ui.dart';
@@ -66,7 +67,7 @@ bool get _nativeMobile =>
 const _campaignKey = 'iron_meridian.campaign.v1';
 const _tutorialKey = 'iron_meridian.tutorial_seen.v1';
 
-enum _Training { menu, guided, practice }
+enum _Training { menu, briefing, guided, practice }
 
 class IronFreight extends StatelessWidget {
   const IronFreight({
@@ -149,6 +150,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   bool atlasOpen = false;
   Mission? replay;
   _Training? training;
+  bool _campaignBriefing = false;
   late bool tutorialSeen = widget.initialTutorialSeen || saved != null;
   bool playing = false;
   String? saveWarning;
@@ -231,8 +233,13 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
     if (tutorialSeen) {
       _openAtlas();
     } else {
-      _openTraining(_Training.guided);
+      _briefTutorial(campaign: true);
     }
+  }
+
+  void _briefTutorial({required bool campaign}) {
+    _campaignBriefing = campaign;
+    _openTraining(_Training.briefing);
   }
 
   void _openAtlas() => setState(() {
@@ -270,6 +277,14 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
   void _toggleMute() => setState(() => audio.toggleMute(pan: .32));
 
   Widget _screen() {
+    if (training == _Training.briefing) {
+      return TutorialBriefing(
+        onProceed: () => _openTraining(_Training.guided),
+        onSkip: _campaignBriefing
+            ? _openAtlas
+            : () => _openTraining(_Training.menu),
+      );
+    }
     if (training == _Training.menu) {
       return Scaffold(
         body: Stack(
@@ -287,7 +302,7 @@ class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
                 CommandButton(
                   'Field tutorial',
                   primary: true,
-                  onPressed: () => _openTraining(_Training.guided),
+                  onPressed: () => _briefTutorial(campaign: false),
                 ),
                 CommandButton(
                   'Free practice',
@@ -638,6 +653,10 @@ class _DispatchScreenState extends State<DispatchScreen>
     if (trainDistance < padDistance) {
       _act(_selectTrain, sound: ConsoleSound.select, pan: pan);
     } else if (pad != null) {
+      if (_tutorial?.canSelectPad(pad) == false) {
+        audio.play(Cue.rejected);
+        return;
+      }
       _act(() {
         map.trainSelected = false;
         map.selectedPad = pad;
@@ -691,7 +710,7 @@ class _DispatchScreenState extends State<DispatchScreen>
     final at = map.toWorld(pos);
     if (!map.field.contains(at)) return;
     final pad = map.padAt(at);
-    if (pad == null) return;
+    if (pad == null || _tutorial?.canSelectPad(pad) == false) return;
     final padDistance = (run.mission.pads[pad] - at).distanceSquared;
     final control = map.controlAt(at, touch: false);
     if (padDistance <= (control?.$3 ?? double.infinity) &&
@@ -1511,13 +1530,12 @@ class _DispatchScreenState extends State<DispatchScreen>
           : active
           ? consoleAccent
           : consoleText,
-      side: highlighted ? const BorderSide(color: consoleAccent) : null,
       minimumSize: const Size(42, 44),
       padding: const EdgeInsets.symmetric(horizontal: 6),
       shape: const RoundedRectangleBorder(),
       backgroundColor: primary ? consoleAccent : Colors.transparent,
     );
-    return Semantics(
+    final control = Semantics(
       selected: active ? true : null,
       child: TextButton(
         onPressed: tap,
@@ -1538,6 +1556,7 @@ class _DispatchScreenState extends State<DispatchScreen>
               ),
       ),
     );
+    return TutorialControlOutline(active: highlighted, child: control);
   }
 
   Widget _fieldInstruments(Size size) {
@@ -2671,72 +2690,70 @@ class _WeaponSlot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tint = selected ? consoleAccent : consoleMuted;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Tooltip(
-        message: '${gun.label} · ${gun.cost} salvage',
-        child: Semantics(
-          selected: selected,
-          label: gun.label,
-          child: TextButton(
-            onPressed: onTap,
-            style: TextButton.styleFrom(
-              foregroundColor: tint,
-              backgroundColor: Colors.transparent,
-              shape: const RoundedRectangleBorder(),
-              side: highlighted ? const BorderSide(color: consoleAccent) : null,
-              minimumSize: const Size(0, 44),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            ).copyWith(overlayColor: consoleControlOverlay),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CustomPaint(
-                      size: const Size(25, 14),
-                      painter: _GunGlyph(gun, tint),
-                    ),
-                    const SizedBox(width: 4),
-                    ConsoleLabel('${gun.index + 1}', color: tint, size: 9),
-                  ],
-                ),
-                if (showName) ...[
-                  const SizedBox(height: 3),
-                  SizedBox(
-                    height: 14,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        gun.label,
-                        maxLines: 1,
-                        style: TextStyle(
-                          color: tint,
-                          fontFamily: consoleUiFont,
-                          fontSize: 11,
-                          decoration: selected
-                              ? TextDecoration.underline
-                              : null,
-                          decorationThickness: selected
-                              ? consoleSelectionUnderline
-                              : null,
-                        ),
+    final control = Tooltip(
+      message: '${gun.label} · ${gun.cost} salvage',
+      child: Semantics(
+        selected: selected,
+        label: gun.label,
+        child: TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: tint,
+            backgroundColor: Colors.transparent,
+            shape: const RoundedRectangleBorder(),
+            minimumSize: const Size(0, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+          ).copyWith(overlayColor: consoleControlOverlay),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size(25, 14),
+                    painter: _GunGlyph(gun, tint),
+                  ),
+                  const SizedBox(width: 4),
+                  ConsoleLabel('${gun.index + 1}', color: tint, size: 9),
+                ],
+              ),
+              if (showName) ...[
+                const SizedBox(height: 3),
+                SizedBox(
+                  height: 14,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      gun.label,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: tint,
+                        fontFamily: consoleUiFont,
+                        fontSize: 11,
+                        decoration: selected ? TextDecoration.underline : null,
+                        decorationThickness: selected
+                            ? consoleSelectionUnderline
+                            : null,
                       ),
                     ),
                   ),
-                ],
-                ConsoleLabel(
-                  '${gun.cost}',
-                  color: tint,
-                  size: 9,
-                  underlined: selected && !showName,
                 ),
               ],
-            ),
+              ConsoleLabel(
+                '${gun.cost}',
+                color: tint,
+                size: 9,
+                underlined: selected && !showName,
+              ),
+            ],
           ),
         ),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: TutorialControlOutline(active: highlighted, child: control),
     );
   }
 }

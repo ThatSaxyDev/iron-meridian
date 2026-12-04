@@ -7,67 +7,101 @@ import 'package:iron_freight/console_map.dart';
 import 'package:iron_freight/field_tutorial.dart';
 import 'package:iron_freight/main.dart';
 import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/tutorial_prompt.dart';
 
 import 'rail_playback_fake.dart';
 
 void main() {
+  testWidgets('tutorial outline fades slowly and respects reduced motion', (
+    tester,
+  ) async {
+    Widget outline({required bool reduced}) => MediaQuery(
+      data: MediaQueryData(disableAnimations: reduced),
+      child: const Directionality(
+        textDirection: TextDirection.ltr,
+        child: TutorialControlOutline(
+          active: true,
+          child: SizedBox(width: 44, height: 44),
+        ),
+      ),
+    );
+    double opacity() => tester
+        .widget<FadeTransition>(find.byType(FadeTransition))
+        .opacity
+        .value;
+
+    await tester.pumpWidget(outline(reduced: false));
+    expect(opacity(), 1);
+    await tester.pump(const Duration(milliseconds: 1150));
+    expect(opacity(), closeTo(.25, .01));
+    await tester.pump(const Duration(milliseconds: 1150));
+    expect(opacity(), closeTo(1, .01));
+
+    await tester.pumpWidget(outline(reduced: true));
+    await tester.pump(const Duration(milliseconds: 1150));
+    expect(opacity(), 1);
+  });
+
   _testControls();
-  for (final upper in [0, 2]) {
-    for (final lower in [1, 3]) {
-      test('the $upper/$lower battery can finish the guided drill', () {
-        final run = FieldTutorial();
-        run.dispatch();
-        expect(run.phase, Phase.staging);
-        expect(run.place(1, Gun.repeater), isFalse);
-        expect(run.place(upper, Gun.mortar), isFalse);
-        expect(run.place(upper, Gun.repeater), isTrue);
-        expect(run.place(lower, Gun.mortar), isTrue);
-        expect(run.place(lower == 1 ? 3 : 1, Gun.lance), isTrue);
-        run.dispatch();
-
-        void waitUntil(bool Function() reached) {
-          for (var i = 0; i < 90 * 65 && !reached(); i++) {
-            run.tick(1 / 90);
-            run.audioEvents.clear();
-          }
-          expect(
-            reached(),
-            isTrue,
-            reason: '${run.lesson} at ${run.elapsed}s, ${run.destroyed} kills',
-          );
-        }
-
-        run.tick(1);
-        expect(run.elapsed, 0);
-        run.confirmTrainView();
-        waitUntil(() => run.scout != null);
-        run.tick(1);
-        expect(run.elapsed, lessThan(.1));
-        run.designate(run.scout);
-        waitUntil(() => run.lesson == TutorialLesson.weapons);
-        final hold = run.elapsed;
-        run.tick(1);
-        expect(run.elapsed, hold);
-        run.paused = true;
-        run.transfer(Power.guns);
-        expect(run.lesson, TutorialLesson.weapons);
-        run.paused = false;
-        run.transfer(Power.guns);
-        waitUntil(() => run.lesson == TutorialLesson.drive);
-        expect(run.power, Power.guns);
-        run.transfer(Power.drive);
-        waitUntil(() => run.lesson == TutorialLesson.complete);
-        expect(run.phase, Phase.won);
-        expect(run.trainHull, greaterThan(0));
-        expect(
-          run.integrity,
-          maxGate,
-          reason: "finished at ${run.elapsed}, ${run.destroyed} kills",
-        );
-        expect(run.destroyed, 6);
-      });
+  test('the guided drill requires the exact pad and gun at each step', () {
+    final run = FieldTutorial();
+    run.dispatch();
+    expect(run.phase, Phase.staging);
+    for (final (pad, gun) in [
+      (0, Gun.repeater),
+      (1, Gun.mortar),
+      (3, Gun.lance),
+    ]) {
+      expect(run.suggestedPad, pad);
+      for (var other = 0; other < run.mission.pads.length; other++) {
+        if (other != pad) expect(run.place(other, gun), isFalse);
+      }
+      expect(run.place(pad, Gun.rocket), isFalse);
+      expect(run.suggestedPad, pad);
+      expect(run.place(pad, gun), isTrue);
     }
-  }
+    run.dispatch();
+    void waitUntil(bool Function() reached) {
+      for (var i = 0; i < 90 * 65 && !reached(); i++) {
+        run.tick(1 / 90);
+        run.audioEvents.clear();
+      }
+      expect(
+        reached(),
+        isTrue,
+        reason: '${run.lesson} at ${run.elapsed}s, ${run.destroyed} kills',
+      );
+    }
+
+    run.tick(1);
+    expect(run.elapsed, 0);
+    run.confirmTrainView();
+    waitUntil(() => run.scout != null);
+    run.tick(1);
+    expect(run.elapsed, lessThan(.1));
+    run.designate(run.scout);
+    waitUntil(() => run.lesson == TutorialLesson.weapons);
+    final hold = run.elapsed;
+    run.tick(1);
+    expect(run.elapsed, hold);
+    run.paused = true;
+    run.transfer(Power.guns);
+    expect(run.lesson, TutorialLesson.weapons);
+    run.paused = false;
+    run.transfer(Power.guns);
+    waitUntil(() => run.lesson == TutorialLesson.drive);
+    expect(run.power, Power.guns);
+    run.transfer(Power.drive);
+    waitUntil(() => run.lesson == TutorialLesson.complete);
+    expect(run.phase, Phase.won);
+    expect(run.trainHull, greaterThan(0));
+    expect(
+      run.integrity,
+      maxGate,
+      reason: "finished at ${run.elapsed}, ${run.destroyed} kills",
+    );
+    expect(run.destroyed, 6);
+  });
 }
 
 void _testControls() {
@@ -112,6 +146,12 @@ void _testControls() {
         await tester.tapAt(map.origin + world * map.magnification);
         await tester.pump();
       }
+
+      // Pad 3 used to accept the Repeater even when pad 1 was marked.
+      await tapChart(run.mission.pads[2]);
+      expect(run.towers, isEmpty);
+      expect(map.selectedPad, isNull);
+      expect(map.placementPreview, isNull);
 
       const digits = [
         LogicalKeyboardKey.digit1,

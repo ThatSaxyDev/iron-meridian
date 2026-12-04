@@ -150,53 +150,76 @@ void main() {
     }
   });
 
-  testWidgets('fresh Campaign opens the tutorial and skip opens the atlas', (
-    tester,
-  ) async {
-    final prefs = _CampaignTestPreferences();
-    await tester.pumpWidget(
-      IronFreight(initialProgress: null, prefs: prefs, audio: silentAudio()),
-    );
-    final flame = find.byKey(const ValueKey('startup-flame'));
-    for (var attempt = 0; attempt < 10 && flame.evaluate().isEmpty; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+  testWidgets(
+    'fresh Campaign briefs before the tutorial and skip opens the atlas',
+    (tester) async {
+      final prefs = _CampaignTestPreferences();
+      await tester.pumpWidget(
+        IronFreight(initialProgress: null, prefs: prefs, audio: silentAudio()),
+      );
+      final flame = find.byKey(const ValueKey('startup-flame'));
+      for (
+        var attempt = 0;
+        attempt < 10 && flame.evaluate().isEmpty;
+        attempt++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 30)),
+        );
+        await tester.pump();
+      }
+      expect(flame, findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 4200));
+      await tester.pump();
+
+      expect(find.text('Field tutorial'), findsNothing);
+      await tester.tap(find.text('Training'));
+      await tester.pump();
+      expect(find.text('Field tutorial'), findsOneWidget);
+      expect(find.text('Free practice'), findsOneWidget);
+      await tester.tap(find.text('Field tutorial'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.text('Proceed'), findsOneWidget);
+      expect(find.text('Cover the upper road'), findsNothing);
+      await tester.tap(find.text('Skip'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('Free practice'), findsOneWidget);
+      expect(prefs.tutorialSeen, isFalse);
+      await tester.tap(find.text('Back'));
+      await tester.pump();
+
+      await tester.tap(find.text('Campaign'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(find.text('Field tutorial'), findsOneWidget);
+      expect(find.text('Cover the upper road'), findsNothing);
+      expect(find.text('Enter operation'), findsNothing);
+
+      await tester.tap(find.text('Proceed'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump();
+      expect(find.text('Cover the upper road'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.tap(find.text('Skip tutorial'));
+      await tester.pump();
+      expect(find.text('Enter operation'), findsOneWidget);
+      expect(prefs.tutorialSeen, isTrue);
+
+      final menu = find.text('Main menu');
+      await tester.tap(
+        menu.evaluate().isNotEmpty ? menu : find.byTooltip('Main menu'),
       );
       await tester.pump();
-    }
-    expect(flame, findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 4200));
-    await tester.pump();
-
-    expect(find.text('Field tutorial'), findsNothing);
-    await tester.tap(find.text('Training'));
-    await tester.pump();
-    expect(find.text('Field tutorial'), findsOneWidget);
-    expect(find.text('Free practice'), findsOneWidget);
-    await tester.tap(find.text('Back'));
-    await tester.pump();
-
-    await tester.tap(find.text('Campaign'));
-    await tester.pump();
-    expect(find.text('Cover the upper road'), findsOneWidget);
-    expect(find.text('Enter operation'), findsNothing);
-
-    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pump();
-    await tester.tap(find.text('Skip tutorial'));
-    await tester.pump();
-    expect(find.text('Enter operation'), findsOneWidget);
-    expect(prefs.tutorialSeen, isTrue);
-
-    final menu = find.text('Main menu');
-    await tester.tap(
-      menu.evaluate().isNotEmpty ? menu : find.byTooltip('Main menu'),
-    );
-    await tester.pump();
-    await tester.tap(find.text('Campaign'));
-    await tester.pump();
-    expect(find.text('Enter operation'), findsOneWidget);
-  });
+      await tester.tap(find.text('Campaign'));
+      await tester.pump();
+      expect(find.text('Enter operation'), findsOneWidget);
+    },
+  );
 
   testWidgets('campaign keeps the menu score playing until deployment', (
     tester,

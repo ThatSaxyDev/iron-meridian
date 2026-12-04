@@ -16,10 +16,10 @@ enum TutorialLesson {
   finalRaid,
   complete;
 
-  (Gun, List<int>)? get placement => switch (this) {
-    repeater => (Gun.repeater, const [0, 2]),
-    mortar => (Gun.mortar, const [1, 3]),
-    lance => (Gun.lance, const [3, 1]),
+  (Gun, int)? get placement => switch (this) {
+    repeater => (Gun.repeater, 0),
+    mortar => (Gun.mortar, 1),
+    lance => (Gun.lance, 3),
     _ => null,
   };
 
@@ -72,11 +72,10 @@ class FieldTutorial extends Operation {
   bool get openPlay => lesson == TutorialLesson.finalRaid;
   bool get canDispatch => lesson == TutorialLesson.dispatch;
 
-  int? get suggestedPad {
-    final placement = lesson.placement;
-    if (placement == null) return null;
-    return placement.$2.firstWhere((pad) => !towers.containsKey(pad));
-  }
+  int? get suggestedPad => lesson.placement?.$2;
+
+  bool canSelectPad(int pad) =>
+      openPlay || pad == suggestedPad || towers.containsKey(pad);
 
   Bogey? get scout =>
       lesson == TutorialLesson.inspectScout ? contacts.firstOrNull : null;
@@ -90,13 +89,8 @@ class FieldTutorial extends Operation {
     _ => null,
   };
 
-  bool acceptsPlacement(int pad, Gun gun) {
-    final placement = lesson.placement;
-    return openPlay ||
-        (placement != null &&
-            gun == placement.$1 &&
-            placement.$2.contains(pad));
-  }
+  bool acceptsPlacement(int pad, Gun gun) =>
+      openPlay || lesson.placement == (gun, pad);
 
   @override
   bool place(int pad, Gun gun) {

@@ -71,6 +71,10 @@ class ConsoleMap extends FlameGame {
     if (helpOpen || run.paused || run.terminal) return null;
     final pad = hoverPad ?? (compact ? selectedPad : null);
     if (pad == null || run.towers.containsKey(pad)) return null;
+    if (run case final FieldTutorial tutorial
+        when !tutorial.acceptsPlacement(pad, buildGun)) {
+      return null;
+    }
     return (pad, buildGun);
   }
 
