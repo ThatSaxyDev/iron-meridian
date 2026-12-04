@@ -5,6 +5,7 @@ const _lockRange = 248.0;
 const _releaseRange = 81.0;
 const _flightTurnRate = 1.55;
 const _flightTurnAcceleration = 4.1;
+const _interceptorAirSpeedScale = 1.45;
 
 enum _PassPhase { approach, flyThrough, bank }
 
@@ -67,6 +68,12 @@ extension _InterceptorEngagement on Operation {
         unit.windup > 0,
   );
 
+  double _aircraftSpeedScale(Bogey unit) =>
+      unit.type == Contact.interceptor ? _interceptorAirSpeedScale : 1;
+
+  double _aircraftLockRange(double pace, double airSpeedScale) =>
+      _lockRange + (pace - pace / airSpeedScale) * interceptorWindup;
+
   void _flyInterceptor(Bogey unit, double dt) {
     final flight = unit._flight ??= _InterceptorFlight(unit.id);
     final at = unit.at;
@@ -81,7 +88,10 @@ extension _InterceptorEngagement on Operation {
       -.55 * dt,
       .55 * dt,
     );
-    final pace = unit.type.speed * flight.speedScale * unit.driveFactor;
+    final airSpeedScale = _aircraftSpeedScale(unit);
+    final pace =
+        unit.type.speed * flight.speedScale * unit.driveFactor * airSpeedScale;
+    final lockRange = _aircraftLockRange(pace, airSpeedScale);
     final target = pursuitTarget(unit);
     final delta = target - at;
     final range = delta.distance;
@@ -128,7 +138,7 @@ extension _InterceptorEngagement on Operation {
         if (unit.windup > 0) {
           unit.windup = math.min(interceptorWindup, unit.windup + dt);
         } else if (unit.reload == 0 &&
-            range <= _lockRange &&
+            range <= lockRange &&
             error <= .65 &&
             elapsed >= _nextInterceptorLock &&
             !_interceptorLockInProgress) {
@@ -140,7 +150,12 @@ extension _InterceptorEngagement on Operation {
           final damage = mission.usesSaltlandTerrain
               ? (unit.disabled ? 8 : unit.type.breach)
               : (unit.disabled ? 2 : 4);
-          _hitTrain(damage, 0, at, slowFor: mission.usesSaltlandTerrain ? .55 : 0);
+          _hitTrain(
+            damage,
+            0,
+            at,
+            slowFor: mission.usesSaltlandTerrain ? .55 : 0,
+          );
           _nextInterceptorLock = elapsed + 2.4;
           unit.reload = mission.usesSaltlandTerrain
               ? (unit.disabled ? 5.6 : 3.7)
@@ -148,7 +163,7 @@ extension _InterceptorEngagement on Operation {
           unit.windup = 0;
           flight.extend(yaw);
           desired = yaw;
-        } else if (range > _lockRange + 48) {
+        } else if (range > lockRange + 48) {
           // Release the run if the train moved out of the pass entirely.
           unit.windup = 0;
         } else if (range <= 70 && error > math.pi * .57) {
@@ -187,7 +202,7 @@ extension _InterceptorEngagement on Operation {
     // Room for the bank before the chart edge. The same steering limits
     // apply at the boundary as on an ordinary approach.
     final inner = mission.chart.deflate(65);
-    final projected = at + forward * 58;
+    final projected = at + forward * (58 * _aircraftSpeedScale(unit));
     if (!terminalApproach && !mission.chart.deflate(10).contains(projected)) {
       final safe = Offset(
         projected.dx.clamp(inner.left, inner.right),
@@ -301,7 +316,11 @@ extension _InterceptorEngagement on Operation {
       _PassPhase.approach when trainRange > 270 => 1.90,
       _PassPhase.approach => 1.35,
     };
-    flight.speedScale += (throttle - flight.speedScale).clamp(
+    // Come off the throttle to line up a strafe, then accelerate out.
+    final jetBoost = unit.windup > 0 || flight.burst != null
+        ? 1.0
+        : _aircraftSpeedScale(unit);
+    flight.speedScale += (throttle * jetBoost - flight.speedScale).clamp(
       -1.15 * dt,
       .75 * dt,
     );
@@ -445,12 +464,13 @@ extension _InterceptorEngagement on Operation {
     final range = delta.distance;
     final error = Tower._shortAngle(delta.direction - yaw).abs();
     final aim = gun != null ? target : _rearFlyPast(flight, range, pace);
+    final lockRange = _aircraftLockRange(pace, _aircraftSpeedScale(unit));
     if (unit.tetherRemaining > 0) {
       unit.windup = 0;
     } else if (unit.windup > 0) {
       unit.windup = math.min(interceptorWindup, unit.windup + dt);
     } else if (unit.reload == 0 &&
-        range <= _lockRange &&
+        range <= lockRange &&
         error <= .65 &&
         (gun != null ||
             elapsed >= _nextInterceptorLock && !_interceptorLockInProgress)) {
@@ -475,7 +495,7 @@ extension _InterceptorEngagement on Operation {
       flight.extend(yaw);
       return yaw;
     }
-    if (range > _lockRange + 48) unit.windup = 0;
+    if (range > lockRange + 48) unit.windup = 0;
     if (range <= 70 && error > math.pi * .57) {
       unit.windup = 0;
       unit.demolitionTarget = null;

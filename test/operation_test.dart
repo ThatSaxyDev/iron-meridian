@@ -471,6 +471,7 @@ void main() {
     final warnings = <double>[];
     final bearings = <double>[];
     var travelledAfterFirst = 0.0;
+    var peakExitSpeed = 0.0;
     var firstHeading = tangent;
     for (var frame = 0; frame < 30 * 90 && shots.length < 2; frame++) {
       final at = hunter.at;
@@ -491,7 +492,10 @@ void main() {
       } else if (hunter.pursuit != null) {
         firstHeading = hunter.pose.$2;
       }
-      if (shots.length == 1) travelledAfterFirst += (hunter.at - at).distance;
+      if (shots.length == 1) {
+        travelledAfterFirst += (hunter.at - at).distance;
+        peakExitSpeed = math.max(peakExitSpeed, hunter.motionSpeed);
+      }
       final impacts = run.audioEvents.where(
         (event) => event.cue == Cue.trainHit,
       );
@@ -509,6 +513,7 @@ void main() {
       everyElement(greaterThanOrEqualTo(interceptorWindup - 2 * tick)),
     );
     expect(travelledAfterFirst, greaterThan(200));
+    expect(peakExitSpeed, greaterThan(90));
     expect(bearings.last, isNot(closeTo(bearings.first, .12)));
     expect(
       shots.every((shot) => shot.from != null && shot.coachIndex == 0),

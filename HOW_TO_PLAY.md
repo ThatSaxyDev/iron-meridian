@@ -41,7 +41,7 @@ its remaining hull and concentrate fire.
 | Enemy | What it does |
 | --- | --- |
 | **Skiff** | Fast, lightly armored attacker. Skiffs on red roads head for the terminal. Rear Skiffs sweep the cleared district for exposed guns. They can strafe one on a moving pass, then turn toward the last coach. |
-| **Interceptor** | Rear Interceptors also scout and strafe before hunting the last coach. A regular Interceptor banks off the road and builds a lock while closing on the train. It fires on the move, flies past, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
+| **Interceptor** | Rear Interceptors also scout and strafe before hunting the last coach. A regular Interceptor banks off the road and builds a lock while closing on the train. It fires on the move, accelerates out of range, then banks into another pass. Some Interceptors jink away from incoming mortar fire before locking on. It heads for the terminal after docking. |
 | **Scrambler** | Slows nearby gun cycles inside its dotted ring. A powered Arc Projector briefly shuts off the jamming. |
 | **Bastion** | Slow heavy armor. It deals the most damage to a terminal. A Rail Lance can disable its drive. |
 | **Demolition** | Stops to target a nearby gun. Its warning line identifies the pad. Destroy the rig or disable its drive to interrupt the shot. |
