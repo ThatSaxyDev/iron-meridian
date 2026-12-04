@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
-import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'rail_combat_test.dart' show railYard;
@@ -478,6 +478,8 @@ void main() {
       final airborne = hunter.pursuit != null;
       final warning = hunter.windup;
       run.tick(tick);
+      // Keep the flight path test independent of roof-gun hits.
+      run.rounds.removeWhere((round) => round.roofMounted);
       run.contacts.removeWhere((contact) => !identical(contact, hunter));
       if (airborne) {
         final delta = hunter.pose.$2 - heading;
@@ -516,7 +518,7 @@ void main() {
     expect(run.integrity, maxGate);
   });
 
-  test('the roof repeater fires faster and hits 20% harder in Weapons', () {
+  test('the roof repeater fires faster and hits trains harder in Weapons', () {
     (List<double>, double, Set<double>) simulate(Power power) {
       final run = Operation()
         ..dispatch()
@@ -549,15 +551,14 @@ void main() {
 
     final (driveShots, driveDamage, driveScales) = simulate(Power.drive);
     final (weaponsShots, weaponsDamage, weaponsScales) = simulate(Power.guns);
-    expect(driveScales.single, .32);
-    expect(weaponsScales.single, closeTo(driveScales.single * 1.2, 1e-9));
+    expect(driveScales.single, .50);
+    expect(weaponsScales.single, 1.08);
     expect(driveShots.length, greaterThan(1));
     expect(weaponsShots.length, greaterThan(driveShots.length));
-    expect(driveShots[1] - driveShots[0], closeTo(.75, 1 / 90));
-    expect(weaponsShots[1] - weaponsShots[0], closeTo(.50, 1 / 90));
+    expect(driveShots[1] - driveShots[0], closeTo(.65, 1 / 90));
+    expect(weaponsShots[1] - weaponsShots[0], closeTo(.29, 1 / 90));
     expect(driveDamage, greaterThan(0));
     expect(weaponsDamage, greaterThan(driveDamage));
-    expect(weaponsDamage, lessThan(25));
   });
 
   test(
@@ -860,8 +861,8 @@ void main() {
     },
   );
 
-  test('an undefended train can be disabled before the gate falls', () {
-    final run = Operation()..dispatch();
+  test('a damaged train without trackside guns can be disabled first', () {
+    final run = Operation(hull: 70)..dispatch();
     step(run, 110);
     expect(run.phase, Phase.lost);
     expect(run.trainHull, 0);

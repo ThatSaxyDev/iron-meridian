@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import 'campaign_globe.dart' show campaignRouteInk;
 import 'campaign_progress.dart';
-import 'display_scale.dart';
-import 'rail_ui.dart';
+import '../ui/display_scale.dart';
+import '../ui/rail_ui.dart';
 
 class CampaignFinale extends StatelessWidget {
   const CampaignFinale({

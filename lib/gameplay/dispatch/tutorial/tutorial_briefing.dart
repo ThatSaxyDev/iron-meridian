@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'rail_ui.dart';
+import '../../../ui/rail_ui.dart';
 
 class TutorialBriefing extends StatefulWidget {
   const TutorialBriefing({

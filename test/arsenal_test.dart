@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
 
 import 'rail_combat_test.dart' show railYard;
 

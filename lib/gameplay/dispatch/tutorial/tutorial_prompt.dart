@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'field_tutorial.dart';
-import 'rail_ui.dart';
+import '../../simulation/field_tutorial.dart';
+import '../../../ui/rail_ui.dart';
 
 class TutorialPrompt extends StatelessWidget {
   const TutorialPrompt({

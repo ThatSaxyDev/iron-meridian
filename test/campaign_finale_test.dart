@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_freight/campaign_finale.dart';
-import 'package:iron_freight/rail_ui.dart';
+import 'package:iron_freight/campaign/campaign_finale.dart';
+import 'package:iron_freight/ui/rail_ui.dart';
 
 void main() {
   setUpAll(() async {

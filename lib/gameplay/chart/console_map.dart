@@ -6,10 +6,10 @@ import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
-import 'display_scale.dart';
-import 'field_tutorial.dart';
-import 'operation.dart';
-import 'rail_ui.dart' show consoleUiFont;
+import '../../ui/display_scale.dart';
+import '../simulation/field_tutorial.dart';
+import '../simulation/operation.dart';
+import '../../ui/rail_ui.dart' show consoleUiFont;
 
 part 'map_terrain.dart';
 part 'battlefield_machines.dart';
@@ -64,7 +64,20 @@ class ConsoleMap extends FlameGame {
   Rect? get trainGunCoverage => !trainSelected || run.visibleTrainMarker == null
       ? null
       : Rect.fromCircle(center: run.coachPose(1).$1, radius: _trainGunRadius);
+  Rect? get trainRailGunCoverage {
+    final coverage = trainGunCoverage;
+    if (!run.weaponsOnline || coverage == null) return null;
+    return Rect.fromCircle(
+      center: coverage.center,
+      radius: TrainDefense.range(weaponsOnline: true, againstRail: true),
+    );
+  }
+
   int? hoverPad;
+  int? get padWithRange =>
+      hoverPad ??
+      selectedPad ??
+      (trainSelected || mission == switchyard ? null : suggestedPad);
   Gun buildGun = Gun.repeater;
   bool helpOpen = false;
   (int, Gun)? get placementPreview {
@@ -92,7 +105,7 @@ class ConsoleMap extends FlameGame {
   late final _approachInk = [
     for (final approach in approaches) approach.alignment(),
   ];
-  final _rangeRearInk = Expando<Path>();
+  final _rangeFeederInk = Expando<Path>();
   late final _padLanes = [
     for (final pad in hardpoints)
       approaches[0].distanceTo(pad) <= approaches[1].distanceTo(pad)
@@ -583,8 +596,7 @@ class ConsoleMap extends FlameGame {
         _incendiaryGround(canvas, patch, reducedMotion);
       }
     }
-    final activePad =
-        hoverPad ?? selectedPad ?? (trainSelected ? null : suggestedPad);
+    final activePad = padWithRange;
     if (activePad != null) {
       final tower = run.towers[activePad];
       final gun = tower?.kind ?? buildGun;
@@ -600,9 +612,22 @@ class ConsoleMap extends FlameGame {
           selected: activePad == selectedPad,
         );
       }
-    } else if (trainGunCoverage case final coverage?
-        when view.overlaps(coverage)) {
-      _range(canvas, coverage.center, _trainGunRadius, selected: true);
+    } else {
+      if (trainGunCoverage case final coverage? when view.overlaps(coverage)) {
+        _range(canvas, coverage.center, _trainGunRadius, selected: true);
+      }
+      if (trainRailGunCoverage case final coverage?
+          when view.overlaps(coverage)) {
+        final ink = scopeInk.withValues(alpha: .65);
+        _signalRing(canvas, coverage.center, coverage.width / 2, ink);
+        _label(
+          canvas,
+          'RAIL RANGE',
+          coverage.topCenter,
+          color: ink,
+          center: true,
+        );
+      }
     }
     final detail = view.inflate(165);
     _railWarnings(canvas, detail);
@@ -793,13 +818,11 @@ class ConsoleMap extends FlameGame {
         ..color = const Color(0xff6b332f)
         ..strokeWidth = 2
         ..style = PaintingStyle.stroke;
-      for (final pair in mission.raidEntrances) {
-        for (final entrance in pair.values) {
-          canvas.drawPath(
-            entrance.path.alignment(to: entrance.path.lengths[2]),
-            feeder,
-          );
-        }
+      for (final entrance in mission.roadEntrances) {
+        canvas.drawPath(
+          entrance.path.alignment(to: entrance.path.lengths[2]),
+          feeder,
+        );
       }
       _rails(canvas, mission.track);
       if (mission.bypass case final bypass?) {
@@ -878,49 +901,57 @@ class ConsoleMap extends FlameGame {
       toWorld(Offset.zero),
       toWorld(viewportCenter * 2),
     ).inflate(40 / mag);
-    final active = run.raidIndex;
-    final countdown = run.raidOpensIn;
-    for (final (stage, pair) in mission.raidEntrances.indexed) {
-      for (final source in pair.values) {
-        if (!viewport.contains(source.at)) continue;
-        final supplyRaid = identical(source, run.loadingEntrance);
-        final current = stage == active || supplyRaid;
-        final opensIn = supplyRaid ? run.loadingOpensIn : countdown;
-        final tint = current
-            ? (opensIn == 0 ? red : amber)
-            : const Color(0xff58302c);
-        final radius = current ? 10 / mag : 5 / mag;
-        final shape = Path()
-          ..addPolygon([
-            source.at - Offset(0, radius),
-            source.at + Offset(radius, 0),
-            source.at + Offset(0, radius),
-            source.at - Offset(radius, 0),
-          ], true);
-        canvas.drawPath(shape, Paint()..color = voidColor);
-        canvas.drawPath(
-          shape,
-          Paint()
-            ..color = tint
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.2 / mag,
+    final stage = run.raidIndex;
+    final upcoming = stage == null
+        ? const <RaidEntrance>[]
+        : mission.raidEntrances[stage].values;
+    final reinforcement = run.roadReinforcement;
+    final loadingEntrance = run.loadingEntrance;
+    for (final source in mission.roadEntrances) {
+      if (!viewport.contains(source.at)) continue;
+      final supplyRaid = identical(source, loadingEntrance);
+      final reopened = identical(source, reinforcement?.entrance);
+      final current = supplyRaid || reopened || upcoming.contains(source);
+      final opensIn = supplyRaid
+          ? run.loadingOpensIn
+          : reopened
+          ? reinforcement!.opensIn(run.elapsed)
+          : run.raidOpensIn;
+      final tint = current
+          ? (opensIn == 0 ? red : amber)
+          : const Color(0xff58302c);
+      final radius = current ? 10 / mag : 5 / mag;
+      final shape = Path()
+        ..addPolygon([
+          source.at - Offset(0, radius),
+          source.at + Offset(radius, 0),
+          source.at + Offset(0, radius),
+          source.at - Offset(radius, 0),
+        ], true);
+      canvas.drawPath(shape, Paint()..color = voidColor);
+      canvas.drawPath(
+        shape,
+        Paint()
+          ..color = tint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2 / mag,
+      );
+      if (current) {
+        final side = source.lane == Lane.upper ? -1.0 : 1.0;
+        final label = switch ((supplyRaid, reopened, opensIn)) {
+          (true, _, final double time) => 'REAR RAID IN ${time.ceil()}S',
+          (_, true, final double time) => 'REINFORCEMENTS · ${time.ceil()}S',
+          (_, _, null) => 'RAID ENTRY',
+          (_, _, final double time) when time > 0 => 'RAID FORMING',
+          _ => 'RAID ENTERING',
+        };
+        _screenTag(
+          canvas,
+          label,
+          source.at + Offset(13 / mag, 11 * side / mag),
+          color: tint,
+          size: 11,
         );
-        if (current) {
-          final side = source.lane == Lane.upper ? -1.0 : 1.0;
-          _screenTag(
-            canvas,
-            supplyRaid
-                ? 'REAR RAID IN ${opensIn!.ceil()}S'
-                : opensIn == null
-                ? 'RAID ENTRY'
-                : opensIn > 0
-                ? 'RAID FORMING'
-                : 'RAID ENTERING',
-            source.at + Offset(13 / mag, 11 * side / mag),
-            color: tint,
-            size: 11,
-          );
-        }
       }
     }
     for (final arrival in run.rearArrivals) {
@@ -1485,7 +1516,17 @@ class ConsoleMap extends FlameGame {
       }
       for (final arrival in run.rearArrivals) {
         final route = arrival.entrance.path;
-        canvas.drawPath(_rangeRearInk[route] ??= route.alignment(), _rangeRoad);
+        canvas.drawPath(
+          _rangeFeederInk[route] ??= route.alignment(),
+          _rangeRoad,
+        );
+      }
+      if (run.roadReinforcement case final arrival?) {
+        final route = arrival.entrance.path;
+        canvas.drawPath(
+          _rangeFeederInk[route] ??= route.alignment(),
+          _rangeRoad,
+        );
       }
       canvas.restore();
     }

@@ -68,6 +68,17 @@ extension TacticalChart on ConsoleMap {
         approach: arrival.route,
       );
     }
+    if (run.roadReinforcement case final arrival?) {
+      final seconds = arrival.opensIn(run.elapsed).ceil();
+      yield TacticalAlert(
+        arrival.entrance.at,
+        seconds == 0
+            ? 'Reinforcements entering'
+            : 'Road reinforcements · ${seconds}s',
+        rear: true,
+        approach: arrival.entrance.path,
+      );
+    }
     final columns = run.rearArrivals.toList()
       ..sort(
         (a, b) => a.opensIn(run.elapsed).compareTo(b.opensIn(run.elapsed)),

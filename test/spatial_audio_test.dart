@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_freight/dispatch_audio.dart';
-import 'package:iron_freight/operation.dart';
-import 'package:iron_freight/spatial_audio.dart';
+import 'package:iron_freight/audio/dispatch_audio.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
+import 'package:iron_freight/audio/spatial_audio.dart';
 
 import 'rail_playback_fake.dart';
 

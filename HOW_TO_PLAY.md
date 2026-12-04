@@ -11,7 +11,7 @@ Critical hull pulses red around the HUD and sounds a separate alarm.
 1. Open **Campaign**. The chart shows your current station, the rail you have traveled, and the routes ahead. Select an available operation and choose **Enter operation**.
 2. Place a **Repeater** and a **Mortar** on two opening pads. On a phone, choose a weapon model, tap a pad to preview it, then tap **Build**. On a computer, choose the gun, hover over an empty **+** to preview it, and click to build.
 3. Choose **Dispatch**. The train leaves, and your guns fire automatically when they have power and a target in range.
-4. Watch the raid markers. Use the first district supplies to cover the depot pad. Keep guns along the cleared rail, including near the start. A later wave can reopen several old approaches while striking ahead of the train.
+4. Watch the raid markers. Use the first district supplies to cover the depot pad. Keep guns along the cleared rail, including near the start. Later waves can strike ahead and send road reinforcements from a diamond you passed. A reopened diamond lights up with its own countdown.
 5. Move in **Drive** while the line is clear. Switch to **Weapons** when you need a Rail Lance, Arc Projector, or powered facility. The train coasts while Weapons is active.
 
 **Field tutorial** guides you through an opening battery, an incoming scout,
@@ -27,7 +27,7 @@ practice** for the full Saltland evacuation, including its floodgate.
 | --- | --- |
 | White rails | The train route. At a switch the highlighted track is the selected branch. Change the switch before the locomotive reaches the marked point. |
 | Red roads | Enemies advance along these approaches. Most damage the terminal if they reach it. Select a pad to highlight the stretches your gun can cover. |
-| Raid diamond | An announced entry point. The countdown tells you when the formation starts to arrive. |
+| Raid diamond | A permanent road entrance. A dim diamond can light up again later. The countdown tells you when reinforcements arrive. |
 | Rear raid or pursuit reserve | A column will enter from a feeder along the rail you already passed and follow the track toward the last wagon. Each column has its own entry, countdown, and contact count. Reserves can arrive if you linger in a quiet district. |
 | Rail column | Hostile trains enter at the starting depot. A **bypass** warning means some will take the unused branch at the junction and head for the terminal. |
 | Line to the train or a pad | A hostile unit is lining up its attack. A firing countdown gives you time to interrupt it. |
@@ -74,7 +74,7 @@ clears the terminal entrance, any remaining rail enemies can breach the terminal
 | **7** | Rocket Battery | 80 / 64 / 96 / 120 | Guides a rocket into the first hull it meets. The blast is smaller than a Mortar's and grows with refits. Needs Weapons power. | 6s |
 | **8** | Phalanx | 48 / 39 / 58 / 72 | Always aims at drives. Fires continuously until its 1s reload. Hits leave a lasting slowdown, up to 30% or 20% against heavy armor. Works in either power mode. | 3s |
 
-The train carries one light roof repeater. It automatically covers nearby train hunters and rear scouts, firing every 0.75 seconds in Drive or 0.50 seconds in Weapons when aimed. Its range is 120 in Drive and 138 in Weapons, where each hit also deals 20% more damage. Tap the train to see the range. It does light hull damage and cannot disable drives.
+The roof repeater automatically covers train hunters and rear scouts. In Drive it fires every 0.65 seconds within 155 range. In Weapons it fires every 0.40 seconds at aircraft within 180 range, with 20% more damage per hit than Drive. Against pursuing trains in Weapons, it fires every 0.29 seconds within 285 range and deals 2.16 times its Drive damage. Tap the train to see its range. The dashed outer ring marks the extended rail range in Weapons. The roof gun damages hulls and cannot disable drives.
 
 Guns placed before dispatch are assembled. In the field, wait for the countdown on the pad. Charged guns fire automatically. Repeaters and Mortars operate in either power mode. All guns have power once the train docks.
 
@@ -125,6 +125,6 @@ Bastions reach 216 hull at Aster. Shield carriers can cover nearby units, so mix
 | Blackout Terminal | Hold the platform approaches while the train rounds the final bend and powers the relay. |
 | Aster Station | Build in layers across the concourse approaches and keep the old line covered during the transfer. |
 
-The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. A new campaign starts with 120 salvage. Between operations, hull damage and your remaining salvage carry forward. You can carry up to 235 salvage. Repair at marked service stations from the campaign screen. The atlas shows the next service stop. Repairs are available after legs 2, 4, 7, 9, 12, 14, and 17. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Repairs are available whenever the train is damaged and you can afford the 35 salvage. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
+The game saves at the start and end of each leg. **Campaign** returns to the station where you can resume. A new campaign starts with 150 salvage. Between operations, hull damage and your remaining salvage carry forward. You can carry up to 235 salvage. Repair at marked service stations from the campaign screen. The atlas shows the next service stop. Repairs are available after legs 2, 4, 7, 9, 12, 14, and 17. Each station can repair the train once. The repair restores up to 25 hull and costs 35 salvage. Repairs are available whenever the train is damaged and you can afford the 35 salvage. Select an already completed stretch of rail to replay the operation with a fresh train and supplies.
 
 To start over, open **Campaign**, choose **Restart campaign**, then confirm **Start over**. This replaces your current campaign save.

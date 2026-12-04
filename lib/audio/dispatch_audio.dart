@@ -4,7 +4,7 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 
-import 'operation.dart';
+import '../gameplay/simulation/operation.dart';
 import 'rail_playback.dart';
 import 'spatial_audio.dart';
 

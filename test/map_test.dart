@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:iron_freight/console_map.dart';
-import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/gameplay/chart/console_map.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -131,6 +131,26 @@ void main() {
     map.overview();
     expect(map.zoom, 1);
     expect(map.visibleField, field);
+  });
+
+  test('Switchyard shows the opening cue without previewing gun range', () {
+    final map = ConsoleMap(
+      () {},
+      createRun: () => Operation(mission: switchyard),
+      compact: true,
+    );
+
+    expect(map.suggestedPad, 0);
+    expect(map.padWithRange, isNull);
+    expect(map.placementPreview, isNull);
+
+    map.selectedPad = 0;
+    expect(map.padWithRange, 0);
+    expect(map.placementPreview, (0, Gun.repeater));
+
+    map.selectedPad = null;
+    expect(map.suggestedPad, 0);
+    expect(map.padWithRange, isNull);
   });
 
   test('the placement cue advances after covering each approach', () {

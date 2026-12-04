@@ -1,4 +1,4 @@
-part of 'operation.dart';
+part of '../operation.dart';
 
 enum Facility { flood, scan, load, requiredScan }
 
@@ -25,6 +25,7 @@ class Mission {
     this.interceptNode = 2,
     List<double> supplyStops = const [],
     this.supplyValue = 80,
+    this.openingRaidSalvage = 0,
     this.brief = 'Defend the train and keep the terminal intact.',
     this.warning = 4,
     this.velocity = 15.2,
@@ -33,7 +34,9 @@ class Mission {
     Offset? facilityPoint,
     this.transferTime = 0,
     this.campaignThreat,
-  }) : _authoredChart = chart,
+  }) : assert(openingRaidSalvage >= 0 && openingRaidSalvage <= supplyValue),
+       assert(openingRaidSalvage == 0 || supplyStops.isNotEmpty),
+       _authoredChart = chart,
        authoredTrack = track,
        authoredBypass = bypass,
        authoredApproaches = approaches,
@@ -59,6 +62,7 @@ class Mission {
   final List<List<int>>? waveEntries;
   final int interceptNode;
   final int supplyValue;
+  final int openingRaidSalvage;
   final String brief;
   final double warning, velocity, coast, transferTime, longitudinalScale;
   final double? campaignThreat;
@@ -110,14 +114,26 @@ class Mission {
 
   bool get usesSectorRaids => waveEntries != null;
   bool get usesSaltlandTerrain => id == saltland.id;
-  late final raidEntrances = [
-    for (var stage = 0; stage < waves.length; stage++)
-      {for (final lane in Lane.values) lane: _entrance(stage, lane)},
-  ];
+  late final raidEntrances = _buildRaidEntrances();
+  late final roadEntrances = List<RaidEntrance>.unmodifiable(
+    raidEntrances.expand((entries) => entries.values).toSet(),
+  );
 
-  RaidEntrance _entrance(int stage, Lane lane) {
+  List<Map<Lane, RaidEntrance>> _buildRaidEntrances() {
+    final byNode = <(Lane, int), RaidEntrance>{};
+    RaidEntrance at(int stage, Lane lane) {
+      final node = waveEntries?[stage][lane.index] ?? 0;
+      return byNode.putIfAbsent((lane, node), () => _entrance(lane, node));
+    }
+
+    return [
+      for (var stage = 0; stage < waves.length; stage++)
+        {for (final lane in Lane.values) lane: at(stage, lane)},
+    ];
+  }
+
+  RaidEntrance _entrance(Lane lane, int node) {
     final parent = approaches[lane.index];
-    final node = waveEntries?[stage][lane.index] ?? 0;
     final merge = parent.points[node];
     if (!usesSectorRaids) {
       return RaidEntrance(lane, parent, parent.lengths[interceptNode]);
@@ -329,6 +345,7 @@ final switchyard = Mission(
     Offset(512, 856),
   ],
   supplyValue: 72,
+  openingRaidSalvage: 30,
   waves: const [
     Wave(0, 'PORT APPROACH', [
       (0, Lane.upper, Contact.scout),

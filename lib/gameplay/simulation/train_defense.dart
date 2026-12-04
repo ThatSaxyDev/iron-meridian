@@ -3,10 +3,23 @@ part of 'operation.dart';
 class TrainDefense {
   static const muzzleReach = 14.5;
   static const recoilTravel = 17.0;
-  static double damageScale({required bool weaponsOnline}) =>
-      weaponsOnline ? .32 * 1.2 : .32;
-  static double range({required bool weaponsOnline}) =>
-      weaponsOnline ? 138.0 : 120.0;
+  static const _drive = (range: 155.0, cycle: .65, damage: .50);
+  static const _weaponsAir = (range: 180.0, cycle: .40, damage: .60);
+  static const _weaponsRail = (range: 285.0, cycle: .29, damage: 1.08);
+
+  static ({double range, double cycle, double damage}) _profile({
+    required bool weaponsOnline,
+    required bool againstRail,
+  }) {
+    if (!weaponsOnline) return _drive;
+    return againstRail ? _weaponsRail : _weaponsAir;
+  }
+
+  static double range({
+    required bool weaponsOnline,
+    bool againstRail = false,
+  }) => _profile(weaponsOnline: weaponsOnline, againstRail: againstRail).range;
+
   double _relativeHeading = math.pi;
   double headingFor(double coachHeading) => coachHeading + _relativeHeading;
   double get muzzleAtRecoil => muzzleReach - recoil * recoilTravel;
@@ -22,7 +35,6 @@ extension _OnboardRepeater on Operation {
     if (docked) return;
 
     final (position, rearHeading) = coachPose(1);
-    final range = TrainDefense.range(weaponsOnline: weaponsOnline);
     final current = defense.headingFor(rearHeading);
     Bogey? target;
     var best = double.infinity;
@@ -33,6 +45,10 @@ extension _OnboardRepeater on Operation {
         continue;
       }
       final distance = (unit.hitPointFrom(position) - position).distance;
+      final range = TrainDefense.range(
+        weaponsOnline: weaponsOnline,
+        againstRail: unit.onRails,
+      );
       if (distance > range) continue;
       final score = distance - (unit.windup > 0 ? 36 : 0);
       if (score < best) {
@@ -48,7 +64,11 @@ extension _OnboardRepeater on Operation {
     defense._relativeHeading = Tower._shortAngle(aim - rearHeading);
     if (Tower._shortAngle(desired - aim).abs() > .14) return;
 
-    defense._cooldown = weaponsOnline ? .50 : .75;
+    final profile = TrainDefense._profile(
+      weaponsOnline: weaponsOnline,
+      againstRail: target.onRails,
+    );
+    defense._cooldown = profile.cycle;
     defense.recoil = .075;
     final origin = position + Offset.fromDirection(aim, defense.muzzleAtRecoil);
     rounds.add(
@@ -60,7 +80,7 @@ extension _OnboardRepeater on Operation {
         .06 + (destination - origin).distance / 1100,
         bearing: aim,
         launchHeading: aim,
-        damageScale: TrainDefense.damageScale(weaponsOnline: weaponsOnline),
+        damageScale: profile.damage,
         roofMounted: true,
       ),
     );

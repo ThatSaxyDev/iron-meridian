@@ -1,4 +1,4 @@
-part of 'operation.dart';
+part of '../operation.dart';
 
 // Coordinates are local to the departure station. Alternate operations share
 // their endpoint, while each owns its rail, approaches, batteries and raids.
@@ -1224,6 +1224,7 @@ final expandedMissions = [
     'Aster Outer Junction',
     'Aster Station',
     15,
+    openingRaidSalvage: 30,
     bounds: const Rect.fromLTRB(-190, -720, 3220, 800),
     rail: const [
       (0, 0),
@@ -1442,6 +1443,7 @@ Mission _chartedOperation(
   Facility? facility,
   _Point? site,
   int supplyValue = 72,
+  int openingRaidSalvage = 0,
   double warning = 5,
   double velocity = 15.2,
   double coast = 4.3,
@@ -1482,6 +1484,7 @@ Mission _chartedOperation(
         track.total * (index == 0 ? math.min(fraction, .04) : fraction),
     ],
     supplyValue: supplyValue,
+    openingRaidSalvage: openingRaidSalvage,
     warning: warning,
     velocity: velocity,
     coast: coast,

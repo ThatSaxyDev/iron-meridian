@@ -6,11 +6,11 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'campaign_globe.dart';
 import 'campaign_progress.dart';
-import 'display_scale.dart';
-import 'dispatch_audio.dart';
+import '../ui/display_scale.dart';
+import '../audio/dispatch_audio.dart';
 import 'menu_train.dart';
-import 'operation.dart';
-import 'rail_ui.dart';
+import '../gameplay/simulation/operation.dart';
+import '../ui/rail_ui.dart';
 
 class CampaignFront extends StatelessWidget {
   const CampaignFront({

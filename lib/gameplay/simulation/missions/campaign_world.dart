@@ -1,4 +1,4 @@
-part of 'operation.dart';
+part of '../operation.dart';
 
 // The eastbound leg descriptions use the same local station connectors.
 final _worldMissions = [
@@ -127,6 +127,7 @@ final _worldMissions = [
     'Winter Port',
     'Aurora Relay',
     7,
+    openingRaidSalvage: 30,
     bounds: const Rect.fromLTRB(-200, -1355, 3220, 490),
     rail: const [
       (0, 0),

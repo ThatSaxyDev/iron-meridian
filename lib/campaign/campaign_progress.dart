@@ -1,10 +1,10 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
-import 'operation.dart';
+import '../gameplay/simulation/operation.dart';
 
 const cargoName = 'Aster relay core';
-const initialCampaign = CampaignProgress._([], maxTrainHull, 120);
+const initialCampaign = CampaignProgress._([], maxTrainHull, 150);
 const departureStation = 'Port Kestrel';
 const destinationStation = 'Aster Station';
 const campaignLegCount = 18;
@@ -132,6 +132,9 @@ class CampaignProgress {
         ? campaignLegCount - 1
         : completed.indexOf(mission.id);
     if (originalLeg < 0) throw StateError('Operation has not been cleared.');
+    if (originalLeg == 0) {
+      return Operation(mission: mission, supplies: initialCampaign.supplies);
+    }
     return Operation(mission: mission, campaignLeg: originalLeg);
   }
 
@@ -184,7 +187,7 @@ class CampaignProgress {
         return CampaignProgress._(
           ['switchyard', 'viaduct'].take(legacy).toList(growable: false),
           hull,
-          supplies,
+          _restoreSalvage(legacy, supplies),
         );
       }
       final legacyRoute = data['v'] == 2;
@@ -240,7 +243,7 @@ class CampaignProgress {
       return CampaignProgress._(
         List.unmodifiable(traversed),
         hull,
-        supplies,
+        _restoreSalvage(traversed.length, supplies),
         selected: next as String?,
         serviced: Set.unmodifiable(repaired),
         previousDelivery: previousDelivery,
@@ -249,4 +252,10 @@ class CampaignProgress {
       return null;
     }
   }
+
+  // Leg-zero saves capture the departure wallet before any purchases.
+  static int _restoreSalvage(int completedLegs, int supplies) =>
+      completedLegs == 0 && supplies == 120
+      ? initialCampaign.supplies
+      : supplies;
 }

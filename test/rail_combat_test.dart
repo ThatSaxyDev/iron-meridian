@@ -1,7 +1,7 @@
 import 'dart:ui' show Rect;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
 
 Mission railYard({
   bool fork = false,
@@ -444,6 +444,26 @@ void main() {
       expect(mixed.$3, greaterThan(mortars.$3));
     },
   );
+
+  test('powered roof gun stops two rams and takes hits from four', () {
+    for (final count in [2, 4]) {
+      final run = Operation(mission: railYard())
+        ..dispatch()
+        ..distance = 750
+        ..transfer(Power.guns);
+      for (var i = 0; i < count; i++) {
+        railUnit(run, Contact.railRam, 320.0 - i * 85, id: 100 + i);
+      }
+
+      advance(run, 34);
+
+      expect(run.contacts, isEmpty);
+      expect(run.destroyed, 2);
+      final hits = run.audioEvents.where((event) => event.cue == Cue.trainHit);
+      expect(hits, hasLength(count - 2));
+      expect(run.trainHull, count == 2 ? maxTrainHull : maxTrainHull - 18);
+    }
+  });
 
   test('one ram damages the vulnerable last coach then retires', () {
     final run = Operation(mission: railYard(), hull: 20)

@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
-import 'package:iron_freight/dispatch_audio.dart';
-import 'package:iron_freight/rail_playback.dart';
+import 'package:iron_freight/audio/dispatch_audio.dart';
+import 'package:iron_freight/audio/rail_playback.dart';
 
 DispatchAudio silentAudio() =>
     DispatchAudio(waitForGesture: true, playback: RecordingPlayback());

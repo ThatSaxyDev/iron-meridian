@@ -1,11 +1,11 @@
 import 'dart:ui' as ui;
 
-import 'package:iron_freight/campaign_progress.dart';
-import 'package:iron_freight/console_map.dart';
-import 'package:iron_freight/dispatch_audio.dart';
-import 'package:iron_freight/main.dart';
-import 'package:iron_freight/operation.dart';
-import 'package:iron_freight/rail_ui.dart';
+import 'package:iron_freight/campaign/campaign_progress.dart';
+import 'package:iron_freight/gameplay/chart/console_map.dart';
+import 'package:iron_freight/audio/dispatch_audio.dart';
+import 'package:iron_freight/gameplay/dispatch/dispatch_screen.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
+import 'package:iron_freight/ui/rail_ui.dart';
 import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -178,13 +178,16 @@ void main() {
       );
       await tester.pump();
       expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
-      expect(map.trainGunCoverage?.width, 240);
+      expect(map.trainGunCoverage?.width, 310);
+      expect(map.trainRailGunCoverage, isNull);
 
       run.transfer(Power.guns);
       run.distance += 15;
       await tester.pump();
       expect(map.trainGunCoverage?.center, run.coachPose(1).$1);
-      expect(map.trainGunCoverage?.width, 276);
+      expect(map.trainGunCoverage?.width, 360);
+      expect(map.trainRailGunCoverage?.center, run.coachPose(1).$1);
+      expect(map.trainRailGunCoverage?.width, 570);
 
       await tester.tapAt(
         map.viewportCenter + const Offset(190, -70),
@@ -551,7 +554,7 @@ void main() {
       expect(find.text('Switchyard'), findsOneWidget);
       final salvage = find.byKey(const ValueKey('salvage-readout'));
       expect(
-        find.descendant(of: salvage, matching: find.text('120')),
+        find.descendant(of: salvage, matching: find.text('150')),
         findsOneWidget,
       );
       expect(tester.getBottomLeft(salvage).dy, lessThan(90));
@@ -655,7 +658,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
       expect(game.placementPreview, (0, Gun.mortar));
       expect(game.run.towers, isEmpty);
-      expect(game.run.salvage, 120);
+      expect(game.run.salvage, 150);
 
       await mouse.removePointer();
       expect(game.placementPreview, isNull);
@@ -667,7 +670,7 @@ void main() {
       await mouse.up();
       await tester.pump();
       expect(game.run.towers[0]?.kind, Gun.phalanx);
-      expect(game.run.salvage, 72);
+      expect(game.run.salvage, 102);
       expect(game.placementPreview, isNull);
       await mouse.removePointer();
       await tester.pumpWidget(const SizedBox.shrink());
@@ -731,7 +734,7 @@ void main() {
       final salvagePosition = tester.getTopLeft(salvage);
       expect(salvagePosition.dy, lessThan(24));
       expect(
-        find.descendant(of: salvage, matching: find.text('120')),
+        find.descendant(of: salvage, matching: find.text('150')),
         findsOneWidget,
       );
 
@@ -767,7 +770,7 @@ void main() {
       expect(game.selectedPad, 0);
       expect(game.placementPreview, (0, Gun.repeater));
       expect(game.run.towers, isEmpty);
-      expect(game.run.salvage, 120);
+      expect(game.run.salvage, 150);
       expect(audio.buttons.last, ConsoleSound.select);
       await tester.tap(find.byKey(const ValueKey('touch-weapon-model-tether')));
       await tester.pump();
@@ -783,9 +786,9 @@ void main() {
       await tester.pump();
       expect(game.run.towers.keys, [0]);
       expect(game.placementPreview, isNull);
-      expect(game.run.salvage, 90);
+      expect(game.run.salvage, 120);
       expect(
-        find.descendant(of: salvage, matching: find.text('90')),
+        find.descendant(of: salvage, matching: find.text('120')),
         findsOneWidget,
       );
       expect(tester.getTopLeft(salvage), salvagePosition);

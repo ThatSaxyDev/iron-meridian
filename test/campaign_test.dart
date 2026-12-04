@@ -1,8 +1,8 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
-import 'package:iron_freight/rail_ui.dart';
-import 'package:iron_freight/campaign_front.dart';
+import 'package:iron_freight/ui/rail_ui.dart';
+import 'package:iron_freight/campaign/campaign_front.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:convert';
@@ -12,12 +12,13 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import 'dart:math' as math;
 
-import 'package:iron_freight/campaign_progress.dart';
-import 'package:iron_freight/dispatch_audio.dart';
-import 'package:iron_freight/main.dart';
+import 'package:iron_freight/campaign/campaign_progress.dart';
+import 'package:iron_freight/audio/dispatch_audio.dart';
+import 'package:iron_freight/app/iron_freight.dart';
+import 'package:iron_freight/gameplay/dispatch/dispatch_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:iron_freight/console_map.dart';
-import 'package:iron_freight/operation.dart';
+import 'package:iron_freight/gameplay/chart/console_map.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -489,8 +490,23 @@ void main() {
     },
   );
 
+  test('the first operation starts, resumes and replays with 150 salvage', () {
+    final first = initialCampaign.mission;
+    final saved = CampaignProgress.decode(
+      '{"v":3,"completed":[],"next":"switchyard","hull":100,"supplies":120,"serviced":[]}',
+    )!;
+    expect(saved.open().salvage, 150);
+    final checkpoint = saved.finish(
+      saved.open()
+        ..phase = Phase.won
+        ..salvage = 120,
+    );
+    expect(CampaignProgress.decode(checkpoint.encode())!.open().salvage, 120);
+    expect(checkpoint.replay(first).salvage, 150);
+  });
+
   test('campaign carries exact salvage up to the cap, including zero', () {
-    expect(initialCampaign.open().salvage, 120);
+    expect(initialCampaign.open().salvage, 150);
     for (final (earned, carried) in [(0, 0), (90, 90), (236, 235)]) {
       final cleared = initialCampaign.open()
         ..phase = Phase.won
@@ -726,6 +742,69 @@ void main() {
     expect(exposed.phase, Phase.lost);
     expect(exposed.trainHull, 0);
     expect(exposed.integrity, greaterThan(0));
+  });
+
+  test('an older road diamond reopens alongside a forward raid', () {
+    final run = Operation(mission: switchyard);
+    final map = ConsoleMap(() {}, createRun: () => run);
+    final oldRoad = switchyard.raidEntrances[0][Lane.upper]!;
+    final forwardRoad = switchyard.raidEntrances[2][Lane.upper]!;
+    expect(run.place(0, Gun.lance), isTrue);
+    expect(run.place(1, Gun.mortar), isTrue);
+    run.dispatch();
+
+    void waitFor(bool Function() condition) {
+      for (var tick = 0; tick < 3000 && !condition(); tick++) {
+        run.tick(1 / 90);
+      }
+      expect(condition(), isTrue);
+    }
+
+    for (final stage in [1, 2]) {
+      waitFor(() => run.raidIndex == stage);
+      expect(run.roadReinforcement, isNull);
+      run.distance = switchyard.waves[stage].at;
+      run.tick(1 / 90);
+    }
+
+    final incoming = run.roadReinforcement!;
+    expect(incoming.entrance, same(oldRoad));
+    expect(incoming.remaining, 2);
+    expect(
+      map.tacticalAlerts.any(
+        (alert) =>
+            alert.at == oldRoad.at &&
+            alert.approach == oldRoad.path &&
+            alert.label.startsWith('Road reinforcements'),
+      ),
+      isTrue,
+    );
+    final countdown = incoming.opensIn(run.elapsed);
+    run.paused = true;
+    run.tick(5);
+    expect(incoming.opensIn(run.elapsed), countdown);
+    run.paused = false;
+
+    waitFor(() => run.contacts.any((unit) => unit.route == forwardRoad.path));
+    expect(incoming.remaining, 2);
+    expect(run.raidIndex, 2);
+    run.transfer(Power.guns);
+    waitFor(() => incoming.remaining == 1);
+    final reinforcement = run.contacts.lastWhere(
+      (unit) => unit.route == oldRoad.path && unit.type == Contact.armor,
+    );
+    expect((reinforcement.at - oldRoad.at).distance, lessThan(2));
+    expect(run.wave, 3);
+    waitFor(
+      () => run.rounds.any(
+        (shot) =>
+            shot.origin == switchyard.pads[0] &&
+            shot.gun == Gun.lance &&
+            shot.target == reinforcement,
+      ),
+    );
+    expect(run.towers[0]?.kind, Gun.lance);
+    waitFor(() => run.roadReinforcement == null);
   });
 
   test('a raid waits for its rail marker then uses the announced entrance', () {

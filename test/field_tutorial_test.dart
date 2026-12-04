@@ -3,11 +3,11 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:iron_freight/console_map.dart';
-import 'package:iron_freight/field_tutorial.dart';
-import 'package:iron_freight/main.dart';
-import 'package:iron_freight/operation.dart';
-import 'package:iron_freight/tutorial_prompt.dart';
+import 'package:iron_freight/gameplay/chart/console_map.dart';
+import 'package:iron_freight/gameplay/simulation/field_tutorial.dart';
+import 'package:iron_freight/gameplay/dispatch/dispatch_screen.dart';
+import 'package:iron_freight/gameplay/simulation/operation.dart';
+import 'package:iron_freight/gameplay/dispatch/tutorial/tutorial_prompt.dart';
 
 import 'rail_playback_fake.dart';
 

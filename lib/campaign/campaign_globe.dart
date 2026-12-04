@@ -9,8 +9,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import 'campaign_progress.dart';
-import 'operation.dart';
-import 'rail_ui.dart';
+import '../gameplay/simulation/operation.dart';
+import '../ui/rail_ui.dart';
 
 const campaignRouteInk = Color(0xffedbc7c);
 const _cleared = Color(0xffc1b5a4);

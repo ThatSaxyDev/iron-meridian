@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'console_map.dart' show amber, arcInk, red, white;
-import 'operation.dart';
+import '../simulation/operation.dart';
 
 class MachineProjection {
   MachineProjection._(this._parts, [this._width = 77]);

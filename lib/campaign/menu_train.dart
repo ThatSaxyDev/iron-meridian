@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import 'contact_projection.dart';
+import '../gameplay/chart/contact_projection.dart';
 
 const _travelPerLoop = 112.0;
 const _wheelRadiansPerLoop = 5 * 2 * math.pi;

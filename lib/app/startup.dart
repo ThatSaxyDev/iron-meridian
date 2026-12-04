@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flame_splash_screen/flame_splash_screen.dart';
 import 'package:flutter/material.dart';
 
-import 'rail_ui.dart';
+import '../ui/rail_ui.dart';
 
 class Startup extends StatefulWidget {
   const Startup({super.key, required this.home});

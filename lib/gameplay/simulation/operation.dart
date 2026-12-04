@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-part 'campaign_maps.dart';
-part 'campaign_expansion.dart';
-part 'campaign_world.dart';
+part 'missions/campaign_maps.dart';
+part 'missions/campaign_expansion.dart';
+part 'missions/campaign_world.dart';
 part 'arsenal.dart';
 part 'rail_combat.dart';
 part 'interceptor_flight.dart';
@@ -595,6 +595,21 @@ class RearArrival {
       math.max(0, _opensAt + _released * spacing - elapsed);
 }
 
+class RoadReinforcement {
+  RoadReinforcement(this.entrance, this._opensAt, this._stage);
+
+  static const _contacts = [Contact.armor, Contact.scout];
+  static const _spacing = 2.4;
+  final RaidEntrance entrance;
+  final double _opensAt;
+  final int _stage;
+  int _released = 0;
+
+  int get remaining => _contacts.length - _released;
+  double opensIn(double elapsed) =>
+      math.max(0, _opensAt + _released * _spacing - elapsed);
+}
+
 class Bogey {
   Bogey(
     this.id,
@@ -605,6 +620,7 @@ class Bogey {
     this.railCutoff = false,
     this.interceptAfter,
     this.paysSalvage = true,
+    this.salvageBonus = 0,
     this.rearPursuit = false,
     double? hull,
   }) : _route = path ?? approaches[lane.index],
@@ -615,6 +631,7 @@ class Bogey {
   final Contact type;
   final double? interceptAfter;
   final bool paysSalvage;
+  final int salvageBonus;
   final bool rearPursuit;
   bool get scouting => rearPursuit && (_flight?.scoutRemaining ?? 1) > 0;
   RailStock? get railStock => type.railStock;
@@ -1164,6 +1181,9 @@ class Operation {
   int _supplyStops = 0;
   int _inWave = 0;
   final _rearArrivals = <RearArrival>[];
+  final _lastRoadUse = <RaidEntrance, int>{};
+  RoadReinforcement? _roadReinforcement;
+  RoadReinforcement? get roadReinforcement => _roadReinforcement;
   final _railArrivals = <RailArrival>[];
   double _nextRailDeparture = 0;
   final _railWrecks = <RailWreck>[];
@@ -1435,12 +1455,11 @@ class Operation {
     while (_supplyStops < mission.supplyStops.length &&
         distance >= mission.supplyStops[_supplyStops]) {
       _supplyStops++;
-      salvage += mission.supplyValue;
-      _notify(
-        'District supplies secured  +${mission.supplyValue}',
-        Cue.supplies,
-        train.$1,
-      );
+      final payout = _supplyStops == mission.supplyStops.length
+          ? mission.supplyValue - mission.openingRaidSalvage
+          : mission.supplyValue;
+      salvage += payout;
+      _notify('District supplies secured  +$payout', Cue.supplies, train.$1);
     }
     _arrivals();
     if (_loadingRaid case (final stage, final opening)?
@@ -1455,6 +1474,7 @@ class Operation {
       );
       _loadingRaid = null;
     }
+    _releaseRoadReinforcement();
     _pursuitReserve();
     _releaseRailArrivals();
     _advanceContacts(dt);
@@ -1488,6 +1508,7 @@ class Operation {
         transferRemaining == 0 &&
         (mission.facility != Facility.requiredScan || relayOnline) &&
         _waveCursor == mission.waves.length &&
+        _roadReinforcement == null &&
         _railArrivals.isEmpty &&
         contacts.isEmpty) {
       phase = Phase.won;
@@ -1531,6 +1552,7 @@ class Operation {
               : mission.raidEntrances[_waveCursor][scheduled.first.$2]!.at,
         );
         _scheduleRailColumns(entry.rail, _waveCursor);
+        _scheduleRoadReinforcement();
       }
       final activeFor = elapsed - _raidStarted! - _currentRaidLead;
       for (final arrival in rearArrivals) {
@@ -1557,7 +1579,18 @@ class Operation {
       while (_inWave < scheduled.length) {
         final (delay, lane, type) = scheduled[_inWave];
         if (activeFor < delay) break;
-        contacts.add(_contact(lane, type, stage: _waveCursor));
+        final entrance = mission.raidEntrances[_waveCursor][lane]!;
+        _lastRoadUse[entrance] = _waveCursor;
+        final openingSalvage = _waveCursor == 0
+            ? mission.openingRaidSalvage
+            : 0;
+        // Split the transferred budget across the authored opening contacts.
+        final bonus =
+            openingSalvage ~/ scheduled.length +
+            (_inWave < openingSalvage % scheduled.length ? 1 : 0);
+        contacts.add(
+          _contactAt(entrance, type, stage: _waveCursor, salvageBonus: bonus),
+        );
         _inWave++;
       }
       if (_inWave < scheduled.length || rearArrivals.isNotEmpty) {
@@ -1588,10 +1621,58 @@ class Operation {
     }
   }
 
+  void _scheduleRoadReinforcement() {
+    if (!mission.usesSectorRaids ||
+        docked ||
+        _waveCursor < 2 ||
+        _roadReinforcement != null) {
+      return;
+    }
+    final forwardEntrances = mission.raidEntrances[_waveCursor].values;
+    final preferredLane = _waveCursor.isEven ? Lane.upper : Lane.lower;
+    RaidEntrance? chosen;
+    var mostRecent = -1;
+    for (final entry in _lastRoadUse.entries) {
+      final source = entry.key;
+      final lastUsed = entry.value;
+      // Give each entrance a full intervening raid and leave the current
+      // forward entrances to the authored wave.
+      if (lastUsed >= _waveCursor - 1 || forwardEntrances.contains(source)) {
+        continue;
+      }
+      if (lastUsed > mostRecent ||
+          (lastUsed == mostRecent && source.lane == preferredLane)) {
+        chosen = source;
+        mostRecent = lastUsed;
+      }
+    }
+    if (chosen == null) return;
+    _roadReinforcement = RoadReinforcement(
+      chosen,
+      elapsed + _currentRaidLead + 5,
+      _waveCursor,
+    );
+  }
+
+  void _releaseRoadReinforcement() {
+    final arrival = _roadReinforcement;
+    if (arrival == null) return;
+    while (arrival.remaining > 0 && arrival.opensIn(elapsed) == 0) {
+      if (arrival._released == 0) {
+        _lastRoadUse[arrival.entrance] = arrival._stage;
+        _notify('Road reinforcements entering', Cue.wave, arrival.entrance.at);
+      }
+      final type = RoadReinforcement._contacts[arrival._released++];
+      contacts.add(_contactAt(arrival.entrance, type, stage: arrival._stage));
+    }
+    if (arrival.remaining == 0) _roadReinforcement = null;
+  }
+
   void _pursuitReserve() {
     if (!mission.usesSectorRaids ||
         docked ||
         _raidStarted != null ||
+        _roadReinforcement != null ||
         _waveCursor < 2 ||
         _reservesSent.contains(_waveCursor)) {
       _clearSince = null;
@@ -1683,15 +1764,28 @@ class Operation {
     Contact type, {
     required int stage,
     bool paysSalvage = true,
+  }) => _contactAt(
+    mission.raidEntrances[stage][lane]!,
+    type,
+    stage: stage,
+    paysSalvage: paysSalvage,
+  );
+
+  Bogey _contactAt(
+    RaidEntrance entrance,
+    Contact type, {
+    required int stage,
+    bool paysSalvage = true,
+    int salvageBonus = 0,
   }) {
-    final entrance = mission.raidEntrances[stage][lane]!;
     return Bogey(
       _id++,
-      lane,
+      entrance.lane,
       type,
       path: entrance.path,
       interceptAfter: entrance.interceptAfter,
       paysSalvage: paysSalvage,
+      salvageBonus: salvageBonus,
       hull: _contactHull(type, stage),
     );
   }
@@ -2342,7 +2436,9 @@ class Operation {
       enemy.alive = false;
       if (enemy.onRails) _leaveRailWreck(enemy);
       destroyed++;
-      final reward = enemy.paysSalvage ? enemy.type.salvage : 0;
+      final reward = enemy.paysSalvage
+          ? enemy.type.salvage + enemy.salvageBonus
+          : 0;
       salvage += reward;
       _emit(
         Cue.kill,
