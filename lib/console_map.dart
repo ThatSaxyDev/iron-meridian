@@ -1479,11 +1479,27 @@ class ConsoleMap extends FlameGame {
       canvas.restore();
     }
     if (selected) {
-      canvas.drawPath(shape.spokes, _rangeSpoke);
+      canvas.drawPath(shape.grid, _rangeGrid);
       if (!reducedMotion && !run.paused && !run.terminal && !helpOpen) {
+        final pulse = (clock % _rangePulsePeriod) / _rangePulsePeriod;
+        final strength = math.min(1.0, pulse * 10) * (1 - pulse);
+        final pulseRadius =
+            shape.pulseStart + (radius - shape.pulseStart) * pulse;
+        canvas.drawCircle(
+          Offset.zero,
+          pulseRadius,
+          _rangePulse
+            ..color = scopeInk.withValues(
+              alpha: .32 * _rangeInkOpacity * strength,
+            ),
+        );
+
         canvas.save();
-        canvas.rotate(2 * math.pi * (clock % 14) / 14);
+        canvas.rotate(
+          2 * math.pi * (clock % _rangeSweepPeriod) / _rangeSweepPeriod,
+        );
         canvas.drawPath(shape.sweep, _rangeSweep);
+        canvas.drawPath(shape.beam, _rangeBeam);
         canvas.restore();
       }
     }

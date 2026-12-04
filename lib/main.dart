@@ -1347,6 +1347,7 @@ class _DispatchScreenState extends State<DispatchScreen>
         fontSize: 13,
         fontWeight: FontWeight.w600,
         decoration: active ? TextDecoration.underline : null,
+        decorationColor: active && primary ? consoleDarkInk : null,
         decorationThickness: active ? consoleSelectionUnderline : null,
       ),
     );

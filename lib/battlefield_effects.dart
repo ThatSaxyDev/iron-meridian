@@ -2,18 +2,21 @@ part of 'console_map.dart';
 
 const _driveInk = Color(0xffe2a66f);
 
-const _rangeSweepAngle = math.pi / 3;
+const _rangeSweepAngle = math.pi / 2.6;
+const _rangeSweepPeriod = 8.4;
+const _rangePulsePeriod = 4.6;
+const _rangeInkOpacity = .82;
 final _rangeShade = Paint()..color = white.withValues(alpha: .046);
 final _rangeRoad = Paint()
   ..color = white.withValues(alpha: .48)
   ..strokeWidth = 3.1
   ..style = PaintingStyle.stroke;
 final _rangeRim = Paint()
-  ..color = white.withValues(alpha: .38)
+  ..color = white.withValues(alpha: .38 * _rangeInkOpacity)
   ..strokeWidth = 1.15
   ..style = PaintingStyle.stroke;
-final _rangeSpoke = Paint()
-  ..color = scopeInk.withValues(alpha: .16)
+final _rangeGrid = Paint()
+  ..color = scopeInk.withValues(alpha: .19 * _rangeInkOpacity)
   ..strokeWidth = .9
   ..style = PaintingStyle.stroke;
 final _rangeSweep = Paint()
@@ -21,15 +24,24 @@ final _rangeSweep = Paint()
     Offset.zero,
     [
       scopeInk.withValues(alpha: 0),
-      scopeInk.withValues(alpha: .017),
-      scopeInk.withValues(alpha: .042),
-      scopeInk.withValues(alpha: .085),
+      scopeInk.withValues(alpha: .038 * _rangeInkOpacity),
+      scopeInk.withValues(alpha: .098 * _rangeInkOpacity),
+      scopeInk.withValues(alpha: .22 * _rangeInkOpacity),
     ],
-    [0, .48, .82, 1],
+    [0, .46, .82, 1],
     TileMode.clamp,
     0,
     _rangeSweepAngle,
   );
+
+final _rangeBeam = Paint()
+  ..color = scopeInk.withValues(alpha: .68 * _rangeInkOpacity)
+  ..strokeWidth = 1.65
+  ..strokeCap = StrokeCap.round
+  ..style = PaintingStyle.stroke;
+final _rangePulse = Paint()
+  ..strokeWidth = 1.25
+  ..style = PaintingStyle.stroke;
 
 // These paths depend on weapon range, never on the train's changing position.
 final _rangeShapes = <(double, bool), _RangeShape>{};
@@ -40,20 +52,32 @@ _RangeShape _rangeShape(double radius, bool mortar) => _rangeShapes.putIfAbsent(
 );
 
 class _RangeShape {
-  _RangeShape(double radius, double innerRadius) {
+  _RangeShape(double radius, double innerRadius)
+    : pulseStart = math.max(innerRadius, radius * .10) {
     final outer = Rect.fromCircle(center: Offset.zero, radius: radius);
     coverage.addOval(outer);
     for (var i = 0; i < 40; i++) {
       rim.addArc(outer, i * math.pi / 20, .068);
     }
-    for (var i = 0; i < 4; i++) {
-      final direction = Offset.fromDirection(i * math.pi / 2);
-      final start = direction * innerRadius;
+    for (var i = 0; i < 8; i++) {
+      final direction = Offset.fromDirection(i * math.pi / 4);
+      final start = direction * (i.isEven ? pulseStart : radius - 6);
       final end = direction * radius;
-      spokes
+      grid
         ..moveTo(start.dx, start.dy)
         ..lineTo(end.dx, end.dy);
     }
+    for (final ring in [radius * .40, radius * .70]) {
+      if (ring > innerRadius + 4) {
+        grid.addOval(Rect.fromCircle(center: Offset.zero, radius: ring));
+      }
+    }
+    final beamStart = Offset.fromDirection(_rangeSweepAngle, innerRadius);
+    final beamEnd = Offset.fromDirection(_rangeSweepAngle, radius);
+    beam
+      ..moveTo(beamStart.dx, beamStart.dy)
+      ..lineTo(beamEnd.dx, beamEnd.dy)
+      ..addArc(outer, _rangeSweepAngle - .14, .14);
     sweep.addArc(outer, 0, _rangeSweepAngle);
     if (innerRadius > 0) {
       final inner = Rect.fromCircle(center: Offset.zero, radius: innerRadius);
@@ -69,8 +93,10 @@ class _RangeShape {
 
   final coverage = Path();
   final rim = Path();
-  final spokes = Path();
+  final grid = Path();
   final sweep = Path();
+  final beam = Path();
+  final double pulseStart;
 }
 
 Offset _bearing(double yaw) => Offset(math.cos(yaw), math.sin(yaw));

@@ -401,6 +401,11 @@ void main() {
         greaterThan(overlay.resolve({WidgetState.hovered})!.a),
       );
 
+      final dispatchCaption = tester.widget<Text>(
+        find.text(mobile ? 'Dispatch' : 'Dispatch train'),
+      );
+      expect(dispatchCaption.style!.decorationColor, consoleDarkInk);
+
       game.run.dispatch();
 
       void expectElapsed(double seconds) {

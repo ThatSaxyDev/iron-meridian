@@ -211,6 +211,7 @@ class CommandButton extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   letterSpacing: .12,
                   decoration: selected ? TextDecoration.underline : null,
+                  decorationColor: selected && primary ? consoleDarkInk : null,
                   decorationThickness: selected
                       ? consoleSelectionUnderline
                       : null,
