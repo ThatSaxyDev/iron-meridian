@@ -5,7 +5,6 @@ import 'package:iron_freight/rail_ui.dart';
 import 'package:iron_freight/campaign_front.dart';
 import 'package:flutter/material.dart';
 
-import 'dart:io' show Platform;
 import 'dart:convert';
 
 import 'package:flutter/services.dart';
@@ -14,12 +13,15 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:math' as math;
 
 import 'package:iron_freight/campaign_progress.dart';
+import 'package:iron_freight/dispatch_audio.dart';
 import 'package:iron_freight/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:iron_freight/console_map.dart';
 import 'package:iron_freight/operation.dart';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'rail_playback_fake.dart';
 
 void main() {
   testWidgets('primary command buttons stay white with visible focus', (
@@ -151,13 +153,10 @@ void main() {
   testWidgets('fresh Campaign opens the tutorial and skip opens the atlas', (
     tester,
   ) async {
-    const channel = MethodChannel('dev.ironfreight/rail_audio');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-
     final prefs = _CampaignTestPreferences();
-    await tester.pumpWidget(IronFreight(initialProgress: null, prefs: prefs));
+    await tester.pumpWidget(
+      IronFreight(initialProgress: null, prefs: prefs, audio: silentAudio()),
+    );
     final flame = find.byKey(const ValueKey('startup-flame'));
     for (var attempt = 0; attempt < 10 && flame.evaluate().isEmpty; attempt++) {
       await tester.runAsync(
@@ -202,24 +201,19 @@ void main() {
   testWidgets('campaign keeps the menu score playing until deployment', (
     tester,
   ) async {
-    const channel = MethodChannel('dev.ironfreight/rail_audio');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    final gains = <double>[];
-    messenger.setMockMethodCallHandler(channel, (call) async {
-      final values = call.arguments;
-      if (call.method == 'loop' &&
-          values is Map &&
-          values['name'] == 'title_theme') {
-        gains.add(values['gain'] as double);
-      }
-      return null;
-    });
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final playback = RecordingPlayback();
+    List<double> gains() => [
+      for (final call in playback.calls)
+        if (call.method == 'loop' &&
+            (call.arguments as Map)['name'] == 'title_theme')
+          (call.arguments as Map)['gain'] as double,
+    ];
 
     await tester.pumpWidget(
       IronFreight(
         initialProgress: initialCampaign,
         prefs: _CampaignTestPreferences(),
+        audio: DispatchAudio(playback: playback),
       ),
     );
     final flame = find.byKey(const ValueKey('startup-flame'));
@@ -233,25 +227,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 4200));
     await tester.pump();
 
-    expect(gains, hasLength(1));
-    expect(gains.single, greaterThan(0));
+    expect(gains(), hasLength(1));
+    expect(gains().single, greaterThan(0));
     await tester.tap(find.text('Campaign'));
     await tester.pump();
     expect(find.text('Enter operation'), findsOneWidget);
-    expect(gains, hasLength(1));
+    expect(gains(), hasLength(1));
 
     await tester.tap(find.text('Main menu'));
     await tester.pump();
     await tester.tap(find.text('Campaign'));
     await tester.pump();
-    expect(gains, hasLength(1));
+    expect(gains(), hasLength(1));
 
     await tester.tap(find.text('Enter operation'));
     await tester.pump();
-    expect(gains, hasLength(2));
-    expect(gains.last, 0);
+    expect(gains(), hasLength(2));
+    expect(gains().last, 0);
     await tester.pumpWidget(const SizedBox.shrink());
-  }, skip: !Platform.isMacOS);
+  });
 
   testWidgets('campaign chart fills the phone and keeps deployment reachable', (
     tester,
@@ -371,6 +365,7 @@ void main() {
         MaterialApp(
           home: DispatchScreen(
             key: ValueKey(replaying),
+            audio: silentAudio(),
             createRun: () => arrival,
             onMenu: () {},
             leg: checkpoint.leg,
@@ -1144,11 +1139,12 @@ void _playLeg(
 }
 
 class _CampaignTestPreferences implements SharedPreferencesAsync {
-  bool tutorialSeen = false;
+  final values = <String, bool>{};
+  bool get tutorialSeen => values['iron_meridian.tutorial_seen.v1'] ?? false;
 
   @override
   Future<void> setBool(String key, bool value) async {
-    if (key == 'iron_meridian.tutorial_seen.v1') tutorialSeen = value;
+    values[key] = value;
   }
 
   @override

@@ -13,32 +13,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'rail_combat_test.dart' show advance, railUnit, railYard;
-
-void mockAudio(WidgetTester tester) {
-  final messenger = tester.binding.defaultBinaryMessenger;
-  const audio = 'xyz.luan/audioplayers';
-  messenger.setMockMethodCallHandler(
-    const MethodChannel('$audio.global'),
-    (_) async => null,
-  );
-  messenger.setMockMethodCallHandler(
-    const MethodChannel('$audio.global/events'),
-    (_) async => null,
-  );
-  messenger.setMockMethodCallHandler(const MethodChannel(audio), (call) async {
-    if (call.arguments case {'playerId': final String id}
-        when call.method == 'create') {
-      messenger.setMockMethodCallHandler(
-        MethodChannel('$audio/events/$id'),
-        (_) async => null,
-      );
-    }
-    return null;
-  });
-}
+import 'rail_playback_fake.dart';
 
 class _ConsoleTrace extends DispatchAudio {
-  _ConsoleTrace() : super(waitForGesture: true);
+  _ConsoleTrace() : super(waitForGesture: true, playback: RecordingPlayback());
   final buttons = <ConsoleSound>[];
 
   @override
@@ -229,7 +207,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    mockAudio(tester);
+
     final run = Operation(mission: railYard())
       ..place(0, Gun.repeater)
       ..dispatch()
@@ -242,7 +220,11 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: DispatchScreen(createRun: () => run, onMenu: () {}),
+        home: DispatchScreen(
+          createRun: () => run,
+          audio: silentAudio(),
+          onMenu: () {},
+        ),
       ),
     );
     await tester.pump(const Duration(milliseconds: 100));
@@ -477,10 +459,10 @@ void main() {
   testWidgets(
     'Q and E keep zooming while held and appear in the desktop controls',
     (tester) async {
-      mockAudio(tester);
       await tester.pumpWidget(
         MaterialApp(
           home: DispatchScreen(
+            audio: silentAudio(),
             createRun: initialCampaign.open,
             onMenu: () {},
             leg: 0,
@@ -551,10 +533,10 @@ void main() {
   testWidgets(
     'trackpad pinches stay anchored and a quick pan glides until touched',
     (tester) async {
-      mockAudio(tester);
       await tester.pumpWidget(
         MaterialApp(
           home: DispatchScreen(
+            audio: silentAudio(),
             createRun: initialCampaign.open,
             onMenu: () {},
             leg: 0,
@@ -644,10 +626,10 @@ void main() {
   testWidgets(
     'desktop hover previews the selected gun until leaving or building',
     (tester) async {
-      mockAudio(tester);
       await tester.pumpWidget(
         MaterialApp(
           home: DispatchScreen(
+            audio: silentAudio(),
             createRun: initialCampaign.open,
             onMenu: () {},
             leg: 0,
@@ -706,7 +688,7 @@ void main() {
       addTearDown(tester.view.resetPadding);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      mockAudio(tester);
+
       final audio = _ConsoleTrace();
       addTearDown(audio.dispose);
       await tester.pumpWidget(
@@ -864,7 +846,7 @@ void main() {
       addTearDown(tester.view.resetPadding);
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      mockAudio(tester);
+
       final run = initialCampaign.open();
       final depotPad = run.mission.pads.length - 1;
       run
@@ -882,7 +864,12 @@ void main() {
       final battery = run.towers[depotPad]!.at;
       await tester.pumpWidget(
         MaterialApp(
-          home: DispatchScreen(createRun: () => run, onMenu: () {}, leg: 0),
+          home: DispatchScreen(
+            createRun: () => run,
+            audio: silentAudio(),
+            onMenu: () {},
+            leg: 0,
+          ),
         ),
       );
       await tester.runAsync(

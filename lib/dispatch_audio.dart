@@ -1,17 +1,12 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'dart:ui';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import 'operation.dart';
+import 'rail_playback.dart';
 import 'spatial_audio.dart';
-
-final _nativeAudio = !kIsWeb && (Platform.isIOS || Platform.isMacOS);
-const _mixer = MethodChannel('dev.ironfreight/rail_audio');
-const _audioDirectory = 'rail_audio';
 
 enum ConsoleSound { open, close, select, plot, hold, resume }
 
@@ -148,8 +143,11 @@ const _prioritySounds = {
 const _spendSounds = {Cue.build, Cue.upgrade, Cue.recover, Cue.rejected};
 
 class DispatchAudio {
-  DispatchAudio({bool? waitForGesture})
-    : _unlocked = !(waitForGesture ?? kIsWeb);
+  DispatchAudio({bool? waitForGesture, RailPlayback? playback})
+    : _unlocked = !(waitForGesture ?? kIsWeb),
+      _playback = playback ?? SoLoudRailPlayback();
+
+  final RailPlayback _playback;
 
   bool _muted = false;
   bool _foreground = true;
@@ -165,7 +163,6 @@ class DispatchAudio {
   var _swivel = MotionMix().level;
   var _light = MotionMix().level;
   var _heavy = MotionMix().level;
-  Future<void>? _load;
   final _titleMusic = _LoopTrack('title_theme');
   final _idle = _LoopTrack('locomotive_idle');
   final _idleFar = _LoopTrack('locomotive_idle_far');
@@ -174,14 +171,10 @@ class DispatchAudio {
   final _turret = _LoopTrack('turret_swivel', variableRate: true);
   final _lightDrive = _LoopTrack('pursuer_drive', variableRate: true);
   final _heavyDrive = _LoopTrack('bastion_drive', variableRate: true);
-  final _portable = <_PortableVoice>[];
-  final _portableConsole = <_PortableVoice>[];
   final _playing = <int, _WorldVoice>{};
   int _nextVoice = 0;
   int _lastMotion = -1000;
-  bool _motionPending = false;
   static const _voiceLimit = 16;
-  static const _consoleVoiceLimit = 4;
   final _cool = <String, int>{};
   final _clock = Stopwatch()..start();
 
@@ -195,17 +188,27 @@ class DispatchAudio {
       _variations.contains(asset) ? ['${asset}_1', '${asset}_2'] : [asset];
 
   static final _sounds = {
-    for (final (asset, _, _) in [..._fieldMix.values, ..._consoleMix.values])
+    for (final (asset, _, _) in [..._consoleMix.values, ..._fieldMix.values])
       ..._takes(asset),
     for (final cue in _worldSounds)
       for (final name in _takes(_fieldMix[cue]!.$1)) '${name}_far',
   }.toList(growable: false);
 
-  Future<void> prepare() => _load ??= _nativeAudio
-      ? _mixer.invokeMethod<void>('prepare', _sounds).onError((_, _) {})
-      : AudioCache.instance
-            .loadAll([for (final name in _sounds) '$_audioDirectory/$name.wav'])
-            .then<void>((_) {}, onError: (Object _) {});
+  Iterable<_LoopTrack> get _tracks => [
+    _titleMusic,
+    _idle,
+    _idleFar,
+    _motor,
+    _motorFar,
+    _turret,
+    _lightDrive,
+    _heavyDrive,
+  ];
+
+  Future<void> prepare() => _playback.prepare(_sounds, {
+    for (final track in _tracks)
+      if (track.variableRate) track.asset,
+  });
 
   bool get muted => _muted;
   set muted(bool value) {
@@ -227,7 +230,7 @@ class DispatchAudio {
 
   void userGesture() {
     _unlocked = true;
-    _mix();
+    _mix(retryOutput: true);
   }
 
   void menu({bool title = false}) {
@@ -238,19 +241,7 @@ class DispatchAudio {
     _trainPowered = false;
     _paused = false;
     _listener = null;
-    if (_nativeAudio && _playing.isNotEmpty) {
-      unawaited(
-        _mixer
-            .invokeMethod<void>('stopVoices', _playing.keys.toList())
-            .onError((_, _) {}),
-      );
-    } else {
-      for (final (id, voice) in _playing.entries.map(
-        (entry) => (entry.key, entry.value),
-      )) {
-        if (voice.portable?.id == id) voice.portable?.stop();
-      }
-    }
+    _playback.stopVoices(_playing.keys);
     _playing.clear();
     _mix();
   }
@@ -300,12 +291,13 @@ class DispatchAudio {
 
   bool get _audible => !_closed && !_muted && _foreground && _unlocked;
 
-  void _mix() {
+  void _mix({bool retryOutput = false}) {
     if (_closed) return;
     final sound = _audible;
+    _playback.setOutputEnabled(sound, retry: retryOutput);
     final playCombat = sound && _active;
     final foregroundCue = _clock.elapsedMilliseconds < _priorityUntil;
-    _titleMusic.mix(sound && _titleOpen ? .57 : 0);
+    _titleMusic.mix(_playback, sound && _titleOpen ? .57 : 0);
     final train = _trainPosition;
     final idleGain = sound && _trainPowered && train != null
         ? train.gain * (1 - .64 * _traction) * (foregroundCue ? .30 : .53)
@@ -314,27 +306,36 @@ class DispatchAudio {
         ? train.gain * math.sqrt(_traction) * (foregroundCue ? .18 : .35)
         : 0.0;
     final perspective = train?.distance ?? 1;
-    _idle.mix(idleGain * (1 - perspective), pan: train?.pan ?? 0);
-    _idleFar.mix(idleGain * perspective, pan: train?.pan ?? 0);
+    _idle.mix(_playback, idleGain * (1 - perspective), pan: train?.pan ?? 0);
+    _idleFar.mix(_playback, idleGain * perspective, pan: train?.pan ?? 0);
     final railRate = .53 + _traction * .47;
     _motor.mix(
+      _playback,
       railGain * (1 - perspective),
       rate: railRate,
       pan: train?.pan ?? 0,
     );
-    _motorFar.mix(railGain * perspective, rate: railRate, pan: train?.pan ?? 0);
+    _motorFar.mix(
+      _playback,
+      railGain * perspective,
+      rate: railRate,
+      pan: train?.pan ?? 0,
+    );
     final space = playCombat ? (foregroundCue ? .58 : 1.0) : 0.0;
     _turret.mix(
+      _playback,
       _swivel.gain * .25 * space,
       rate: .80 + _swivel.speed * .22,
       pan: _swivel.pan,
     );
     _lightDrive.mix(
+      _playback,
       _light.gain * .33 * space,
       rate: .62 + _light.speed * .31,
       pan: _light.pan,
     );
     _heavyDrive.mix(
+      _playback,
       _heavy.gain * .36 * space,
       rate: .60 + _heavy.speed * .29,
       pan: _heavy.pan,
@@ -448,110 +449,45 @@ class DispatchAudio {
     final name = far ? '${sample}_far' : sample;
     _cool[family] = now + gap;
     if (hasVariants) _rotation[family] = take;
+    if (!_playback.play(id, name, level.gain, level.pan, console: isConsole)) {
+      return;
+    }
     if (voice != null) {
       voice.last = level;
       _playing[id] = voice;
     }
-    if (_nativeAudio) {
-      unawaited(
-        _mixer
-            .invokeMethod<void>('play', {
-              'id': id,
-              'name': name,
-              'gain': level.gain,
-              'pan': level.pan,
-              if (isConsole) 'console': true,
-            })
-            .onError((_, _) {}),
-      );
-      return;
-    }
-    final pool = isConsole ? _portableConsole : _portable;
-    final limit = isConsole
-        ? _consoleVoiceLimit + (family == 'train_critical' ? 1 : 0)
-        : _voiceLimit;
-    var player = pool.where((voice) => !voice.busy).firstOrNull;
-    if (player == null && pool.length < limit) {
-      player = _PortableVoice();
-      pool.add(player);
-    }
-    if (player == null) {
-      _playing.remove(id);
-      return;
-    }
-    voice?.portable = player;
-    player.play(id, name, level.gain, level.pan);
   }
 
   void _updateEffects() {
-    if (!_audible || _motionPending) return;
+    if (!_audible) return;
     final now = _clock.elapsedMilliseconds;
     if (now - _lastMotion < 27) return;
     _lastMotion = now;
-    _playing.removeWhere(
-      (id, voice) =>
-          voice.ends <= now || (!_nativeAudio && voice.portable?.id != id),
-    );
-    final changed = <Map<String, Object>>[];
-    for (final (id, voice) in _playing.entries.map(
-      (entry) => (entry.key, entry.value),
-    )) {
+    _playing.removeWhere((_, voice) => voice.ends <= now);
+    for (final entry in _playing.entries) {
+      final voice = entry.value;
       final next = _fieldLevel(voice);
       if ((next.gain - voice.last.gain).abs() < .012 &&
           (next.pan - voice.last.pan).abs() < .04) {
         continue;
       }
       voice.last = next;
-      if (_nativeAudio) {
-        changed.add({'id': id, 'gain': next.gain, 'pan': next.pan});
-      } else {
-        voice.portable?.mix(id, next.gain, next.pan);
-      }
+      _playback.spatial(entry.key, next.gain, next.pan);
     }
-    if (changed.isEmpty) return;
-    _motionPending = true;
-    unawaited(
-      _mixer
-          .invokeMethod<void>('spatial', changed)
-          .onError((_, _) {})
-          .whenComplete(() => _motionPending = false),
-    );
   }
 
   void _silenceEffects() {
     _playing.clear();
     _delayedCompletion?.cancel();
-    if (_nativeAudio) {
-      unawaited(_mixer.invokeMethod<void>('stopEffects').onError((_, _) {}));
-    } else {
-      for (final voice in [..._portable, ..._portableConsole]) {
-        voice.stop();
-      }
-    }
+    _playback.stopEffects();
   }
 
   Future<void> dispose() async {
     _closed = true;
     _restoreBed?.cancel();
     _delayedCompletion?.cancel();
-    await Future.wait([
-      _titleMusic.dispose(),
-      _idle.dispose(),
-      _idleFar.dispose(),
-      _motor.dispose(),
-      _motorFar.dispose(),
-      _turret.dispose(),
-      _lightDrive.dispose(),
-      _heavyDrive.dispose(),
-      for (final voice in _portable) voice.dispose(),
-      for (final voice in _portableConsole) voice.dispose(),
-    ]);
-    if (_nativeAudio) {
-      await _mixer.invokeMethod<void>('dispose').onError((_, _) {});
-    }
-    _portable.clear();
-    _portableConsole.clear();
     _playing.clear();
+    await _playback.dispose();
   }
 }
 
@@ -561,212 +497,33 @@ class _WorldVoice {
   final double gain, floor;
   final int ends;
   late ({double gain, double pan}) last;
-  _PortableVoice? portable;
 }
 
-class _PortableVoice {
-  _PortableVoice() {
-    _complete = _player.onPlayerComplete.listen((_) {
-      if (_playing) {
-        _playing = false;
-        id = null;
-      }
-    });
-  }
-
-  final _player = AudioPlayer();
-  late final StreamSubscription<void> _complete;
-  int? id;
-  bool _playing = false;
-  Future<void>? _work;
-  Future<void>? _stopping;
-  double _gain = 0;
-  double _pan = 0;
-  bool get busy => id != null || _work != null || _stopping != null;
-
-  void play(int voiceId, String asset, double gain, double pan) {
-    id = voiceId;
-    _gain = gain;
-    _pan = pan;
-    _work = _start(voiceId, asset).whenComplete(() => _work = null);
-  }
-
-  Future<void> _start(int voiceId, String asset) async {
-    try {
-      await _player.setReleaseMode(ReleaseMode.stop);
-      await _player.setSource(AssetSource('$_audioDirectory/$asset.wav'));
-      if (id != voiceId) return;
-      final gain = _gain;
-      final pan = _pan;
-      await _player.setVolume(gain);
-      await _player.setBalance(pan);
-      if (id != voiceId) return;
-      _playing = true;
-      await _player.resume();
-      await _adjust(voiceId);
-    } catch (_) {
-      _playing = false;
-      id = null;
-    }
-  }
-
-  void mix(int voiceId, double gain, double pan) {
-    if (id != voiceId) return;
-    _gain = gain;
-    _pan = pan;
-    if (!_playing || _work != null) return;
-    _work = _adjust(voiceId).whenComplete(() => _work = null);
-  }
-
-  Future<void> _adjust(int voiceId) async {
-    try {
-      while (id == voiceId) {
-        final gain = _gain;
-        final pan = _pan;
-        await _player.setVolume(gain);
-        await _player.setBalance(pan);
-        if (gain == _gain && pan == _pan) break;
-      }
-    } catch (_) {}
-  }
-
-  void stop() {
-    if (id == null) return;
-    id = null;
-    _playing = false;
-    _stopping = _stop(_work).whenComplete(() => _stopping = null);
-  }
-
-  Future<void> _stop(Future<void>? pending) async {
-    await pending;
-    try {
-      await _player.stop();
-    } catch (_) {}
-  }
-
-  Future<void> dispose() async {
-    stop();
-    await _stopping;
-    await _work;
-    await _complete.cancel();
-    await _player.dispose();
-  }
-}
-
-// Coalesce mixer changes while a platform call is in flight. A pause retains
-// the loop cursor, including when the app loses focus or the player mutes it.
 class _LoopTrack {
   _LoopTrack(this.asset, {this.variableRate = false});
 
   final String asset;
   final bool variableRate;
-  AudioPlayer? _player;
-  Future<void>? _pending;
-  bool _ready = false;
-  bool _started = false;
-  bool _playing = false;
-  bool _closed = false;
-  int _revision = 0;
   double _gain = 0;
   double _rate = 1;
-  double _sentGain = 0;
-  double _sentRate = 1;
   double _pan = 0;
-  double _sentPan = 0;
 
-  void mix(double gain, {double rate = 1, double pan = 0}) {
-    if (_closed) return;
+  void mix(
+    RailPlayback playback,
+    double gain, {
+    double rate = 1,
+    double pan = 0,
+  }) {
     final level = gain < .006 ? 0.0 : (gain * 200).round() / 200;
-    final speed = (rate * 24).round() / 24;
+    final speed = variableRate ? (rate * 24).round() / 24 : 1.0;
     final balance = (pan * 24).round() / 24;
-    if (level != _gain || balance != _pan || (variableRate && speed != _rate)) {
-      _gain = level;
-      _pan = balance;
-      _rate = speed;
-      _revision++;
+    final wasAudible = _gain > 0;
+    final changed = level != _gain || balance != _pan || speed != _rate;
+    _gain = level;
+    _rate = speed;
+    _pan = balance;
+    if (changed && (wasAudible || level > 0)) {
+      playback.loop(asset, level, balance, speed);
     }
-    if (_pending == null &&
-        (_playing != (_gain > 0) ||
-            (_gain > 0 &&
-                (_gain != _sentGain ||
-                    _pan != _sentPan ||
-                    (variableRate && _rate != _sentRate))))) {
-      _pending = _apply().whenComplete(() => _pending = null);
-    }
-  }
-
-  Future<void> _apply() async {
-    try {
-      int revision;
-      do {
-        revision = _revision;
-        final gain = _gain;
-        final rate = _rate;
-        final pan = _pan;
-        if (_nativeAudio) {
-          await _mixer.invokeMethod<void>('loop', {
-            'name': asset,
-            'gain': gain,
-            'rate': rate,
-            'pan': pan,
-          });
-          _playing = gain > 0;
-          _sentGain = gain;
-          _sentRate = rate;
-          _sentPan = pan;
-          continue;
-        }
-        if (gain == 0) {
-          if (_playing) {
-            await _player!.pause();
-            _playing = false;
-          }
-          continue;
-        }
-        final player = _player ??= AudioPlayer();
-        if (!_ready) {
-          await player.setReleaseMode(ReleaseMode.loop);
-          _ready = true;
-          if (_closed || revision != _revision) continue;
-        }
-        if (!_started) {
-          await player.play(
-            AssetSource('$_audioDirectory/$asset.wav'),
-            volume: gain,
-            balance: pan,
-          );
-          _sentPan = pan;
-          _started = true;
-          _playing = true;
-          _sentGain = gain;
-        } else {
-          if (gain != _sentGain) {
-            await player.setVolume(gain);
-            _sentGain = gain;
-          }
-          if (pan != _sentPan) {
-            await player.setBalance(pan);
-            _sentPan = pan;
-          }
-          if (!_playing && _gain > 0 && !_closed) {
-            await player.resume();
-            _playing = true;
-          }
-        }
-        if (variableRate && _playing && rate != _sentRate) {
-          await player.setPlaybackRate(rate);
-          _sentRate = rate;
-        }
-      } while (!_closed && revision != _revision);
-    } catch (error) {
-      // A restricted output can be retried on the next scene change or input.
-      debugPrint('Loop unavailable: $asset');
-    }
-  }
-
-  Future<void> dispose() async {
-    _closed = true;
-    await _pending;
-    await _player?.dispose();
   }
 }

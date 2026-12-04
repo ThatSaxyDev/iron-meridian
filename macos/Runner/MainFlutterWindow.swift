@@ -2,7 +2,6 @@ import Cocoa
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
-  private let railAudio = RailAudio()
   override func awakeFromNib() {
     backgroundColor = .black
     let flutterViewController = FlutterViewController()
@@ -16,7 +15,6 @@ class MainFlutterWindow: NSWindow {
     self.title = "Iron Freight"
 
     RegisterGeneratedPlugins(registry: flutterViewController)
-    railAudio.register(flutterViewController.engine.binaryMessenger)
 
     super.awakeFromNib()
   }

@@ -74,10 +74,12 @@ class IronFreight extends StatelessWidget {
     required this.initialProgress,
     required this.prefs,
     this.initialTutorialSeen = false,
+    this.audio,
   });
   final CampaignProgress? initialProgress;
   final SharedPreferencesAsync prefs;
   final bool initialTutorialSeen;
+  final DispatchAudio? audio;
 
   @override
   Widget build(BuildContext context) {
@@ -107,14 +109,20 @@ class IronFreight extends StatelessWidget {
             ),
           ),
       home: Startup(
-        home: _Journey(initialProgress, prefs, initialTutorialSeen),
+        home: _Journey(initialProgress, prefs, initialTutorialSeen, audio),
       ),
     );
   }
 }
 
 class _Journey extends StatefulWidget {
-  const _Journey(this.initialProgress, this.prefs, this.initialTutorialSeen);
+  const _Journey(
+    this.initialProgress,
+    this.prefs,
+    this.initialTutorialSeen,
+    this.audio,
+  );
+  final DispatchAudio? audio;
   final bool initialTutorialSeen;
   final CampaignProgress? initialProgress;
   final SharedPreferencesAsync prefs;
@@ -124,7 +132,7 @@ class _Journey extends StatefulWidget {
 }
 
 class _JourneyState extends State<_Journey> with WidgetsBindingObserver {
-  final audio = DispatchAudio();
+  late final audio = widget.audio ?? DispatchAudio();
   late final Future<PackageInfo?> _release = _readRelease();
 
   Future<PackageInfo?> _readRelease() async {

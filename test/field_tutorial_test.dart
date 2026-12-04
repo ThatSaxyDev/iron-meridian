@@ -8,7 +8,7 @@ import 'package:iron_freight/field_tutorial.dart';
 import 'package:iron_freight/main.dart';
 import 'package:iron_freight/operation.dart';
 
-import 'dispatch_mount_test.dart' show mockAudio;
+import 'rail_playback_fake.dart';
 
 void main() {
   _testControls();
@@ -74,7 +74,6 @@ void _testControls() {
   testWidgets(
     'the player can complete and replay the tutorial through the field console',
     (tester) async {
-      mockAudio(tester);
       final touch = defaultTargetPlatform == TargetPlatform.iOS;
       tester.view.physicalSize = touch
           ? const Size(844, 390)
@@ -91,6 +90,7 @@ void _testControls() {
           ),
           home: DispatchScreen(
             createRun: FieldTutorial.new,
+            audio: silentAudio(),
             onMenu: () {},
             onCleared: (_) => clears++,
           ),
